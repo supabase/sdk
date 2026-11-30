@@ -55,8 +55,8 @@ Hard split between **introspection** and **generation**:
 - `src/types.ts` -- `GeneratorMetadata`, the `Postgres*` and `Rpc*` types and
   `GENERATOR_METADATA_VERSION`. This is the public, pluggable contract: any
   source that can produce `GeneratorMetadata` can feed the generators. **The
-  plain `interface` declarations here are the source of truth**, and the file
-  imports nothing, so the `./types` subpath gives a library the contract without
+  plain object type aliases here are the source of truth**, and the file imports
+  nothing, so the `./types` subpath gives a library the contract without
   `arktype` or the `oxfmt` peer (a smoke test fails if it gains an import).
   Document a field here, not on its schema.
 - `src/schema.ts` -- the ArkType `generatorMetadataSchema` that validates the

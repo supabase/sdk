@@ -9,17 +9,6 @@ import {
 import {
   GENERATOR_METADATA_VERSION,
   type GeneratorMetadata,
-  type PostgresColumn,
-  type PostgresForeignTable,
-  type PostgresFunction,
-  type PostgresMaterializedView,
-  type PostgresPrimaryKey,
-  type PostgresRelationship,
-  type PostgresSchema,
-  type PostgresTable,
-  type PostgresType,
-  type PostgresView,
-  type RpcFunction,
 } from "../../src/types.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
 import {
@@ -45,35 +34,7 @@ type Equals<A, B> =
     : false;
 const assertEquals = <_Expected extends true>(): void => {};
 
-type Inferred = typeof generatorMetadataSchema.infer;
-type WithoutColumns<T> = Omit<T, "columns">;
-
-assertEquals<Equals<Inferred, GeneratorMetadata>>();
-assertEquals<Equals<Inferred["columns"][number], PostgresColumn>>();
-assertEquals<
-  Equals<
-    Inferred["foreignTables"][number],
-    WithoutColumns<PostgresForeignTable>
-  >
->();
-assertEquals<Equals<Inferred["functions"][number], PostgresFunction>>();
-assertEquals<
-  Equals<
-    Inferred["materializedViews"][number],
-    WithoutColumns<PostgresMaterializedView>
-  >
->();
-assertEquals<Equals<Inferred["primaryKeys"][number], PostgresPrimaryKey>>();
-assertEquals<Equals<Inferred["relationships"][number], PostgresRelationship>>();
-assertEquals<Equals<Inferred["schemas"][number], PostgresSchema>>();
-assertEquals<
-  Equals<Inferred["tables"][number], WithoutColumns<PostgresTable>>
->();
-assertEquals<Equals<Inferred["types"][number], PostgresType>>();
-assertEquals<Equals<Inferred["views"][number], WithoutColumns<PostgresView>>>();
-assertEquals<
-  Equals<NonNullable<Inferred["rpcFunctions"]>[number], RpcFunction>
->();
+assertEquals<Equals<typeof generatorMetadataSchema.infer, GeneratorMetadata>>();
 
 describe("parseGeneratorMetadata", () => {
   const validMetadata: GeneratorMetadata = buildMetadata({

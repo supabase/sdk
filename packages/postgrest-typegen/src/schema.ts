@@ -207,8 +207,8 @@ export const generatorMetadataJsonSchema =
 
 /**
  * Serialize a {@link GeneratorMetadata} value to the JSON document that
- * crosses the process boundary to an out-of-process generator (e.g. `dart
- * run supabase_typegen`). `GeneratorMetadata` is plain, JSON-safe data, so
+ * crosses the process boundary to an out-of-process generator (for example
+ * `dart run supabase_typegen`). `GeneratorMetadata` is plain, JSON-safe data, so
  * this is a thin, explicit boundary rather than a transform, kept as a named
  * export so every caller serializes the contract the same way.
  */
@@ -225,8 +225,8 @@ export function serializeGeneratorMetadata(
  *
  * Offered as an opt-in helper so any integrator producing `GeneratorMetadata`
  * through an injected adapter can verify the result at runtime instead of
- * casting. `introspect()` does not call this — wrap its result yourself when
- * you want the guarantee:
+ * casting. `introspect()` does not call this, so wrap its result yourself
+ * when you want the guarantee:
  *
  * ```ts
  * const metadata = parseGeneratorMetadata(await introspect(db));
