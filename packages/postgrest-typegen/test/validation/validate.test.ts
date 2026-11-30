@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  GENERATOR_METADATA_VERSION,
   generatorMetadataJsonSchema,
   generatorMetadataSchema,
-  type GeneratorMetadata,
   parseGeneratorMetadata,
+  serializeGeneratorMetadata,
+} from "../../src/schema.ts";
+import {
+  GENERATOR_METADATA_VERSION,
+  type GeneratorMetadata,
   type PostgresColumn,
   type PostgresForeignTable,
   type PostgresFunction,
@@ -17,7 +20,6 @@ import {
   type PostgresType,
   type PostgresView,
   type RpcFunction,
-  serializeGeneratorMetadata,
 } from "../../src/types.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
 import {
@@ -32,12 +34,10 @@ import {
 } from "../generation/fixtures.ts";
 
 /**
- * Compile-time equivalence: the ArkType-derived types must stay structurally
- * identical to the frozen public contract (the original hand-written
- * interfaces, copied verbatim below). If ArkType's `.infer` drifts — e.g. an
- * optional key becomes `| undefined`, or a union changes — `assertEquals`
- * fails to compile. This is what lets ArkType be the single source of truth
- * without silently changing postgres-meta's consumed shapes.
+ * Compile-time equivalence: the type ArkType infers from the runtime schema
+ * must stay structurally identical to the public declarations in `types.ts`.
+ * If either side drifts (a field added to one only, an optional key becoming
+ * `| undefined`, a union changing), `assertEquals` fails to compile.
  */
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
@@ -45,210 +45,35 @@ type Equals<A, B> =
     : false;
 const assertEquals = <_Expected extends true>(): void => {};
 
-// --- Frozen copies of the original interfaces (the contract to preserve) ---
+type Inferred = typeof generatorMetadataSchema.infer;
+type WithoutColumns<T> = Omit<T, "columns">;
 
-interface ExpectedPostgresColumn {
-  table_id: number;
-  schema: string;
-  table: string;
-  id: string;
-  ordinal_position: number;
-  name: string;
-  default_value: unknown;
-  data_type: string;
-  format: string;
-  type_schema: string;
-  is_identity: boolean;
-  identity_generation: "ALWAYS" | "BY DEFAULT" | null;
-  is_generated: boolean;
-  is_nullable: boolean;
-  is_updatable: boolean;
-  is_unique: boolean;
-  enums: string[];
-  check: string | null;
-  comment: string | null;
-}
-
-interface ExpectedPostgresForeignTable {
-  id: number;
-  schema: string;
-  name: string;
-  comment: string | null;
-  columns?: ExpectedPostgresColumn[];
-}
-
-interface ExpectedPostgresFunction {
-  id: number;
-  schema: string;
-  name: string;
-  language: string;
-  definition: string;
-  complete_statement: string;
-  args: {
-    mode: "in" | "out" | "inout" | "variadic" | "table";
-    name: string;
-    type_id: number;
-    has_default: boolean | null;
-    is_nullable?: boolean;
-  }[];
-  argument_types: string;
-  identity_argument_types: string;
-  return_type_id: number;
-  return_type: string;
-  return_type_relation_id: number | null;
-  is_set_returning_function: boolean;
-  prorows: number | null;
-  behavior: "IMMUTABLE" | "STABLE" | "VOLATILE";
-  security_definer: boolean;
-  config_params: Record<string, string> | null;
-}
-
-interface ExpectedPostgresMaterializedView {
-  id: number;
-  schema: string;
-  name: string;
-  is_populated: boolean;
-  comment: string | null;
-  columns?: ExpectedPostgresColumn[];
-}
-
-interface ExpectedPostgresRelationship {
-  foreign_key_name: string;
-  schema: string;
-  relation: string;
-  columns: string[];
-  is_one_to_one: boolean;
-  referenced_schema: string;
-  referenced_relation: string;
-  referenced_columns: string[];
-}
-
-interface ExpectedPostgresPrimaryKey {
-  schema: string;
-  table_name: string;
-  name: string;
-  table_id: number;
-}
-
-interface ExpectedPostgresSchema {
-  id: number;
-  name: string;
-  owner: string;
-}
-
-interface ExpectedPostgresTable {
-  id: number;
-  schema: string;
-  name: string;
-  rls_enabled: boolean;
-  rls_forced: boolean;
-  replica_identity: "DEFAULT" | "INDEX" | "FULL" | "NOTHING";
-  bytes: number;
-  size: string;
-  live_rows_estimate: number;
-  dead_rows_estimate: number;
-  comment: string | null;
-  columns?: ExpectedPostgresColumn[];
-}
-
-interface ExpectedPostgresType {
-  id: number;
-  name: string;
-  schema: string;
-  format: string;
-  enums: string[];
-  attributes: { name: string; type_id: number }[];
-  comment: string | null;
-  type_relation_id: number | null;
-}
-
-interface ExpectedPostgresView {
-  id: number;
-  schema: string;
-  name: string;
-  is_updatable: boolean;
-  // Extensions over postgres-meta's original contract: trigger-aware
-  // writability, added when porting supabase/postgres-meta#1062 into this
-  // package. Optional so the addition stays truly additive: version 1
-  // documents and postgres-meta's own view objects, which predate the
-  // fields, remain valid.
-  is_insert_enabled?: boolean;
-  is_update_enabled?: boolean;
-  comment: string | null;
-  columns?: ExpectedPostgresColumn[];
-}
-
-interface ExpectedRpcFunction {
-  schema: string;
-  name: string;
-  overloads: {
-    function_id: number;
-    args: {
-      type_id: number;
-      format: string | null;
-      type_schema: string | null;
-      name: string;
-      mode: "in" | "inout" | "variadic";
-      has_default: boolean;
-      relation_id: number | null;
-    }[];
-    returns: {
-      type_id: number;
-      format: string | null;
-      type_schema: string | null;
-      relation_id: number | null;
-      columns:
-        | {
-            type_id: number;
-            format: string | null;
-            type_schema: string | null;
-            name: string;
-            is_nullable?: boolean;
-          }[]
-        | null;
-    };
-    is_set_returning: boolean;
-    rows_estimate: number | null;
-    setof_options: {
-      from: string;
-      to: string;
-      is_one_to_one: boolean;
-      is_setof_return: boolean;
-    } | null;
-    computed_field_of: number | null;
-    error: string | null;
-  }[];
-}
-
-interface ExpectedGeneratorMetadata {
-  version: 1;
-  schemas: ExpectedPostgresSchema[];
-  tables: Omit<ExpectedPostgresTable, "columns">[];
-  foreignTables: Omit<ExpectedPostgresForeignTable, "columns">[];
-  views: Omit<ExpectedPostgresView, "columns">[];
-  materializedViews: Omit<ExpectedPostgresMaterializedView, "columns">[];
-  columns: ExpectedPostgresColumn[];
-  primaryKeys: ExpectedPostgresPrimaryKey[];
-  relationships: ExpectedPostgresRelationship[];
-  functions: ExpectedPostgresFunction[];
-  types: ExpectedPostgresType[];
-  rpcFunctions?: ExpectedRpcFunction[];
-}
-
-assertEquals<Equals<PostgresColumn, ExpectedPostgresColumn>>();
-assertEquals<Equals<PostgresForeignTable, ExpectedPostgresForeignTable>>();
-assertEquals<Equals<PostgresFunction, ExpectedPostgresFunction>>();
+assertEquals<Equals<Inferred, GeneratorMetadata>>();
+assertEquals<Equals<Inferred["columns"][number], PostgresColumn>>();
 assertEquals<
-  Equals<PostgresMaterializedView, ExpectedPostgresMaterializedView>
+  Equals<
+    Inferred["foreignTables"][number],
+    WithoutColumns<PostgresForeignTable>
+  >
 >();
-assertEquals<Equals<PostgresPrimaryKey, ExpectedPostgresPrimaryKey>>();
-assertEquals<Equals<PostgresRelationship, ExpectedPostgresRelationship>>();
-assertEquals<Equals<PostgresSchema, ExpectedPostgresSchema>>();
-assertEquals<Equals<PostgresTable, ExpectedPostgresTable>>();
-assertEquals<Equals<PostgresType, ExpectedPostgresType>>();
-assertEquals<Equals<PostgresView, ExpectedPostgresView>>();
-assertEquals<Equals<RpcFunction, ExpectedRpcFunction>>();
-assertEquals<Equals<GeneratorMetadata, ExpectedGeneratorMetadata>>();
+assertEquals<Equals<Inferred["functions"][number], PostgresFunction>>();
+assertEquals<
+  Equals<
+    Inferred["materializedViews"][number],
+    WithoutColumns<PostgresMaterializedView>
+  >
+>();
+assertEquals<Equals<Inferred["primaryKeys"][number], PostgresPrimaryKey>>();
+assertEquals<Equals<Inferred["relationships"][number], PostgresRelationship>>();
+assertEquals<Equals<Inferred["schemas"][number], PostgresSchema>>();
+assertEquals<
+  Equals<Inferred["tables"][number], WithoutColumns<PostgresTable>>
+>();
+assertEquals<Equals<Inferred["types"][number], PostgresType>>();
+assertEquals<Equals<Inferred["views"][number], WithoutColumns<PostgresView>>>();
+assertEquals<
+  Equals<NonNullable<Inferred["rpcFunctions"]>[number], RpcFunction>
+>();
 
 describe("parseGeneratorMetadata", () => {
   const validMetadata: GeneratorMetadata = buildMetadata({

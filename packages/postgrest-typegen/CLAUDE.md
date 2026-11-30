@@ -52,26 +52,32 @@ Hard split between **introspection** and **generation**:
   running the pass when a document lacks it. **All PostgREST function semantics
   live here**, so an out-of-process generator never reimplements them: a rule
   change is a change to this file plus the parity goldens, never to a generator.
-- `src/types.ts` -- `GeneratorMetadata` + `Postgres*` types. This is the public,
-  pluggable contract: any source that can produce `GeneratorMetadata` can feed
-  the generators. **ArkType is the single source of truth here**: each shape is
-  an ArkType schema and the exported type is `typeof schema.infer`. The arrays
-  on `GeneratorMetadata` use `.omit("columns")` to mirror `Omit<…, "columns">`.
-  A compile-time equivalence test (`test/validation/validate.test.ts`) pins the
-  inferred types to the frozen interface contract so they can't silently drift.
-  `parseGeneratorMetadata(data)` is an **opt-in** runtime validator (throws on
-  mismatch) — it is intentionally NOT called inside `introspect()`; integrators
-  with a custom producer wrap the result themselves.
+- `src/types.ts` -- `GeneratorMetadata`, the `Postgres*` and `Rpc*` types and
+  `GENERATOR_METADATA_VERSION`. This is the public, pluggable contract: any
+  source that can produce `GeneratorMetadata` can feed the generators. **The
+  plain `interface` declarations here are the source of truth**, and the file
+  imports nothing, so the `./types` subpath gives a library the contract without
+  `arktype` or the `oxfmt` peer (a smoke test fails if it gains an import).
+  Document a field here, not on its schema.
+- `src/schema.ts` -- the ArkType `generatorMetadataSchema` that validates the
+  contract at runtime, plus `generatorMetadataJsonSchema` and
+  `serializeGeneratorMetadata`, which own the JSON boundary for generators
+  living outside this process. A compile-time equivalence test
+  (`test/validation/validate.test.ts`) pins the schema's inferred type to the
+  declarations in `types.ts`, so a field added to one and not the other fails
+  type checking. `parseGeneratorMetadata(data)` is an **opt-in** runtime
+  validator (throws on mismatch); it is intentionally NOT called inside
+  `introspect()`, integrators with a custom producer wrap the result themselves.
   `GENERATOR_METADATA_VERSION` and `generatorMetadataSchema.version` let an
-  out-of-process consumer detect a shape change; `generatorMetadataJsonSchema`
-  and `serializeGeneratorMetadata` own the JSON boundary for generators living
-  outside this process.
+  out-of-process consumer detect a shape change.
 
 ## Subpath Exports
 
 - `.` -- everything
 - `./introspection` -- `introspect`, `Queryable`
 - `./generation` -- the `generateX` functions
+- `./types` -- the contract types and `GENERATOR_METADATA_VERSION`, with no
+  runtime dependency
 
 The `bun` condition serves TypeScript source directly; `import`/`require` serve
 compiled JS from `dist/`.

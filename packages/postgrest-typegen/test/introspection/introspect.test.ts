@@ -11,7 +11,7 @@ import { Wait } from "testcontainers";
 
 import { introspect } from "../../src/introspection/index.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
-import { parseGeneratorMetadata } from "../../src/types.ts";
+import { parseGeneratorMetadata } from "../../src/schema.ts";
 import type { GeneratorMetadata } from "../../src/types.ts";
 
 /**

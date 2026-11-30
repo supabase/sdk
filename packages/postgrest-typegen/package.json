@@ -50,6 +50,13 @@
       "import": "./dist/generation/index.js",
       "require": "./dist/generation/index.js",
       "default": "./dist/generation/index.js"
+    },
+    "./types": {
+      "bun": "./src/types.ts",
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "require": "./dist/types.js",
+      "default": "./dist/types.js"
     }
   },
   "scripts": {

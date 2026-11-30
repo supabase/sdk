@@ -70,4 +70,19 @@ describe("public API surface", () => {
       "export type Database",
     );
   });
+
+  test("the types entry has no imports, so it pulls in no dependency", async () => {
+    const source = await Bun.file(
+      new URL("../src/types.ts", import.meta.url),
+    ).text();
+    expect(new Bun.Transpiler({ loader: "ts" }).scanImports(source)).toEqual(
+      [],
+    );
+  });
+
+  test("the types subpath resolves to the types entry", async () => {
+    const specifier = "@supabase/postgrest-typegen/types";
+    const types: object = await import(specifier);
+    expect(Object.keys(types)).toEqual(["GENERATOR_METADATA_VERSION"]);
+  });
 });
