@@ -35,10 +35,10 @@ A retry sequence is described by these parameters:
   worth retrying. A transport failure, in which no response arrives, always
   counts as one.
 
-A capability may bound the sequence by a deadline, instead of `maxRetries` or
-as well as it: a time past which no retry starts, counted from when the first
-request was sent unless the capability's spec counts it from another moment.
-Its spec says so, and when both bound it, whichever is reached first ends the
+A capability may bound the sequence by a deadline, instead of `maxRetries` or as
+well as it: a time past which no retry starts, counted from when the first
+request was sent unless the capability's spec counts it from another moment. Its
+spec says so, and when both bound it, whichever is reached first ends the
 sequence.
 
 ### Default values
@@ -115,7 +115,9 @@ fixes, are not configuration.
 - [Automatic Retry with Backoff](../../database/configuration/auto_retry.md): the coverage and parameters for database requests
 - Automatic Retry (`storage.configuration.auto_retry`): the coverage and parameters for storage requests
 - [Refresh Session](../../auth/session/refresh_session.md#retryable-failures): the coverage and parameters for the refresh request
-- [Resumable Upload](../../storage/file_buckets/resumable_upload.md): runs this sequence per chunk, with options of its own, and resyncs the offset before each retry
+- [Resumable Upload](../../storage/file_buckets/resumable_upload.md): runs this
+  sequence per chunk, with options of its own, and resyncs the offset before
+  each retry
 - [Diagnostic Logging](../observability/diagnostic_logging.md): each decision to retry or to stop is a debug-level log emission
 - Request Cancellation (`database.using_modifiers.request_cancellation`) and Cancel In-Flight Request (`storage.file_buckets.request_cancellation`): the cancellations that end the sequence
 - Configurable Reconnect Backoff (`realtime.configuration.reconnect_backoff`): the websocket reconnect schedule, which is not this sequence
