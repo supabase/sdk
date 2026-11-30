@@ -284,7 +284,7 @@ Not yet published; consumed in-repo for now (`packages/postgrest-typegen`).
 # pg is a peer of your application, not bundled here
 npm install pg
 # only if you rely on generateTypescript's default formatter
-npm install oxfmt@0.66.0
+npm install "oxfmt@>=0.66.0 <0.82.0"
 ```
 
 ## Supported PostgreSQL versions
