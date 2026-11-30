@@ -77,12 +77,17 @@ jobs:
           bun-version: latest
       - run: bun install --frozen-lockfile
       - name: Install the newest oxfmt the peer range allows
+        shell: bash
         run: |
           range=$(jq -r '.peerDependencies.oxfmt' package.json)
           version=$(npm view "oxfmt@$range" version --json | jq -r 'if type == "array" then last else . end')
+          if [ -z "$version" ] || [ "$version" = "null" ]; then
+            echo "No oxfmt release matches the peer range $range" >&2
+            exit 1
+          fi
           echo "Testing oxfmt $version from the peer range $range"
           bun add --dev --exact "oxfmt@$version"
-      - run: bun scripts/run-tests.ts ./test/generation/typescript.test.ts ./test/parity/parity.test.ts
+      - run: bun run test
 
   postgrest-js-type-tests:
     name: postgrest-js type tests

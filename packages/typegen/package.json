@@ -63,7 +63,7 @@
     "typescript": "7.0.2"
   },
   "peerDependencies": {
-    "oxfmt": ">=0.66.0 <0.82.0"
+    "oxfmt": "0.66.0"
   },
   "peerDependenciesMeta": {
     "oxfmt": {

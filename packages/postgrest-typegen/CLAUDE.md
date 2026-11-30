@@ -88,10 +88,9 @@ bun run knip                 # unused-code/deps check
 ```
 
 `oxfmt` is pinned exactly in devDependencies, so the goldens are formatted by
-one version, but the optional peer dependency is a range (mirrored in
-`packages/typegen` and the README install line). CI reruns the TypeScript and
-parity goldens with the newest version in that range; widen the upper bound only
-to versions that keep them byte-identical.
+one version, but the optional peer dependency is a range, repeated in the README
+install line. CI reruns the tests with the newest version in that range; widen
+the upper bound only to versions that keep the output byte-identical.
 
 `check-types:consumer` compiles `src/` with `@tsconfig/bun` plus
 `customConditions: ["bun"]`, which is how the Supabase CLI type-checks this
