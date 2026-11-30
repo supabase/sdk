@@ -152,12 +152,25 @@ PostgreSQL stores no query tree for it. A document produced before the field was
 added has no `is_nullable` on these columns, which reads as `true`. The bundled
 TypeScript generator types these columns as they were typed before.
 
+### The contract on its own (`/types`)
+
+`@supabase/postgrest-typegen/types` serves the `GeneratorMetadata` interfaces,
+`GENERATOR_METADATA_VERSION` and `serializeGeneratorMetadata` with no runtime
+dependency. Use it, `/introspection` and `/generation` instead of the package
+root when you never validate: the root also loads the ArkType validator, which
+adds tens of milliseconds to startup.
+
+```ts
+import type { GeneratorMetadata } from "@supabase/postgrest-typegen/types";
+```
+
 ### Runtime validation (opt-in)
 
 `GeneratorMetadata` is backed by an [ArkType](https://arktype.io) schema, so a
 result coming from a custom/injected producer can be validated at runtime rather
-than blindly cast. `introspect()` does **not** validate — wrap its result
-yourself when you want the guarantee:
+than blindly cast. The validator is exported from the package root only.
+`introspect()` does **not** validate — wrap its result yourself when you want
+the guarantee:
 
 ```ts
 import { parseGeneratorMetadata, generatorMetadataSchema } from "@supabase/postgrest-typegen";
@@ -229,10 +242,10 @@ The contract version and the package version are independent:
   described in the pull request so it reaches the release notes that
   postgres-meta and the CLI read before bumping.
 
-Changes to `src/types.ts` and `src/introspection/` are reviewed by
-[@spydon](https://github.com/spydon), listed in `CODEOWNERS` for this package
-next to the SDK team, so every contract change has one person who checks it
-against this rule.
+Changes to `src/types.ts`, `src/validation.ts` and `src/introspection/` are
+reviewed by [@spydon](https://github.com/spydon), listed in `CODEOWNERS` for
+this package next to the SDK team, so every contract change has one person who
+checks it against this rule.
 
 ### Generators
 

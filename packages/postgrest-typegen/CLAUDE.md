@@ -52,26 +52,37 @@ Hard split between **introspection** and **generation**:
   running the pass when a document lacks it. **All PostgREST function semantics
   live here**, so an out-of-process generator never reimplements them: a rule
   change is a change to this file plus the parity goldens, never to a generator.
-- `src/types.ts` -- `GeneratorMetadata` + `Postgres*` types. This is the public,
-  pluggable contract: any source that can produce `GeneratorMetadata` can feed
-  the generators. **ArkType is the single source of truth here**: each shape is
-  an ArkType schema and the exported type is `typeof schema.infer`. The arrays
-  on `GeneratorMetadata` use `.omit("columns")` to mirror `Omit<…, "columns">`.
-  A compile-time equivalence test (`test/validation/validate.test.ts`) pins the
-  inferred types to the frozen interface contract so they can't silently drift.
-  `parseGeneratorMetadata(data)` is an **opt-in** runtime validator (throws on
-  mismatch) — it is intentionally NOT called inside `introspect()`; integrators
-  with a custom producer wrap the result themselves.
-  `GENERATOR_METADATA_VERSION` and `generatorMetadataSchema.version` let an
-  out-of-process consumer detect a shape change; `generatorMetadataJsonSchema`
-  and `serializeGeneratorMetadata` own the JSON boundary for generators living
-  outside this process.
+- `src/types.ts` -- `GeneratorMetadata` + `Postgres*` types,
+  `GENERATOR_METADATA_VERSION` and `serializeGeneratorMetadata`. This is the
+  public, pluggable contract: any source that can produce `GeneratorMetadata`
+  can feed the generators. The types are hand-written interfaces and the module
+  has no imports, so it never loads ArkType; keep it that way, since loading
+  ArkType and building the schemas costs a consumer that never validates (such
+  as a CLI) tens of milliseconds at startup. Its doc comments are the contract's
+  documentation.
+- `src/validation.ts` -- the ArkType validator for the contract:
+  `generatorMetadataSchema`, `generatorMetadataJsonSchema` (the JSON boundary
+  for generators living outside this process) and `parseGeneratorMetadata`, an
+  **opt-in** runtime validator (throws on mismatch) that is intentionally NOT
+  called inside `introspect()`. The arrays on `GeneratorMetadata` use
+  `.omit("columns")` to mirror `Omit<…, "columns">`. A compile-time check in
+  `test/validation/validate.test.ts` pins the schema's inferred type to the
+  `types.ts` interfaces, so a contract change edits both files. Only the package
+  root (`src/index.ts`) may import it; anything else would load ArkType on the
+  subpaths that are meant to skip it.
 
 ## Subpath Exports
 
-- `.` -- everything
+- `.` -- everything, including the ArkType validator
+- `./types` -- the contract types, `GENERATOR_METADATA_VERSION` and
+  `serializeGeneratorMetadata`, with no runtime dependency
 - `./introspection` -- `introspect`, `Queryable`
-- `./generation` -- the `generateX` functions
+- `./generation` -- the `generateX` functions and `sortGeneratorMetadata`
+
+Only the root loads ArkType. A consumer that never validates imports the three
+subpaths and skips it. A bundler cannot drop the validator from a root import on
+its own: a Bun bundle that wraps modules lazily (as one with a dynamic
+`import()` does) still evaluates every module the root re-exports.
 
 The `bun` condition serves TypeScript source directly; `import`/`require` serve
 compiled JS from `dist/`.
