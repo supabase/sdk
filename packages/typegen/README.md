@@ -180,7 +180,7 @@ once to read the installed versions of `supabase`, `postgrest` and
 
 | The project has                    | Result                                                                     |
 | ---------------------------------- | -------------------------------------------------------------------------- |
-| `supabase_typegen` installed       | `python -m supabase_typegen` with the document on stdin (v3 output)        |
+| `supabase_typegen`, no 2.x         | `python -m supabase_typegen` with the document on stdin (v3 output)        |
 | `supabase` or `postgrest` 3.x only | `ToolNotInstalledError` with the hint `uv add --dev supabase_typegen`      |
 | `supabase` or `postgrest` 2.x      | the bundled `generatePython` (v2 output)                                   |
 | neither, or no interpreter         | the bundled `generatePython`, with a notice on stderr about v3 types       |
@@ -244,7 +244,9 @@ the tool's stdout verbatim, which is what makes `supabase gen types --lang dart`
 match `dart run supabase_typegen` byte for byte.
 
 Hosted consumers that cannot spawn processes, such as postgres-meta's
-`/generators/*` routes, filter on `language.inProcess`.
+`/generators/*` routes, filter on `language.inProcess`, which means the entry
+generates without `spawn`. Python is in-process yet runs the project's
+interpreter when the host can spawn.
 
 ### The `Host`
 

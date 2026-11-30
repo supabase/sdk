@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   generatePython,
   serializeGeneratorMetadata,
@@ -12,16 +10,8 @@ import {
   ToolFailedError,
   ToolNotInstalledError,
 } from "../src/index.ts";
-import {
-  createPython,
-  type PythonDependencies,
-} from "../src/languages/python.ts";
-import {
-  commandNotFound,
-  createFakeHost,
-  rejection,
-  temporaryFolder,
-} from "./helpers.ts";
+import { createPython } from "../src/languages/python.ts";
+import { commandNotFound, createFakeHost, rejection } from "./helpers.ts";
 import { unsortedMetadata } from "./fixtures.ts";
 
 const sorted = sortGeneratorMetadata(unsortedMetadata);
@@ -33,7 +23,6 @@ const result = (exitCode: number, stdout = "", stderr = ""): SpawnResult => ({
   stderr,
 });
 
-/** Answers the probe with `packages` and the generator run with `run`. */
 const project =
   (
     packages: Readonly<Record<string, string | undefined>>,
@@ -55,18 +44,22 @@ const project =
 
 function setup(
   respond: (request: SpawnRequest) => SpawnResult | Promise<SpawnResult>,
-  overrides: Partial<PythonDependencies> & {
+  overrides: {
+    readonly platform?: string;
+    readonly files?: readonly string[];
     readonly cwd?: string;
     readonly env?: Record<string, string>;
   } = {},
 ) {
   const messages: string[] = [];
+  const files = new Set(overrides.files);
   const python = createPython({
     platform: overrides.platform ?? "linux",
     log: (message) => messages.push(message),
+    isFile: async (path) => files.has(path),
   });
   const host = createFakeHost(respond, {
-    cwd: overrides.cwd ?? temporaryFolder("python-project-"),
+    ...(overrides.cwd ? { cwd: overrides.cwd } : {}),
     ...(overrides.env ? { env: overrides.env } : {}),
   });
   return {
@@ -90,6 +83,7 @@ describe("python", () => {
     const output = await createPython({
       platform: "linux",
       log: (message) => messages.push(message),
+      isFile: async () => true,
     }).generate(unsortedMetadata, {}, host);
     expect(output).toBe(bundled);
     expect(messages).toEqual([]);
@@ -144,6 +138,38 @@ describe("python", () => {
     expect((error as ToolFailedError).exitCode).toBe(64);
   });
 
+  test("runs supabase_typegen when it is installed without supabase-py", async () => {
+    const { host, generate } = setup(project({ supabase_typegen: "3.0.0a1" }));
+    expect(await generate()).toBe("class Tickets: ...\n");
+    expect(host.requests).toHaveLength(2);
+  });
+
+  test("keeps the bundled generator for supabase-py 2 even with supabase_typegen installed", async () => {
+    const { host, generate } = setup(
+      project({ supabase: "2.34.0", supabase_typegen: "3.0.0a1" }),
+    );
+    expect(await generate()).toBe(bundled);
+    expect(host.requests).toHaveLength(1);
+  });
+
+  test("reads the versions from the last line the probe prints", async () => {
+    const { generate } = setup(() =>
+      result(
+        0,
+        'sitecustomize loaded\n{"supabase": "3.0.0a1", "postgrest": null, "supabase_typegen": null}\n',
+      ),
+    );
+    expect(await rejection(generate())).toBeInstanceOf(ToolNotInstalledError);
+  });
+
+  test("keeps the project folder off sys.path in the probe", async () => {
+    const { host, generate } = setup(project({ supabase: "2.34.0" }));
+    await generate();
+    expect(host.requests[0]!.args[1]).toStartWith(
+      "import sys; sys.path[:] = [p for p in sys.path if p];",
+    );
+  });
+
   for (const packages of [
     { supabase: "3.0.0a1", postgrest: "3.0.0a1" },
     { postgrest: "3.1.0" },
@@ -181,7 +207,7 @@ describe("python", () => {
     const { messages, generate } = setup(project({}));
     expect(await generate()).toBe(bundled);
     expect(messages).toEqual([
-      "Neither supabase nor postgrest is installed for `python3`, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (`uv add --dev supabase_typegen`).",
+      "Neither supabase nor postgrest is installed for `python3`, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (`uv add --dev supabase_typegen`), with its virtual environment active if it lives outside the project.",
     ]);
   });
 
@@ -191,7 +217,7 @@ describe("python", () => {
     });
     expect(await generate()).toBe(bundled);
     expect(messages).toEqual([
-      `No Python interpreter that can list its packages was found for ${host.cwd}, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (\`uv add --dev supabase_typegen\`).`,
+      `No Python interpreter that can list its packages was found for ${host.cwd}, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (\`uv add --dev supabase_typegen\`), with its virtual environment active if it lives outside the project.`,
     ]);
   });
 
@@ -217,39 +243,40 @@ describe("python", () => {
   });
 
   test("prefers the active virtual environment", async () => {
-    const virtualEnv = temporaryFolder("python-venv-");
-    mkdirSync(join(virtualEnv, "bin"));
-    writeFileSync(join(virtualEnv, "bin", "python"), "");
-    const cwd = temporaryFolder("python-project-");
-    mkdirSync(join(cwd, ".venv", "bin"), { recursive: true });
-    writeFileSync(join(cwd, ".venv", "bin", "python"), "");
     const { host, generate } = setup(project({ supabase: "2.34.0" }), {
-      cwd,
-      env: { VIRTUAL_ENV: virtualEnv },
+      files: ["/envs/app/bin/python", "/projects/app/.venv/bin/python"],
+      env: { VIRTUAL_ENV: "/envs/app" },
     });
     await generate();
-    expect(host.requests[0]!.command).toBe(join(virtualEnv, "bin", "python"));
+    expect(host.requests[0]!.command).toBe("/envs/app/bin/python");
   });
 
   test("uses the nearest .venv in cwd or a parent", async () => {
-    const root = temporaryFolder("python-monorepo-");
-    mkdirSync(join(root, ".venv", "bin"), { recursive: true });
-    writeFileSync(join(root, ".venv", "bin", "python"), "");
-    const cwd = join(root, "services", "api");
-    mkdirSync(cwd, { recursive: true });
     const { host, generate } = setup(project({ supabase: "2.34.0" }), {
-      cwd,
-      env: { VIRTUAL_ENV: join(root, "missing") },
+      files: ["/projects/.venv/bin/python", "/.venv/bin/python"],
+      cwd: "/projects/app/services/api",
+      env: { VIRTUAL_ENV: "/envs/missing" },
+    });
+    await generate();
+    expect(host.requests[0]!.command).toBe("/projects/.venv/bin/python");
+  });
+
+  test("uses the Windows virtual environment layout", async () => {
+    const { host, generate } = setup(project({ supabase: "2.34.0" }), {
+      platform: "win32",
+      files: ["C:\\projects\\app\\.venv\\Scripts\\python.exe"],
+      cwd: "C:\\projects\\app",
     });
     await generate();
     expect(host.requests[0]!.command).toBe(
-      join(root, ".venv", "bin", "python"),
+      "C:\\projects\\app\\.venv\\Scripts\\python.exe",
     );
   });
 
   test("uses python on PATH on Windows", async () => {
     const { host, generate } = setup(project({ supabase: "2.34.0" }), {
       platform: "win32",
+      cwd: "C:\\projects\\app",
     });
     await generate();
     expect(host.requests[0]!.command).toBe("python");

@@ -64,15 +64,15 @@ lives in supabase-js.
   (`$VIRTUAL_ENV`, else the nearest `.venv` in `cwd` or a parent, else `python3`
   on PATH; `Scripts\python.exe` and `python` on Windows) reads the
   `importlib.metadata` versions of `supabase`, `postgrest` and
-  `supabase_typegen`. With `supabase_typegen` it runs
+  `supabase_typegen`. With `supabase_typegen` and no supabase-py 2 it runs
   `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
   is a rejected document); with `supabase` (else `postgrest`) 3.x but no
   `supabase_typegen` it throws `ToolNotInstalledError` with
   `uv add --dev supabase_typegen`; otherwise, and on a host without `spawn`, it
   calls the bundled `generatePython`, logging a notice when no supabase-py or no
-  interpreter was found. `createPython` takes the platform and the notice `log`
-  so tests stay hermetic. `generatePython` stays bundled until supabase-py v2
-  support ends.
+  interpreter was found. `createPython` takes the platform, the notice `log` and
+  the file check so tests stay hermetic. `generatePython` stays bundled until
+  supabase-py v2 support ends.
 - `src/languages/index.ts` -- the in-process `typescript` and `go` entries and
   the `languages` list. `typescript` has no user options;
   `detect-one-to-one-relationships` (default true; the CLI's deprecated
@@ -100,7 +100,8 @@ lives in supabase-js.
   identity to keep `oxfmt` out of its bundle and its output unchanged.
 - Out-of-process tools: stdout is code, stderr is diagnostics, exit 0 is
   success. `dart run` keeps stdout clean when it is not a terminal.
-- `inProcess` must be accurate: hosted consumers (postgres-meta) filter on it.
+- `inProcess` must be accurate: it means the entry generates without `spawn`,
+  and hosted consumers (postgres-meta) filter on it.
 - Keep the dependency list minimal; everything here lands in the CLI bundle.
 - `@supabase/postgrest-typegen` is pinned exactly, not a caret range: the
   registry promises consumers one postgrest-typegen version for introspection
@@ -135,7 +136,7 @@ language's output equals the direct generator call on sorted input (the
 byte-identity acceptance criterion, without Docker). `test/dart.test.ts` and
 `test/swift.test.ts` cover the handoff and every error classification with the
 fake host from `test/helpers.ts`; `test/python.test.ts` covers every routing
-case with it, plus interpreter resolution against temporary folders.
+case with it, plus interpreter resolution through a fake file check.
 `test/swift.test.ts` also runs the source build through `createNodeHost` against
 fake `git` and `swift` shell scripts on PATH; `test/node-host.test.ts` runs a
 fake `dart` shell script on PATH.
