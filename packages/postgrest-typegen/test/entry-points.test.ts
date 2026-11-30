@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import packageJson from "../package.json" with { type: "json" };
 
@@ -16,7 +16,11 @@ const runtimeImports = (file: string): Set<string> => {
     for (const { path } of transpiler.scanImports(
       readFileSync(current, "utf8"),
     )) {
-      if (path.startsWith(".")) pending.push(resolve(dirname(current), path));
+      const resolved = Bun.resolveSync(path, dirname(current));
+      const inPackage =
+        resolved.startsWith(packageRoot) &&
+        !resolved.includes(`${sep}node_modules${sep}`);
+      if (inPackage) pending.push(resolved);
       else reached.add(path);
     }
   }

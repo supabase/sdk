@@ -3,12 +3,42 @@ import { describe, expect, test } from "bun:test";
 import {
   GENERATOR_METADATA_VERSION,
   type GeneratorMetadata,
+  type PostgresColumn,
+  type PostgresForeignTable,
+  type PostgresFunction,
+  type PostgresMaterializedView,
+  type PostgresPrimaryKey,
+  type PostgresRelationship,
+  type PostgresSchema,
+  type PostgresTable,
+  type PostgresType,
+  type PostgresView,
+  type RpcFunction,
+  type RpcFunctionArg,
+  type RpcFunctionOverload,
+  type RpcFunctionReturns,
+  type RpcTypeReference,
   serializeGeneratorMetadata,
 } from "../../src/types.ts";
 import {
   generatorMetadataJsonSchema,
   generatorMetadataSchema,
   parseGeneratorMetadata,
+  postgresColumnSchema,
+  postgresForeignTableSchema,
+  postgresFunctionSchema,
+  postgresMaterializedViewSchema,
+  postgresPrimaryKeySchema,
+  postgresRelationshipSchema,
+  postgresSchemaSchema,
+  postgresTableSchema,
+  postgresTypeSchema,
+  postgresViewSchema,
+  rpcFunctionArgSchema,
+  rpcFunctionOverloadSchema,
+  rpcFunctionReturnsSchema,
+  rpcFunctionSchema,
+  rpcTypeReferenceSchema,
 } from "../../src/validation.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
 import {
@@ -34,6 +64,33 @@ type Equals<A, B> =
     : false;
 const assertEquals = <_Expected extends true>(): void => {};
 
+assertEquals<Equals<typeof postgresColumnSchema.infer, PostgresColumn>>();
+assertEquals<
+  Equals<typeof postgresForeignTableSchema.infer, PostgresForeignTable>
+>();
+assertEquals<Equals<typeof postgresFunctionSchema.infer, PostgresFunction>>();
+assertEquals<
+  Equals<typeof postgresMaterializedViewSchema.infer, PostgresMaterializedView>
+>();
+assertEquals<
+  Equals<typeof postgresPrimaryKeySchema.infer, PostgresPrimaryKey>
+>();
+assertEquals<
+  Equals<typeof postgresRelationshipSchema.infer, PostgresRelationship>
+>();
+assertEquals<Equals<typeof postgresSchemaSchema.infer, PostgresSchema>>();
+assertEquals<Equals<typeof postgresTableSchema.infer, PostgresTable>>();
+assertEquals<Equals<typeof postgresTypeSchema.infer, PostgresType>>();
+assertEquals<Equals<typeof postgresViewSchema.infer, PostgresView>>();
+assertEquals<Equals<typeof rpcTypeReferenceSchema.infer, RpcTypeReference>>();
+assertEquals<Equals<typeof rpcFunctionArgSchema.infer, RpcFunctionArg>>();
+assertEquals<
+  Equals<typeof rpcFunctionReturnsSchema.infer, RpcFunctionReturns>
+>();
+assertEquals<
+  Equals<typeof rpcFunctionOverloadSchema.infer, RpcFunctionOverload>
+>();
+assertEquals<Equals<typeof rpcFunctionSchema.infer, RpcFunction>>();
 assertEquals<Equals<typeof generatorMetadataSchema.infer, GeneratorMetadata>>();
 
 describe("parseGeneratorMetadata", () => {

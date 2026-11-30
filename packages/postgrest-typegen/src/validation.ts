@@ -11,7 +11,7 @@ import { type } from "arktype";
 
 import { GENERATOR_METADATA_VERSION, type GeneratorMetadata } from "./types.ts";
 
-const postgresColumnSchema = type({
+export const postgresColumnSchema = type({
   table_id: "number",
   schema: "string",
   table: "string",
@@ -33,7 +33,7 @@ const postgresColumnSchema = type({
   comment: "string | null",
 });
 
-const postgresForeignTableSchema = type({
+export const postgresForeignTableSchema = type({
   id: "number",
   schema: "string",
   name: "string",
@@ -41,7 +41,7 @@ const postgresForeignTableSchema = type({
   "columns?": postgresColumnSchema.array(),
 });
 
-const postgresFunctionSchema = type({
+export const postgresFunctionSchema = type({
   id: "number",
   schema: "string",
   name: "string",
@@ -67,7 +67,7 @@ const postgresFunctionSchema = type({
   config_params: type({ "[string]": "string" }).or("null"),
 });
 
-const postgresMaterializedViewSchema = type({
+export const postgresMaterializedViewSchema = type({
   id: "number",
   schema: "string",
   name: "string",
@@ -76,14 +76,14 @@ const postgresMaterializedViewSchema = type({
   "columns?": postgresColumnSchema.array(),
 });
 
-const postgresPrimaryKeySchema = type({
+export const postgresPrimaryKeySchema = type({
   schema: "string",
   table_name: "string",
   name: "string",
   table_id: "number",
 });
 
-const postgresRelationshipSchema = type({
+export const postgresRelationshipSchema = type({
   foreign_key_name: "string",
   schema: "string",
   relation: "string",
@@ -94,13 +94,13 @@ const postgresRelationshipSchema = type({
   referenced_columns: "string[]",
 });
 
-const postgresSchemaSchema = type({
+export const postgresSchemaSchema = type({
   id: "number",
   name: "string",
   owner: "string",
 });
 
-const postgresTableSchema = type({
+export const postgresTableSchema = type({
   id: "number",
   schema: "string",
   name: "string",
@@ -115,7 +115,7 @@ const postgresTableSchema = type({
   "columns?": postgresColumnSchema.array(),
 });
 
-const postgresTypeSchema = type({
+export const postgresTypeSchema = type({
   id: "number",
   name: "string",
   schema: "string",
@@ -126,7 +126,7 @@ const postgresTypeSchema = type({
   type_relation_id: "number | null",
 });
 
-const postgresViewSchema = type({
+export const postgresViewSchema = type({
   id: "number",
   schema: "string",
   name: "string",
@@ -137,20 +137,20 @@ const postgresViewSchema = type({
   "columns?": postgresColumnSchema.array(),
 });
 
-const rpcTypeReferenceSchema = type({
+export const rpcTypeReferenceSchema = type({
   type_id: "number",
   format: "string | null",
   type_schema: "string | null",
 });
 
-const rpcFunctionArgSchema = rpcTypeReferenceSchema.merge({
+export const rpcFunctionArgSchema = rpcTypeReferenceSchema.merge({
   name: "string",
   mode: "'in' | 'inout' | 'variadic'",
   has_default: "boolean",
   relation_id: "number | null",
 });
 
-const rpcFunctionReturnsSchema = rpcTypeReferenceSchema.merge({
+export const rpcFunctionReturnsSchema = rpcTypeReferenceSchema.merge({
   relation_id: "number | null",
   columns: rpcTypeReferenceSchema
     .merge({
@@ -161,7 +161,7 @@ const rpcFunctionReturnsSchema = rpcTypeReferenceSchema.merge({
     .or("null"),
 });
 
-const rpcFunctionOverloadSchema = type({
+export const rpcFunctionOverloadSchema = type({
   function_id: "number",
   args: rpcFunctionArgSchema.array(),
   returns: rpcFunctionReturnsSchema,
@@ -177,7 +177,7 @@ const rpcFunctionOverloadSchema = type({
   error: "string | null",
 });
 
-const rpcFunctionSchema = type({
+export const rpcFunctionSchema = type({
   schema: "string",
   name: "string",
   overloads: rpcFunctionOverloadSchema.array(),

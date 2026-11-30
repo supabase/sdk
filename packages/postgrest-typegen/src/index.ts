@@ -1,5 +1,9 @@
 export * from "./types.ts";
-export * from "./validation.ts";
+export {
+  generatorMetadataJsonSchema,
+  generatorMetadataSchema,
+  parseGeneratorMetadata,
+} from "./validation.ts";
 export * from "./sort.ts";
 export * from "./rpc.ts";
 export * from "./introspection/index.ts";

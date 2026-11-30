@@ -3,8 +3,9 @@
  *
  * Plain declarations with no runtime dependency, served on their own as
  * `@supabase/postgrest-typegen/types`, so a consumer that only needs the
- * contract (or the CLI, which never validates) does not load ArkType. The
- * shapes are kept identical to postgres-meta's `src/lib/types.ts`, and the
+ * contract, or never validates, does not load ArkType. The shapes match
+ * postgres-meta's `src/lib/types.ts` apart from the documented extensions
+ * (`has_default` may be `null`, the view write flags, `rpcFunctions`), and the
  * ArkType validator in `validation.ts` is checked against them at compile time.
  *
  * `GeneratorMetadata` is the pluggable contract: the SQL introspector is the
@@ -12,7 +13,7 @@
  * language generators.
  */
 
-export interface PostgresColumn {
+export type PostgresColumn = {
   table_id: number;
   schema: string;
   table: string;
@@ -38,17 +39,17 @@ export interface PostgresColumn {
   enums: string[];
   check: string | null;
   comment: string | null;
-}
+};
 
-export interface PostgresForeignTable {
+export type PostgresForeignTable = {
   id: number;
   schema: string;
   name: string;
   comment: string | null;
   columns?: PostgresColumn[];
-}
+};
 
-export interface PostgresFunction {
+export type PostgresFunction = {
   id: number;
   schema: string;
   name: string;
@@ -63,7 +64,8 @@ export interface PostgresFunction {
      * `null` for the OUT columns of RETURNS TABLE / OUT-arg functions: the
      * introspection SQL sizes `arg_has_defaults` from the input-arg count
      * while `arg_modes`/`arg_types` include output args, so the trailing rows
-     * are padded with NULL.
+     * are padded with NULL. postgres-meta types this as a plain boolean, but
+     * the contract has to describe what `introspect()` actually emits.
      */
     has_default: boolean | null;
     /**
@@ -83,25 +85,25 @@ export interface PostgresFunction {
   behavior: "IMMUTABLE" | "STABLE" | "VOLATILE";
   security_definer: boolean;
   config_params: Record<string, string> | null;
-}
+};
 
-export interface PostgresMaterializedView {
+export type PostgresMaterializedView = {
   id: number;
   schema: string;
   name: string;
   is_populated: boolean;
   comment: string | null;
   columns?: PostgresColumn[];
-}
+};
 
-export interface PostgresPrimaryKey {
+export type PostgresPrimaryKey = {
   schema: string;
   table_name: string;
   name: string;
   table_id: number;
-}
+};
 
-export interface PostgresRelationship {
+export type PostgresRelationship = {
   foreign_key_name: string;
   schema: string;
   relation: string;
@@ -110,15 +112,15 @@ export interface PostgresRelationship {
   referenced_schema: string;
   referenced_relation: string;
   referenced_columns: string[];
-}
+};
 
-export interface PostgresSchema {
+export type PostgresSchema = {
   id: number;
   name: string;
   owner: string;
-}
+};
 
-export interface PostgresTable {
+export type PostgresTable = {
   id: number;
   schema: string;
   name: string;
@@ -131,9 +133,9 @@ export interface PostgresTable {
   dead_rows_estimate: number;
   comment: string | null;
   columns?: PostgresColumn[];
-}
+};
 
-export interface PostgresType {
+export type PostgresType = {
   id: number;
   name: string;
   schema: string;
@@ -142,9 +144,9 @@ export interface PostgresType {
   attributes: { name: string; type_id: number }[];
   comment: string | null;
   type_relation_id: number | null;
-}
+};
 
-export interface PostgresView {
+export type PostgresView = {
   id: number;
   schema: string;
   name: string;
@@ -162,7 +164,7 @@ export interface PostgresView {
   is_update_enabled?: boolean;
   comment: string | null;
   columns?: PostgresColumn[];
-}
+};
 
 /**
  * A reference to a `types` entry by oid. `format` is the type's `name` (the
@@ -170,13 +172,16 @@ export interface PostgresView {
  * `type_schema` its schema; both are `null` when the type is not in `types`,
  * which never happens in a document produced by `introspect()`.
  */
-export interface RpcTypeReference {
+export type RpcTypeReference = {
   type_id: number;
   format: string | null;
   type_schema: string | null;
-}
+};
 
-export interface RpcFunctionArg extends RpcTypeReference {
+export type RpcFunctionArg = {
+  type_id: number;
+  format: string | null;
+  type_schema: string | null;
   /** Empty for an unnamed parameter. */
   name: string;
   mode: "in" | "inout" | "variadic";
@@ -186,9 +191,12 @@ export interface RpcFunctionArg extends RpcTypeReference {
    * the metadata. A caller passes such a parameter as a row object.
    */
   relation_id: number | null;
-}
+};
 
-export interface RpcFunctionReturns extends RpcTypeReference {
+export type RpcFunctionReturns = {
+  type_id: number;
+  format: string | null;
+  type_schema: string | null;
   /**
    * The relation whose rows the function returns, when that relation is in
    * the metadata; the row shape is the relation's `columns`.
@@ -199,9 +207,12 @@ export interface RpcFunctionReturns extends RpcTypeReference {
    * every other return type, including a record built from `OUT` parameters.
    */
   columns: RpcFunctionReturnColumn[] | null;
-}
+};
 
-export interface RpcFunctionReturnColumn extends RpcTypeReference {
+export type RpcFunctionReturnColumn = {
+  type_id: number;
+  format: string | null;
+  type_schema: string | null;
   name: string;
   /**
    * `false` when the column can never be null: the last statement of a
@@ -210,9 +221,9 @@ export interface RpcFunctionReturnColumn extends RpcTypeReference {
    * which read as `true`.
    */
   is_nullable?: boolean;
-}
+};
 
-export interface RpcFunctionOverload {
+export type RpcFunctionOverload = {
   /** The `functions` entry this overload was resolved from. */
   function_id: number;
   /** The input parameters (`in`, `inout` and `variadic`), in name order. */
@@ -251,18 +262,18 @@ export interface RpcFunctionOverload {
    * Generators surface the message instead of a callable signature.
    */
   error: string | null;
-}
+};
 
 /**
  * A function PostgREST exposes under `/rpc`, with its overloads resolved.
  * Produced by `resolveRpcFunctions` from the raw `functions` collection.
  */
-export interface RpcFunction {
+export type RpcFunction = {
   schema: string;
   name: string;
   /** Ordered by argument list, then by return type. Never empty. */
   overloads: RpcFunctionOverload[];
-}
+};
 
 /**
  * Bumped whenever `GeneratorMetadata`'s shape changes in a way a consumer
@@ -279,7 +290,7 @@ export const GENERATOR_METADATA_VERSION = 1;
  * source able to satisfy this shape. The table-like collections drop the
  * optional `columns` field; columns are carried separately on `columns`.
  */
-export interface GeneratorMetadata {
+export type GeneratorMetadata = {
   version: typeof GENERATOR_METADATA_VERSION;
   schemas: PostgresSchema[];
   tables: Omit<PostgresTable, "columns">[];
@@ -299,7 +310,7 @@ export interface GeneratorMetadata {
    * a generator falls back to running `resolveRpcFunctions` itself.
    */
   rpcFunctions?: RpcFunction[];
-}
+};
 
 /**
  * Serialize a {@link GeneratorMetadata} value to the JSON document that

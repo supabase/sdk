@@ -169,7 +169,7 @@ import type { GeneratorMetadata } from "@supabase/postgrest-typegen/types";
 `GeneratorMetadata` is backed by an [ArkType](https://arktype.io) schema, so a
 result coming from a custom/injected producer can be validated at runtime rather
 than blindly cast. The validator is exported from the package root only.
-`introspect()` does **not** validate — wrap its result yourself when you want
+`introspect()` does **not** validate, so wrap its result yourself when you want
 the guarantee:
 
 ```ts

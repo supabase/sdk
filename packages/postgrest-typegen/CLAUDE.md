@@ -26,7 +26,7 @@ the package version and who reviews contract changes are in the README under
 
 Hard split between **introspection** and **generation**:
 
-- `src/introspection/` -- `introspect(db, opts) => GeneratorMetadata`. Takes a
+- `src/introspection/`: `introspect(db, opts) => GeneratorMetadata`. Takes a
   structural `Queryable` (`pg.Pool`/`pg.Client` satisfy it; postgres-meta
   injects its forked-pg pool). Runs the SQL builders in
   `src/introspection/sql/`. View column `is_nullable` and the `is_nullable` of
@@ -39,12 +39,12 @@ Hard split between **introspection** and **generation**:
   README). It reads only the join tree and range table, never `varnullingrels`,
   so one code path serves PostgreSQL 14 and later. PostgreSQL 14 names range
   table entries `RTE` where later versions write `RANGETBLENTRY`.
-- `src/generation/` -- `generateTypescript` / `generateGo` / `generatePython`.
+- `src/generation/`: `generateTypescript` / `generateGo` / `generatePython`.
   Pure functions: `GeneratorMetadata` in, the complete source file (ending in a
   single newline) out. No database access.
-- `src/rpc.ts` -- `resolveRpcFunctions(metadata) => RpcFunction[]`, the
-  PostgREST view of the raw `functions` collection: which functions `/rpc`
-  exposes, overload grouping and order, resolved parameter and return types,
+- `src/rpc.ts`: `resolveRpcFunctions(metadata) => RpcFunction[]`, the PostgREST
+  view of the raw `functions` collection: which functions `/rpc` exposes,
+  overload grouping and order, resolved parameter and return types,
   `setof_options` for embedding, `computed_field_of` and the per-overload
   `error` for unresolvable overloads. Pure and canonically ordered.
   `introspect()` attaches its result as `metadata.rpcFunctions` (optional in the
@@ -52,7 +52,7 @@ Hard split between **introspection** and **generation**:
   running the pass when a document lacks it. **All PostgREST function semantics
   live here**, so an out-of-process generator never reimplements them: a rule
   change is a change to this file plus the parity goldens, never to a generator.
-- `src/types.ts` -- `GeneratorMetadata` + `Postgres*` types,
+- `src/types.ts`: `GeneratorMetadata` + `Postgres*` types,
   `GENERATOR_METADATA_VERSION` and `serializeGeneratorMetadata`. This is the
   public, pluggable contract: any source that can produce `GeneratorMetadata`
   can feed the generators. The types are hand-written interfaces and the module
@@ -60,7 +60,7 @@ Hard split between **introspection** and **generation**:
   ArkType and building the schemas costs a consumer that never validates (such
   as a CLI) tens of milliseconds at startup. Its doc comments are the contract's
   documentation.
-- `src/validation.ts` -- the ArkType validator for the contract:
+- `src/validation.ts`: the ArkType validator for the contract:
   `generatorMetadataSchema`, `generatorMetadataJsonSchema` (the JSON boundary
   for generators living outside this process) and `parseGeneratorMetadata`, an
   **opt-in** runtime validator (throws on mismatch) that is intentionally NOT
@@ -73,11 +73,11 @@ Hard split between **introspection** and **generation**:
 
 ## Subpath Exports
 
-- `.` -- everything, including the ArkType validator
-- `./types` -- the contract types, `GENERATOR_METADATA_VERSION` and
+- `.`: everything, including the ArkType validator
+- `./types`: the contract types, `GENERATOR_METADATA_VERSION` and
   `serializeGeneratorMetadata`, with no runtime dependency
-- `./introspection` -- `introspect`, `Queryable`
-- `./generation` -- the `generateX` functions and `sortGeneratorMetadata`
+- `./introspection`: `introspect`, `Queryable`
+- `./generation`: the `generateX` functions and `sortGeneratorMetadata`
 
 Only the root loads ArkType. A consumer that never validates imports the three
 subpaths and skips it. A bundler cannot drop the validator from a root import on
