@@ -10,8 +10,9 @@ import { createFakeHost } from "./helpers.ts";
 import { unsortedMetadata } from "./fixtures.ts";
 
 const sorted = sortGeneratorMetadata(unsortedMetadata);
+const { spawn: _spawn, ...hostWithoutSpawn } = createFakeHost();
 const generate = (name: string, options: Record<string, string | boolean>) =>
-  findLanguage(name)!.generate(unsortedMetadata, options, createFakeHost());
+  findLanguage(name)!.generate(unsortedMetadata, options, hostWithoutSpawn);
 /** The pinned postgrest-typegen still returns Go and Python without their final newline. */
 const asFile = (code: string) => (code.endsWith("\n") ? code : `${code}\n`);
 
@@ -116,9 +117,8 @@ describe("in-process languages", () => {
     expect(output.endsWith("\n\n")).toBe(false);
   });
 
-  test("runs without a process runner on the host", async () => {
-    const { spawn: _spawn, ...hostWithoutSpawn } = createFakeHost();
-    for (const name of ["typescript", "go", "python"]) {
+  test("runs typescript and go the same with or without a process runner", async () => {
+    for (const name of ["typescript", "go"]) {
       expect(
         await findLanguage(name)!.generate(
           unsortedMetadata,
@@ -135,9 +135,9 @@ describe("in-process languages", () => {
     }
   });
 
-  test("never spawns a process", async () => {
+  test("typescript and go never spawn a process", async () => {
     const host = createFakeHost();
-    for (const name of ["typescript", "go", "python"]) {
+    for (const name of ["typescript", "go"]) {
       await findLanguage(name)!.generate(unsortedMetadata, {}, host);
     }
     expect(host.requests).toEqual([]);

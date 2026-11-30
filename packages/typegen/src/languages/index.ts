@@ -1,11 +1,8 @@
-import {
-  generateGo,
-  generatePython,
-  generateTypescript,
-} from "@supabase/postgrest-typegen";
+import { generateGo, generateTypescript } from "@supabase/postgrest-typegen";
 import type { OptionSpec, TypegenLanguage } from "../contract.ts";
 import { dart } from "./dart.ts";
 import { inProcessLanguage } from "./in-process.ts";
+import { python } from "./python.ts";
 import { swift } from "./swift.ts";
 
 /** File name handed to `Host.format` for TypeScript output. */
@@ -68,10 +65,6 @@ export const typescript = inProcessLanguage(
 
 export const go = inProcessLanguage("go", [], (metadata) =>
   generateGo(metadata),
-);
-
-export const python = inProcessLanguage("python", [], (metadata) =>
-  generatePython(metadata),
 );
 
 /**
