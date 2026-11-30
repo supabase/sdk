@@ -60,7 +60,18 @@ The SDK never has two `PATCH` requests in flight for the same upload URL: the se
 ## Errors
 
 - The [offset mismatch](https://tus.io/protocols/resumable-upload#patch) answer (HTTP 409) on a `PATCH`: the SDK sends `HEAD`, reads `Upload-Offset`, repositions the source at that offset, and sends the next chunk from there. This resync counts as one retry attempt.
-- Transport failure, HTTP 408, HTTP 429, or any HTTP 5xx on a `PATCH` or `HEAD`: the SDK retries after a resync as above. Retries are bounded twice: by a list of delays between consecutive attempts, default `0, 3, 5, 10, 20` seconds, and by a total time budget counted from the first failure of the current chunk, default 120 seconds. Whichever bound is reached first ends the upload with the last error. Both bounds are configurable, and a successful `PATCH` resets both.
+- Transport failure, HTTP 408, HTTP 429, or any HTTP 5xx on a `PATCH` or `HEAD`: the SDK retries after a resync as above. The waits and bounds are those of [Retry Options](../../client/request_configuration/retry_options.md), except that each retry is a resync instead of the same request sent again. The sequence is bounded twice, by `maxRetries` and by a deadline counted from the first failure of the current chunk. Whichever bound is reached first ends the upload with the last error, and a successful `PATCH` starts a new sequence for the next chunk.
+- The retry options of resumable uploads are separate from those of the client and of the storage client, so that turning retries off for ordinary requests does not turn them off for uploads. The caller can set them for a single upload, in the SDK's own type for retry options. The recommended defaults, under which the deadline is usually the bound that ends the sequence:
+
+  ```
+  baseDelay = 3 s
+  maxRetries = 8
+  maxDelay = 20 s
+  deadline = 120 s
+  useJitter = true
+  jitterRange = [0.0, 1.0]
+  retryableStatusCodes = [408, 429, 500-599]
+  ```
 - HTTP 413 on the `POST`: `Upload-Length` exceeds the bucket's `file_size_limit` or the project's global limit, whichever is lower. Not retried. The SDK surfaces it as the same error a single-request upload gets for an oversize file.
 - HTTP 400 with the message `Invalid Upload-Metadata header` on the `POST`: the SDK produced an `Upload-Metadata` value the server cannot parse. Not retried.
 - HTTP 400 on a signed upload whose token is missing (message `Missing x-signature header`), expired, or issued for another path. Not retried.
