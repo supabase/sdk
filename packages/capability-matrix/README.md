@@ -199,10 +199,34 @@ bun run build-site compliance.json # render the site with compliance data
 `bun run aggregate` uses `GITHUB_TOKEN` when it is set. Without one it falls
 back to anonymous requests, which GitHub limits to 60 per hour per IP address.
 
+### History
+
+The History page (`site/history.html`) charts the matrix over time from the
+`matrix_history` schema in the repo's shared
+[Supabase project](../../README.md#supabase-project). With `--local` the scripts
+use the local stack (`supabase start` at the repo root):
+
+```bash
+bun run history:backfill --local       # rebuild every past day from git (clones the SDK repos into .cache/)
+bun run history:record --local         # record today from site/compliance.json
+bun run history:export --local         # write site/history.json
+bun run history:export --from-deployed # copy the deployed history.json instead
+bun run preview-site                   # serve site/ on http://localhost:4173
+```
+
+Without `--local` they use `SDK_MATRIX_SUPABASE_URL` and
+`SDK_MATRIX_SECRET_KEY`. To run them against the hosted project, put both in
+`.env.history` (git-ignored) and pass the file explicitly, so a plain `bun run`
+never writes to it:
+
+```bash
+bun --env-file=.env.history run history:export
+```
+
 ## CI
 
 | Workflow                                 | Trigger                                            | What it does                                                                                                                                                                                                      |
 | ---------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `capability-matrix-validate.yml`         | push to `main`, PRs touching matrix files, nightly | Tier 1: schema, tests, typecheck, structural checks. Tier 2 (PRs + nightly): reference checks against GitHub.                                                                                                     |
 | `validate-sdk-compliance-<language>.yml` | `workflow_call` from SDK repos                     | One reusable workflow per language (`swift`, `javascript`, `python`, `dart`). Validates an SDK's `sdk-compliance.yaml`; checks either newly added symbols or the complete public API according to `api_coverage`. |
-| `capability-matrix-deploy-pages.yml`     | push to `main`, daily cron, `workflow_dispatch`    | Fetches all SDK compliance files, builds the site, deploys to GitHub Pages.                                                                                                                                       |
+| `capability-matrix-deploy-pages.yml`     | push to `main`, daily cron, `workflow_dispatch`    | Fetches all SDK compliance files, records the day in the history database, exports `history.json`, builds the site, deploys to GitHub Pages.                                                                      |

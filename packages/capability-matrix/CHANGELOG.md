@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.5.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.4.0...capability-matrix/v2.5.0) (2026-12-01)
+
+
+### Features
+
+* **capability-matrix:** add a History page and Supabase project ([#399](https://github.com/supabase/sdk/issues/399)) ([6071e8e](https://github.com/supabase/sdk/commit/6071e8ec99667b52c8ad1311fbb7697cd5d7bcf1))
+* **capability-matrix:** count Go as a core SDK ([#407](https://github.com/supabase/sdk/issues/407)) ([56630a3](https://github.com/supabase/sdk/commit/56630a328c7b85d7175175e9b9fad70ccfc62f8a))
+* **client:** let libraries append via and middleware to X-Client-Info ([#376](https://github.com/supabase/sdk/issues/376)) ([ecb8f31](https://github.com/supabase/sdk/commit/ecb8f3199f5654fac7fa0698d3cb7e4a00e9ca06))
+* **realtime:** add postgres_changes_wait capability ([#106](https://github.com/supabase/sdk/issues/106)) ([cac8325](https://github.com/supabase/sdk/commit/cac832552ba0a457443c125c9cee42cee61dccbb))
+
+
+### Bug Fixes
+
+* **capability-matrix:** use supabase org for csharp/kotlin and include them in parity ([#372](https://github.com/supabase/sdk/issues/372)) ([0b0c5e6](https://github.com/supabase/sdk/commit/0b0c5e6188dbafdfbdf1011a6c031f6a5e893656))
+* **realtime:** pause the heartbeat schedule while a pending heartbeat serves as the probe ([#336](https://github.com/supabase/sdk/issues/336)) ([7012fd8](https://github.com/supabase/sdk/commit/7012fd855d45b57b1c3a941e1925b1b02914cbe5))
+
 ## [2.4.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.3.0...capability-matrix/v2.4.0) (2026-11-12)
 
 

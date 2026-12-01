@@ -83,23 +83,26 @@ from
   ) f_config on f_config.oid = f.oid
   left join (
     select
-      oid,
+      t1.oid,
       jsonb_agg(jsonb_build_object(
         'mode', t2.mode,
-        'name', name,
-        'type_id', type_id,
-        'has_default', has_default
-      )) as args
+        'name', t1.name,
+        'type_id', t1.type_id::int8,
+        'has_default', t1.has_default
+      ) order by t1.position) as args
     from
       (
         select
-          oid,
-          unnest(arg_modes) as mode,
-          unnest(arg_names) as name,
-          unnest(arg_types)::int8 as type_id,
-          unnest(arg_has_defaults) as has_default
+          f.oid,
+          arg.mode,
+          arg.name,
+          arg.type_id,
+          arg.has_default,
+          arg.position
         from
-          functions
+          functions f,
+          unnest(f.arg_modes, f.arg_names, f.arg_types, f.arg_has_defaults)
+            with ordinality as arg(mode, name, type_id, has_default, position)
       ) as t1,
       lateral (
         select

@@ -48,14 +48,33 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun run aggregate
 
+      # History never blocks the deploy. Both scripts carry on when Supabase is
+      # unreachable or not configured (export then copies the deployed
+      # history.json), and continue-on-error covers anything they don't expect.
+      - name: Record today's history
+        continue-on-error: true
+        env:
+          SDK_MATRIX_SUPABASE_URL: ${{ vars.SDK_MATRIX_SUPABASE_URL }}
+          SDK_MATRIX_SECRET_KEY: ${{ secrets.SDK_MATRIX_SECRET_KEY }}
+        run: bun run history:record -- site/compliance.json
+
+      - name: Export history
+        continue-on-error: true
+        env:
+          SDK_MATRIX_SUPABASE_URL: ${{ vars.SDK_MATRIX_SUPABASE_URL }}
+          SDK_MATRIX_SECRET_KEY: ${{ secrets.SDK_MATRIX_SECRET_KEY }}
+        run: bun run history:export -- site/history.json
+
       - name: Build site
         run: bun run build-site -- site/compliance.json
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          # Uploads site/index.html (the matrix UI) and site/compliance.json
-          # (machine-readable compliance data, publicly queryable by external tools).
+          # Uploads site/index.html (the matrix UI), site/compliance.json
+          # (machine-readable compliance data, publicly queryable by external
+          # tools), and the History page (history.html, history.js and
+          # history.json).
           path: packages/capability-matrix/site/
 
   deploy:

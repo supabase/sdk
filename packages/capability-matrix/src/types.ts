@@ -9,12 +9,23 @@ export const LANGUAGES = [
 ] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+export const LANGUAGE_LABELS: Record<Language, string> = {
+  javascript: "JavaScript",
+  flutter: "Flutter",
+  python: "Python",
+  swift: "Swift",
+  csharp: "C#",
+  go: "Go",
+  kotlin: "Kotlin",
+};
+
 export const CORE_LANGUAGES = [
   "javascript",
   "flutter",
   "python",
   "swift",
   "csharp",
+  "go",
   "kotlin",
 ] as const satisfies readonly Language[];
 

@@ -29,20 +29,20 @@ export function computeParity(
   for (const { area } of loaded) {
     perAreaPasses[area.area] ??= [];
     for (const feature of area.features ?? []) {
-      // Strict cross-SDK pass check (core languages only)
+      // Strict cross-SDK pass check (core languages only). A feature that no
+      // core SDK applies to is left out, as the per-SDK score does for one SDK.
       const applicableCore = CORE_LANGUAGES.filter(
         (lang) =>
           (compliance[lang]?.[feature.id]?.status ?? "not_implemented") !==
           "not_applicable",
       );
-      const passes =
-        applicableCore.length > 0 &&
-        applicableCore.every(
+      if (applicableCore.length > 0) {
+        const passes = applicableCore.every(
           (lang) => compliance[lang]?.[feature.id]?.status === "implemented",
         );
-      const passValue = passes ? 1 : 0;
-      featurePasses.push(passValue);
-      perAreaPasses[area.area].push(passValue);
+        featurePasses.push(passes ? 1 : 0);
+        perAreaPasses[area.area].push(passes ? 1 : 0);
+      }
 
       // Per-language completion score (all 7 langs). Only exactly `implemented`
       // counts — partial claims aren't credited as done.

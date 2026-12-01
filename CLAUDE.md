@@ -39,6 +39,12 @@ Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
 change, and every capability or spec in this repo, follows.
 
+`supabase/` holds the Supabase project the packages share (`interfaces-metrics`,
+ref `vxkleeakxdhcblzofcvq`): its config and migrations. Each package owns one
+schema in it (`matrix_history` for the capability matrix). Run the Supabase CLI
+from the repo root, and pass `--remote` to `supabase db push` to target the
+hosted project. "Supabase project" in `README.md` has the conventions.
+
 ## Commands
 
 Formatting runs from the repo root, but also runs as a pre-commit hook:
@@ -160,15 +166,21 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
   with the pull request's generator and runs postgrest-js's own type tests
-  against them (SDK-1736). The second job is a required check on `main`, which
-  is why `pull_request` triggers the workflow without a path filter: a `changes`
-  job asks the API which files the pull request touches and the real jobs run
-  only when `packages/postgrest-typegen` or the workflow changed, since a
-  skipped job satisfies a required check while a workflow that never ran does
-  not
+  against them (SDK-1736), and `Newest oxfmt in the peer range`, which reruns
+  the tests with the highest `oxfmt` the optional peer range allows, while the
+  first job covers the lowest, pinned in devDependencies.
+  `postgrest-js type tests` is a required check on `main`, which is why
+  `pull_request` triggers the workflow without a path filter: a `changes` job
+  asks the API which files the pull request touches and the real jobs run only
+  when `packages/postgrest-typegen` or the workflow changed, since a skipped job
+  satisfies a required check while a workflow that never ran does not
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
   rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
-  dispatch)
+  dispatch). In between it records the day's matrix in the history database
+  (Supabase project `vxkleeakxdhcblzofcvq`, variable `SDK_MATRIX_SUPABASE_URL`,
+  secret `SDK_MATRIX_SECRET_KEY`) and exports `history.json` for the History
+  page. Both history steps warn instead of failing, so the matrix deploys even
+  when Supabase is down
 - `release.yml` — release-please for capability-matrix; postgrest-typegen and
   typegen run release-please from their own workflows, so three components are
   released in total. The repo root is deliberately not versioned anymore (the
@@ -221,7 +233,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   manually in all JavaScript packages and the root `package.json` together. The
   root is not a dependabot directory, since `oxfmt` is its only dependency.
   `@supabase/postgrest-typegen` is ignored too, since the postgrest-typegen
-  release workflow bumps it in the typegen release pull request
+  release workflow bumps it in the typegen release pull request. Every entry
+  sets a 7-day `cooldown`, so dependabot only proposes versions that have been
+  published for at least a week.
 
 ## Feature IDs
 

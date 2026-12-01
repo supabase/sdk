@@ -19,7 +19,7 @@ function entry(status: string, symbols?: string[]) {
     : { status: status as never };
 }
 
-describe("computeParity — strict overall/perArea (core langs: js, flutter, python, swift, csharp, kotlin)", () => {
+describe("computeParity — strict overall/perArea (core langs: js, flutter, python, swift, csharp, go, kotlin)", () => {
   it("returns 0 overall when all features have no compliance data", () => {
     const a = area("auth", [feature("auth.a"), feature("auth.b")]);
     const report = computeParity([a], {});
@@ -35,6 +35,7 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
       python: { "auth.a": entry("implemented") },
       swift: { "auth.a": entry("implemented") },
       csharp: { "auth.a": entry("implemented") },
+      go: { "auth.a": entry("implemented") },
       kotlin: { "auth.a": entry("implemented") },
     };
     const report = computeParity([a], c);
@@ -42,7 +43,7 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
     expect(report.perArea.auth).toBe(1);
   });
 
-  it("ignores go status entirely for the strict pass check", () => {
+  it("fails a feature when go is not implemented", () => {
     const a = area("auth", [feature("auth.a")]);
     const c: Partial<Record<Language, ComplianceMap>> = {
       javascript: { "auth.a": entry("implemented") },
@@ -50,13 +51,10 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
       python: { "auth.a": entry("implemented") },
       swift: { "auth.a": entry("implemented") },
       csharp: { "auth.a": entry("implemented") },
-      kotlin: { "auth.a": entry("implemented") },
       go: { "auth.a": entry("not_implemented") },
+      kotlin: { "auth.a": entry("implemented") },
     };
-    const report = computeParity([a], c);
-    expect(report.overall).toBe(1);
-    // but go still gets its own (low) completion score
-    expect(report.perLanguage.go).toBe(0);
+    expect(computeParity([a], c).overall).toBe(0);
   });
 
   it("fails a feature when csharp or kotlin is not implemented", () => {
@@ -67,6 +65,7 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
       python: { "auth.a": entry("implemented") },
       swift: { "auth.a": entry("implemented") },
       csharp: { "auth.a": entry("implemented") },
+      go: { "auth.a": entry("implemented") },
       kotlin: { "auth.a": entry("not_implemented") },
     };
     expect(computeParity([a], c).overall).toBe(0);
@@ -92,24 +91,39 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
       python: { "auth.a": entry("implemented") },
       swift: { "auth.a": entry("not_applicable") },
       csharp: { "auth.a": entry("implemented") },
+      go: { "auth.a": entry("implemented") },
       kotlin: { "auth.a": entry("implemented") },
     };
     const report = computeParity([a], c);
     expect(report.overall).toBe(1);
   });
 
-  it("fails a feature that is not_applicable in every core lang", () => {
-    const a = area("auth", [feature("auth.a")]);
-    const c: Partial<Record<Language, ComplianceMap>> = {
-      javascript: { "auth.a": entry("not_applicable") },
-      flutter: { "auth.a": entry("not_applicable") },
-      python: { "auth.a": entry("not_applicable") },
-      swift: { "auth.a": entry("not_applicable") },
-      csharp: { "auth.a": entry("not_applicable") },
-      kotlin: { "auth.a": entry("not_applicable") },
-    };
+  it("leaves out a feature that is not_applicable in every core lang", () => {
+    const a = area("auth", [feature("auth.a"), feature("auth.b")]);
+    const everywhere = (status: string) =>
+      Object.fromEntries(
+        [
+          "javascript",
+          "flutter",
+          "python",
+          "swift",
+          "csharp",
+          "go",
+          "kotlin",
+        ].map((l) => [l, status]),
+      );
+    const na = everywhere("not_applicable");
+    const done = everywhere("implemented");
+    const c = Object.fromEntries(
+      Object.keys(na).map((l) => [
+        l,
+        { "auth.a": entry(na[l]), "auth.b": entry(done[l]) },
+      ]),
+    ) as Partial<Record<Language, ComplianceMap>>;
     const report = computeParity([a], c);
-    expect(report.overall).toBe(0);
+    // auth.a is out of scope for every core SDK, so only auth.b counts.
+    expect(report.overall).toBe(1);
+    expect(report.perArea.auth).toBe(1);
   });
 
   it("computes overall as passing features / total features across a mixed fixture", () => {
@@ -129,6 +143,10 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
       },
       swift: { "auth.a": entry("implemented"), "auth.b": entry("implemented") },
       csharp: {
+        "auth.a": entry("implemented"),
+        "auth.b": entry("implemented"),
+      },
+      go: {
         "auth.a": entry("implemented"),
         "auth.b": entry("implemented"),
       },
@@ -194,16 +212,16 @@ describe("computeParity — coverageScope", () => {
     expect(report.coverageScope).toBe(0);
   });
 
-  it("counts csharp and kotlin cells but ignores go", () => {
+  it("counts csharp, go and kotlin cells", () => {
     const a = area("auth", [feature("auth.a")]);
     const c: Partial<Record<Language, ComplianceMap>> = {
       javascript: { "auth.a": entry("implemented") }, // done, no symbols
       csharp: { "auth.a": entry("implemented", ["Csharp.Foo"]) },
+      go: { "auth.a": entry("implemented", ["Go.Foo"]) },
       kotlin: { "auth.a": entry("implemented", ["Kotlin.Foo"]) },
-      go: { "auth.a": entry("implemented") }, // not core, ignored
     };
-    // done core cells: javascript, csharp, kotlin (3); with symbols: 2 -> 2/3
+    // done core cells: javascript, csharp, go, kotlin (4); with symbols: 3 -> 3/4
     const report = computeParity([a], c);
-    expect(report.coverageScope).toBeCloseTo(2 / 3, 6);
+    expect(report.coverageScope).toBeCloseTo(3 / 4, 6);
   });
 });

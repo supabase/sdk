@@ -25,6 +25,7 @@ on top.
 
 ```
 packages/       # One directory per project (flat siblings, one toolchain each)
+supabase/       # Supabase project for storing historic data
 .github/        # CI workflows and composite actions, including the reusable
                 # SDK compliance workflows consumed by the SDK repos
 ```
@@ -40,6 +41,57 @@ file names and locations are stable.
 If you are here to opt an SDK into compliance validation, or to update which
 features your SDK supports, see the
 [capability-matrix README](./packages/capability-matrix/README.md#sdk-compliance).
+
+## Supabase project
+
+Packages that store data share one Supabase project, `interfaces-metrics`
+(`vxkleeakxdhcblzofcvq` in the `supabase` organization). Its configuration and
+migrations live in [`supabase/`](./supabase).
+
+| Schema           | Package                                                      | What it holds                                                                               |
+| ---------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `matrix_history` | [`packages/capability-matrix`](./packages/capability-matrix) | One snapshot of the capability matrix per day, read by the History page on the matrix site. |
+
+When a package adds data to the project:
+
+- It owns one schema and keeps its tables there. The Data API doesn't expose
+  that schema.
+- Its migration file names include that schema, for example
+  `20261127101947_matrix_history.sql`, so the history shows which package owns
+  each migration.
+- Functions it calls through the Data API go in `public`, the only exposed
+  schema. They are `security definer`, executable by `service_role` only, and
+  named so they can't clash with another package's (`record_matrix_day`).
+- It gets its own secret key, so the key can be revoked without breaking the
+  other packages. Every secret key can still read and write everything, so
+  separate keys don't keep the packages' data apart.
+- In CI, the project URL is a repository variable and the key a secret, both
+  named after the package: `SDK_MATRIX_SUPABASE_URL` and `SDK_MATRIX_SECRET_KEY`
+  for the capability matrix.
+
+Run the Supabase CLI from the repository root. The local stack uses ports
+55320–55329 so it can run next to other local stacks, with Studio on
+http://127.0.0.1:55323:
+
+```bash
+supabase start                              # local stack with every migration applied
+supabase migration new <schema>_<change>    # new file in supabase/migrations
+supabase db reset                           # re-apply all migrations locally
+```
+
+Apply migrations to the hosted project by hand once their pull request has
+merged:
+
+```bash
+supabase link --project-ref vxkleeakxdhcblzofcvq
+supabase db push --remote --dry-run         # without --remote, db push targets the local stack
+supabase db push --remote
+```
+
+Linking records the hosted project's service versions in `supabase/.temp`, and
+`supabase start` then runs the same versions locally. If one has no public image
+(PostgREST v17.1 at the moment), delete its file, here
+`supabase/.temp/rest-version`, to fall back to the CLI's default.
 
 ## Contributing
 

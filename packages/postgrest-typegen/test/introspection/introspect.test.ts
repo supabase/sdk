@@ -11,7 +11,7 @@ import { Wait } from "testcontainers";
 
 import { introspect } from "../../src/introspection/index.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
-import { parseGeneratorMetadata } from "../../src/types.ts";
+import { parseGeneratorMetadata } from "../../src/validation.ts";
 import type { GeneratorMetadata } from "../../src/types.ts";
 
 /**
@@ -384,6 +384,45 @@ describe("introspect (integration)", () => {
 
     test("view→view expansion (todos_view → users_view)", () => {
       expect(has(full, "todos_view", "users_view")).toBe(true);
+    });
+  });
+
+  describe("function args", () => {
+    test("keep declaration order under a sort-based aggregate plan", async () => {
+      // Rewriting half of the functions moves their pg_proc rows behind
+      // higher oids, so the sort that feeds the aggregate gets unsorted input.
+      const names = Array.from(
+        { length: 40 },
+        (_, i) => `arg_${String(i).padStart(2, "0")}`,
+      );
+      const signature = names.map((name) => `${name} int`).join(", ");
+      const sortingPool = new Pool({
+        connectionString: container.getConnectionUri(),
+        options: "-c enable_hashagg=off",
+      });
+      try {
+        await pool.query("create schema arg_order");
+        for (let i = 0; i < 20; i++) {
+          await pool.query(
+            `create function arg_order.f${i}(${signature}) returns void language sql as ''`,
+          );
+        }
+        for (let i = 0; i < 20; i += 2) {
+          await pool.query(
+            `create or replace function arg_order.f${i}(${signature}) returns void language sql as 'select'`,
+          );
+        }
+        const metadata = await introspect(sortingPool, {
+          includedSchemas: ["arg_order"],
+        });
+        expect(metadata.functions).toHaveLength(20);
+        for (const fn of metadata.functions) {
+          expect(fn.args.map((arg) => arg.name)).toEqual(names);
+        }
+      } finally {
+        await sortingPool.end();
+        await pool.query("drop schema if exists arg_order cascade");
+      }
     });
   });
 

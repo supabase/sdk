@@ -1,6 +1,6 @@
 {
   "name": "@supabase/capability-matrix-validator",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "description": "Validator for the Supabase SDK capability matrix.",
   "type": "module",
@@ -21,21 +21,27 @@
     "format-and-lint": "oxfmt --check . && oxlint --deny-warnings src test",
     "format-and-lint:fix": "oxfmt . && oxlint --fix src test",
     "knip": "knip",
-    "build-site": "bun src/generate-site.ts"
+    "build-site": "bun src/generate-site.ts",
+    "preview-site": "bun src/preview-site.ts",
+    "history:record": "bun src/history/record-cli.ts",
+    "history:export": "bun src/history/export-cli.ts",
+    "history:backfill": "bun src/history/backfill-cli.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "ignore": "^7.0.16",
+    "ignore": "^7.0.17",
+    "uplot": "^1.6.32",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@types/node": "^26",
-    "knip": "^6.47.0",
+    "knip": "^6.49.0",
     "oxfmt": "0.66.0",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   }
 }
