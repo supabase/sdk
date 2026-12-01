@@ -98,18 +98,26 @@ describe("computeParity — strict overall/perArea (core langs: js, flutter, pyt
     expect(report.overall).toBe(1);
   });
 
-  it("fails a feature that is not_applicable in every core lang", () => {
-    const a = area("auth", [feature("auth.a")]);
-    const c: Partial<Record<Language, ComplianceMap>> = {
-      javascript: { "auth.a": entry("not_applicable") },
-      flutter: { "auth.a": entry("not_applicable") },
-      python: { "auth.a": entry("not_applicable") },
-      swift: { "auth.a": entry("not_applicable") },
-      csharp: { "auth.a": entry("not_applicable") },
-      kotlin: { "auth.a": entry("not_applicable") },
-    };
+  it("leaves out a feature that is not_applicable in every core lang", () => {
+    const a = area("auth", [feature("auth.a"), feature("auth.b")]);
+    const everywhere = (status: string) =>
+      Object.fromEntries(
+        ["javascript", "flutter", "python", "swift", "csharp", "kotlin"].map(
+          (l) => [l, status],
+        ),
+      );
+    const na = everywhere("not_applicable");
+    const done = everywhere("implemented");
+    const c = Object.fromEntries(
+      Object.keys(na).map((l) => [
+        l,
+        { "auth.a": entry(na[l]), "auth.b": entry(done[l]) },
+      ]),
+    ) as Partial<Record<Language, ComplianceMap>>;
     const report = computeParity([a], c);
-    expect(report.overall).toBe(0);
+    // auth.a is out of scope for every core SDK, so only auth.b counts.
+    expect(report.overall).toBe(1);
+    expect(report.perArea.auth).toBe(1);
   });
 
   it("computes overall as passing features / total features across a mixed fixture", () => {
