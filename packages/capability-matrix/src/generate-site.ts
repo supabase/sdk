@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadAreas } from "./load.js";
 import { computeParity } from "./report.js";
-import { LANGUAGES } from "./types.js";
+import { LANGUAGE_LABELS, LANGUAGES } from "./types.js";
 import type {
   ComplianceFile,
   ComplianceMap,
@@ -20,16 +20,6 @@ import type {
 } from "./types.js";
 
 // ── Constants ────────────────────────────────────────────────────────────────
-
-const LANG_LABELS: Record<Language, string> = {
-  javascript: "JavaScript",
-  flutter: "Flutter",
-  python: "Python",
-  swift: "Swift",
-  csharp: "C#",
-  go: "Go",
-  kotlin: "Kotlin",
-};
 
 const SPEC_GITHUB_BASE =
   "https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs";
@@ -54,6 +44,60 @@ function buildSpecSet(root: string): Set<string> {
   }
   return ids;
 }
+
+// Reset, base and header styles shared by the matrix and history pages.
+const BASE_CSS = `
+    /* ── Reset & base ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #171717;
+      background: #f8fafc;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Header ────────────────────────────────────────────── */
+    .site-header {
+      background: #1a1a1a;
+      color: #ededed;
+      padding: 2rem 2rem 1.5rem;
+      border-bottom: 1px solid #2d2d2d;
+    }
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .title-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .site-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+    .site-title span { color: #3ECF8E; }
+    .header-button {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #ededed;
+      border: 1px solid #3d3d3d;
+      border-radius: 6px;
+      padding: 0.2rem 0.6rem;
+    }
+    .header-button:hover { color: #3ECF8E; border-color: #3ECF8E; }
+    .build-info {
+      font-size: 0.75rem;
+      color: #888;
+      margin-top: 0.25rem;
+    }
+    .build-info a { color: #3ECF8E; text-decoration: none; }
+    .build-info a:hover { text-decoration: underline; }`;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -90,13 +134,13 @@ function statusCell(
   const status = entry?.status ?? "not_implemented";
   switch (status) {
     case "implemented":
-      return `<td class="cell-yes" title="${esc(LANG_LABELS[lang])}: implemented">✅</td>`;
+      return `<td class="cell-yes" title="${esc(LANGUAGE_LABELS[lang])}: implemented">✅</td>`;
     case "partially_implemented":
-      return `<td class="cell-partial" title="${esc(LANG_LABELS[lang])}: partially implemented${entry?.note ? " — " + esc(entry.note) : ""}">🔶</td>`;
+      return `<td class="cell-partial" title="${esc(LANGUAGE_LABELS[lang])}: partially implemented${entry?.note ? " — " + esc(entry.note) : ""}">🔶</td>`;
     case "not_implemented":
-      return `<td class="cell-no" title="${esc(LANG_LABELS[lang])}: not implemented">⬜</td>`;
+      return `<td class="cell-no" title="${esc(LANGUAGE_LABELS[lang])}: not implemented">⬜</td>`;
     case "not_applicable":
-      return `<td class="cell-na" title="${esc(LANG_LABELS[lang])}: not applicable${entry?.note ? " — " + esc(entry.note) : ""}">➖</td>`;
+      return `<td class="cell-na" title="${esc(LANGUAGE_LABELS[lang])}: not applicable${entry?.note ? " — " + esc(entry.note) : ""}">➖</td>`;
   }
 }
 
@@ -146,7 +190,7 @@ function renderArea(
         <thead>
           <tr>
             <th class="th-feature">Feature</th>
-            ${LANGUAGES.map((l) => `<th class="th-sdk">${esc(LANG_LABELS[l])}</th>`).join("")}
+            ${LANGUAGES.map((l) => `<th class="th-sdk">${esc(LANGUAGE_LABELS[l])}</th>`).join("")}
           </tr>
         </thead>
         <tbody>
@@ -176,7 +220,7 @@ export function renderHtml(
     const score = clamp01(parity.perLanguage[l]);
     return `
       <div class="sdk-card">
-        <div class="sdk-label">${esc(LANG_LABELS[l])}</div>
+        <div class="sdk-label">${esc(LANGUAGE_LABELS[l])}</div>
         <div class="sdk-score ${parityClass(score)}">${pct(score)}</div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct(score)}"></div></div>
       </div>`;
@@ -207,47 +251,7 @@ export function renderHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Supabase SDK Capability Matrix</title>
   <style>
-    /* ── Reset & base ──────────────────────────────────────── */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 14px;
-      line-height: 1.5;
-      color: #171717;
-      background: #f8fafc;
-    }
-    a { color: inherit; text-decoration: none; }
-
-    /* ── Header ────────────────────────────────────────────── */
-    .site-header {
-      background: #1a1a1a;
-      color: #ededed;
-      padding: 2rem 2rem 1.5rem;
-      border-bottom: 1px solid #2d2d2d;
-    }
-    .header-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    .site-title {
-      font-size: 1.35rem;
-      font-weight: 700;
-      color: #fff;
-      letter-spacing: -0.02em;
-    }
-    .site-title span { color: #3ECF8E; }
-    .build-info {
-      font-size: 0.75rem;
-      color: #888;
-      margin-top: 0.25rem;
-    }
-    .build-info a { color: #3ECF8E; text-decoration: none; }
-    .build-info a:hover { text-decoration: underline; }
+${BASE_CSS}
     .metrics-row {
       display: flex;
       flex-wrap: wrap;
@@ -492,7 +496,10 @@ export function renderHtml(
 <header class="site-header">
   <div class="header-top">
     <div>
-      <h1 class="site-title"><span>Supabase</span> SDK Capability Matrix</h1>
+      <div class="title-row">
+        <h1 class="site-title"><span>Supabase</span> SDK Capability Matrix</h1>
+        <a class="header-button" href="history.html">History</a>
+      </div>
       <p class="build-info">Updated ${esc(buildDate)} · <a href="compliance.json">compliance.json</a></p>
     </div>
   </div>
@@ -593,6 +600,144 @@ export function renderHtml(
 </html>`;
 }
 
+// ── History page ─────────────────────────────────────────────────────────────
+
+// The page is a shell: history.js (src/history/client.ts) fills
+// #history-root from history.json.
+export function renderHistoryHtml(chartCss: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SDK Capability History</title>
+  <style>
+${BASE_CSS}
+    .site-header { padding-bottom: 1.25rem; }
+    .header-top { margin-bottom: 0; }
+
+    /* ── Filters ───────────────────────────────────────────── */
+    .filters {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.5rem;
+      padding: 0.75rem 2rem;
+      background: #fff;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .filter-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-right: 0.25rem; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font: inherit;
+      font-size: 0.8rem;
+      color: #64748b;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 999px;
+      padding: 0.2rem 0.65rem;
+      cursor: pointer;
+    }
+    .chip[aria-pressed="true"] { color: #171717; border-color: #171717; font-weight: 600; }
+    .chip:disabled { opacity: 0.4; cursor: default; }
+    .chip:focus-visible, .link-button:focus-visible { outline: 2px solid #3ECF8E; outline-offset: 1px; }
+    .chip-key { width: 10px; height: 10px; border-radius: 50%; }
+    .chip[aria-pressed="false"] .chip-key { opacity: 0.35; }
+    .chip-note { font-size: 0.68rem; font-weight: 400; color: #94a3b8; }
+    .link-button { font: inherit; font-size: 0.8rem; color: #64748b; background: none; border: none; text-decoration: underline; cursor: pointer; }
+
+    /* ── Sections ──────────────────────────────────────────── */
+    #history-root { padding-bottom: 3rem; }
+    .history-note, .history-empty { margin: 1rem 2rem 0; font-size: 0.8rem; color: #64748b; }
+    .history-empty { font-size: 0.9rem; margin-top: 2rem; }
+    .chart-section {
+      margin: 1.25rem 2rem 0;
+      padding: 1rem 1.25rem;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+    }
+    .chart-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+    .chart-head h2 { font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+    .chart-desc { font-size: 0.75rem; color: #64748b; margin: 0.15rem 0 0.75rem; }
+    .stat { display: flex; align-items: baseline; gap: 0.5rem; }
+    .stat-value { font-size: 1.35rem; font-weight: 700; }
+    .stat-delta { font-size: 0.75rem; color: #64748b; }
+    .chart { position: relative; width: 100%; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-top: 0.5rem; font-size: 0.75rem; color: #52514e; }
+    .legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend-key { display: inline-block; width: 14px; border-radius: 2px; }
+    .legend-context { color: #64748b; }
+    .legend-shade { display: inline-block; width: 14px; height: 10px; background: rgba(100, 116, 139, 0.14); }
+    .legend-tick { display: inline-block; width: 1px; height: 8px; background: #64748b; margin: 0 6px; }
+    .multiples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.25rem; }
+    @media (max-width: 900px) { .multiples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) {
+      .multiples { grid-template-columns: 1fr; }
+      .filters, .chart-section, .history-note { margin-left: 1rem; margin-right: 1rem; }
+      .filters { padding: 0.75rem 1rem; margin: 0; }
+    }
+    .multiple-title { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem; }
+    .multiple-title:hover span { text-decoration: underline; }
+
+    /* ── Tooltip ───────────────────────────────────────────── */
+    .chart-tip {
+      position: absolute;
+      z-index: 20;
+      pointer-events: none;
+      min-width: 180px;
+      padding: 0.45rem 0.6rem;
+      font-size: 0.75rem;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      white-space: nowrap;
+    }
+    .tip-date { font-weight: 600; margin-bottom: 0.2rem; }
+    .tip-row { display: flex; align-items: center; gap: 0.35rem; }
+    .tip-key { display: inline-block; width: 12px; height: 2px; }
+    .tip-muted { color: #64748b; }
+
+    /* ── Data table ────────────────────────────────────────── */
+    .data-table { margin-top: 0.75rem; font-size: 0.75rem; }
+    .data-table summary { cursor: pointer; color: #64748b; }
+    .csv-link { display: inline-block; margin: 0.5rem 0; color: #16a34a; text-decoration: underline; }
+    .table-scroll { overflow-x: auto; max-height: 320px; }
+    .data-table table { border-collapse: collapse; }
+    .data-table th, .data-table td { padding: 0.2rem 0.75rem 0.2rem 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .data-table th:first-child, .data-table td:first-child { text-align: left; }
+
+    /* ── uPlot ─────────────────────────────────────────────── */
+    ${chartCss}
+  </style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-top">
+    <div>
+      <div class="title-row">
+        <h1 class="site-title"><span>Supabase</span> SDK Capability History</h1>
+        <a class="header-button" href="index.html">Matrix</a>
+      </div>
+      <p class="build-info"><span id="history-since"></span> · <a href="history.json">history.json</a></p>
+    </div>
+  </div>
+</header>
+
+<main id="history-root"></main>
+
+<script src="history.js"></script>
+</body>
+</html>`;
+}
+
 // ── CLI entrypoint ────────────────────────────────────────────────────────────
 
 function packageRoot(): string {
@@ -600,7 +745,29 @@ function packageRoot(): string {
   return resolve(here, "..");
 }
 
-function main() {
+async function buildHistoryPage(root: string, outDir: string): Promise<void> {
+  const result = await Bun.build({
+    entrypoints: [join(root, "src/history/client.ts")],
+    target: "browser",
+    minify: true,
+  });
+  if (!result.success) {
+    for (const log of result.logs) console.error(log);
+    throw new Error("Bundling src/history/client.ts failed");
+  }
+  const js = await result.outputs[0].text();
+  writeFileSync(join(outDir, "history.js"), js, "utf8");
+  const chartCss = readFileSync(
+    Bun.resolveSync("uplot/dist/uPlot.min.css", root),
+    "utf8",
+  );
+  writeFileSync(join(outDir, "history.html"), renderHistoryHtml(chartCss));
+  console.log(
+    `History page built → site/history.html, site/history.js (${(js.length / 1024).toFixed(1)} KB)`,
+  );
+}
+
+async function main() {
   const root = packageRoot();
   const capDir = join(root, "capabilities");
   const outDir = join(root, "site");
@@ -644,6 +811,9 @@ function main() {
     }
     console.log(`Compliance data published → site/compliance.json`);
   }
+
+  await buildHistoryPage(root, outDir);
 }
 
-main();
+// Tests import renderHtml; only a direct run builds the site.
+if (import.meta.main) await main();
