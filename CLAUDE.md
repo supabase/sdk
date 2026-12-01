@@ -233,7 +233,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   manually in all JavaScript packages and the root `package.json` together. The
   root is not a dependabot directory, since `oxfmt` is its only dependency.
   `@supabase/postgrest-typegen` is ignored too, since the postgrest-typegen
-  release workflow bumps it in the typegen release pull request
+  release workflow bumps it in the typegen release pull request. Every entry
+  sets a 7-day `cooldown`, so dependabot only proposes versions that have been
+  published for at least a week.
 
 ## Feature IDs
 
