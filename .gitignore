@@ -6,7 +6,7 @@
 # Generated site output
 /packages/capability-matrix/site/
 
-# Capability matrix history: the backfill's cache of SDK compliance files, and
+# Capability matrix history: the backfill's clones of the SDK repositories, and
 # the hosted project's URL and secret key for local runs
 /packages/capability-matrix/.cache/
 /packages/capability-matrix/.env.history

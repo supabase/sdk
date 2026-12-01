@@ -207,7 +207,7 @@ The History page (`site/history.html`) charts the matrix over time from the
 use the local stack (`supabase start` at the repo root):
 
 ```bash
-bun run history:backfill --local       # rebuild every past day from git (needs GITHUB_TOKEN)
+bun run history:backfill --local       # rebuild every past day from git (clones the SDK repos into .cache/)
 bun run history:record --local         # record today from site/compliance.json
 bun run history:export --local         # write site/history.json
 bun run history:export --from-deployed # copy the deployed history.json instead
