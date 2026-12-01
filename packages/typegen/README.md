@@ -61,7 +61,7 @@ not.
 | ------------ | -------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `typescript` | in-process     | `generateTypescript` from `@supabase/postgrest-typegen` | consumer: `detect-one-to-one-relationships`, `postgrest-version`, `default-schema` |
 | `go`         | in-process     | `generateGo` from `@supabase/postgrest-typegen`         |                                                                                    |
-| `python`     | in-process     | `generatePython` from `@supabase/postgrest-typegen`     |                                                                                    |
+| `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
 | `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
 | `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
 
@@ -170,6 +170,26 @@ checkout covers the development loop. Windows is not supported.
 `--swift-access-control` lost `private` and `package`, which the new generator
 does not accept.
 
+Python routes on the project's supabase-py major version, since
+`python -m supabase_typegen` generates the typed API of supabase-py 3 and
+supabase-py 2 still needs the output of `generatePython`. The entry runs the
+project's interpreter, `$VIRTUAL_ENV`'s, else the nearest `.venv` in `cwd` or a
+parent, else `python3` on PATH (`Scripts\python.exe` and `python` on Windows),
+once to read the installed versions of `supabase`, `postgrest` and
+`supabase_typegen` through `importlib.metadata`, then:
+
+| The project has                    | Result                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `supabase_typegen`, no 2.x         | `python -m supabase_typegen` with the document on stdin (v3 output)        |
+| `supabase` or `postgrest` 3.x only | `ToolNotInstalledError` with the hint `uv add --dev supabase_typegen`      |
+| `supabase` or `postgrest` 2.x      | the bundled `generatePython` (v2 output)                                   |
+| neither, or no interpreter         | the bundled `generatePython`, with a notice on stderr about v3 types       |
+| a host without `spawn`             | the bundled `generatePython`, so postgres-meta's hosted route is unchanged |
+
+`supabase` decides when both are installed. Since the entry always works without
+`spawn`, it stays `inProcess`. Exit `65` from `supabase_typegen` is a rejected
+document.
+
 ## Using the registry
 
 ```ts
@@ -219,12 +239,14 @@ the generated file for every language, so the consumer writes the result as-is
 with no per-language handling. The in-process entries return the generator's
 output verbatim: every bundled generator ends its file with a single newline,
 and the registry adds one only when a `Host.format` implementation dropped it.
-For Dart it is the tool's stdout verbatim, which is what makes
-`supabase gen types --lang dart` match `dart run supabase_typegen` byte for
-byte.
+Python with `supabase_typegen` gets the same newline treatment. For Dart it is
+the tool's stdout verbatim, which is what makes `supabase gen types --lang dart`
+match `dart run supabase_typegen` byte for byte.
 
 Hosted consumers that cannot spawn processes, such as postgres-meta's
-`/generators/*` routes, filter on `language.inProcess`.
+`/generators/*` routes, filter on `language.inProcess`, which means the entry
+generates without `spawn`. Python is in-process yet runs the project's
+interpreter when the host can spawn.
 
 ### The `Host`
 
