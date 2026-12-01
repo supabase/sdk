@@ -25,6 +25,7 @@ export const CORE_LANGUAGES = [
   "python",
   "swift",
   "csharp",
+  "go",
   "kotlin",
 ] as const satisfies readonly Language[];
 

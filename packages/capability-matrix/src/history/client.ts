@@ -606,13 +606,14 @@ function filterRow(
     });
     return chip;
   });
-  const reset = el("button", { class: "link-button", type: "button" }, "Core");
-  reset.addEventListener("click", () =>
+  const all = el("button", { class: "link-button", type: "button" }, "All");
+  // Every SDK with data; the ones that never reported are disabled above.
+  all.addEventListener("click", () =>
     update({
       ...state,
-      selected: history.core
-        .map((s) => history.languages.indexOf(s))
-        .filter((i) => i >= 0),
+      selected: history.languages
+        .map((_, i) => i)
+        .filter((i) => history.firstReported[i] >= 0),
     }),
   );
   const ranges = RANGES.map((r) => {
@@ -636,7 +637,7 @@ function filterRow(
       { class: "filter-group" },
       el("span", { class: "filter-label" }, "SDKs"),
       ...chips,
-      reset,
+      all,
     ),
     el(
       "div",
