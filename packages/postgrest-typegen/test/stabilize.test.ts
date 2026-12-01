@@ -243,10 +243,38 @@ describe("stabilizeGeneratorMetadata", () => {
     );
   });
 
-  test("leaves rpcFunctions absent when the input has none", () => {
-    const { rpcFunctions: _, ...metadata } = metadataAt(0);
-    expect(stabilizeGeneratorMetadata(metadata)).not.toHaveProperty(
-      "rpcFunctions",
+  test("resolves rpcFunctions before rewriting the ids of a document without them", async () => {
+    const { rpcFunctions: _, ...withoutRpcFunctions } = metadataAt(0);
+    const metadata: GeneratorMetadata = {
+      ...withoutRpcFunctions,
+      functions: [
+        ...withoutRpcFunctions.functions,
+        baseFunction({
+          id: 3002,
+          name: "handle",
+          args: [{ mode: "in", name: "", type_id: 3802, has_default: false }],
+          argument_types: "jsonb",
+          identity_argument_types: "jsonb",
+          return_type_id: textType.id,
+          return_type: "text",
+        }),
+      ],
+      types: [
+        ...withoutRpcFunctions.types,
+        { ...textType, id: 3802, name: "jsonb", format: "jsonb" },
+      ],
+    };
+    const result = stabilizeGeneratorMetadata(metadata);
+    expect(result.rpcFunctions?.map(({ name }) => name)).toEqual(
+      resolveRpcFunctions(metadata).map(({ name }) => name),
+    );
+    const format = async (code: string) => code;
+    const generated = await generateTypescript(sortGeneratorMetadata(result), {
+      format,
+    });
+    expect(generated).toContain('"handle":');
+    expect(generated).toBe(
+      await generateTypescript(sortGeneratorMetadata(metadata), { format }),
     );
   });
 

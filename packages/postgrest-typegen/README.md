@@ -68,7 +68,7 @@ input and do not re-sort it themselves.
 `introspect()` uses PostgreSQL oids as ids. Oids change on every database reset
 and differ between machines, so two documents describing the same schema never
 match. `stabilizeGeneratorMetadata` is a pure pass that replaces every id with a
-hash of the object's kind and identity (schema and name, plus the argument types
+hash of the object's kind and identity (schema and name, plus the argument list
 of a function), rewrites every field that refers to one, and zeroes the table
 size and row estimates. Each id depends only on its own object, so adding a
 table leaves every other id unchanged. The generated code does not change.
@@ -84,9 +84,10 @@ const snapshot = serializeGeneratorMetadata(
 ```
 
 It keeps the order of every collection, so the entry at an index of the input
-and of the output is the same object. It throws when a reference points at an
-object the document does not contain, which a document from `introspect()` never
-does.
+and of the output is the same object. A document without `rpcFunctions` gets
+them resolved first, since `resolveRpcFunctions` recognizes some built-in types
+by their oid. It throws when a reference points at an object the document does
+not contain, which a document from `introspect()` never does.
 
 ### RPC functions (`rpcFunctions`, `resolveRpcFunctions`)
 

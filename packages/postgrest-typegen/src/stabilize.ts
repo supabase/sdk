@@ -5,11 +5,12 @@
  * `introspect()` uses PostgreSQL oids as ids. Oids change on every database
  * reset and differ between equivalent databases, so two documents describing
  * the same schema never serialize the same. Each id here is a hash of the
- * object's kind and identity (schema and name, plus the argument types for a
+ * object's kind and identity (schema and name, plus the argument list for a
  * function), so it depends on nothing else in the database: adding an object
  * leaves every other id unchanged, and a snapshot diff shows only what
  * changed.
  */
+import { resolveRpcFunctions } from "./rpc.ts";
 import type { GeneratorMetadata } from "./types.ts";
 
 const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
@@ -79,6 +80,9 @@ class IdSpace {
  * input entry and its output entry share an index. Apply
  * `sortGeneratorMetadata` as well before serializing a document to compare.
  *
+ * A document without `rpcFunctions` gets them resolved first, since
+ * `resolveRpcFunctions` recognizes some built-in types by their oid.
+ *
  * Throws when a reference points at an object the metadata does not contain,
  * since such a reference cannot be given a stable id. `introspect()` never
  * produces one: `types` holds every type, and the row type of every relation.
@@ -86,6 +90,7 @@ class IdSpace {
 export function stabilizeGeneratorMetadata(
   metadata: GeneratorMetadata,
 ): GeneratorMetadata {
+  const rpcFunctions = metadata.rpcFunctions ?? resolveRpcFunctions(metadata);
   const schemaIds = new IdSpace("schema");
   const relationIds = new IdSpace("relation");
   const typeIds = new IdSpace("type");
@@ -175,36 +180,28 @@ export function stabilizeGeneratorMetadata(
       })),
       type_relation_id: relationIds.getNullable(type.type_relation_id),
     })),
-    ...(metadata.rpcFunctions === undefined
-      ? {}
-      : {
-          rpcFunctions: metadata.rpcFunctions.map((fn) => ({
-            ...fn,
-            overloads: fn.overloads.map((overload) => ({
-              ...overload,
-              function_id: functionIds.get(overload.function_id),
-              args: overload.args.map((arg) => ({
-                ...arg,
-                type_id: typeIds.get(arg.type_id),
-                relation_id: relationIds.getNullable(arg.relation_id),
-              })),
-              returns: {
-                ...overload.returns,
-                type_id: typeIds.get(overload.returns.type_id),
-                relation_id: relationIds.getNullable(
-                  overload.returns.relation_id,
-                ),
-                columns:
-                  overload.returns.columns?.map((column) => ({
-                    ...column,
-                    type_id: typeIds.get(column.type_id),
-                  })) ?? null,
-              },
-              computed_field_of: relationIds.getNullable(
-                overload.computed_field_of,
-              ),
-            })),
-          })),
-        }),
+    rpcFunctions: rpcFunctions.map((fn) => ({
+      ...fn,
+      overloads: fn.overloads.map((overload) => ({
+        ...overload,
+        function_id: functionIds.get(overload.function_id),
+        args: overload.args.map((arg) => ({
+          ...arg,
+          type_id: typeIds.get(arg.type_id),
+          relation_id: relationIds.getNullable(arg.relation_id),
+        })),
+        returns: {
+          ...overload.returns,
+          type_id: typeIds.get(overload.returns.type_id),
+          relation_id: relationIds.getNullable(overload.returns.relation_id),
+          columns:
+            overload.returns.columns?.map((column) => ({
+              ...column,
+              type_id: typeIds.get(column.type_id),
+            })) ?? null,
+        },
+        computed_field_of: relationIds.getNullable(overload.computed_field_of),
+      })),
+    })),
   };
 }
