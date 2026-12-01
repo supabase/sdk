@@ -308,6 +308,12 @@ export type GeneratorMetadata = {
    * collections by `resolveRpcFunctions`, which `introspect()` runs. Optional
    * because version 1 documents predating the collection are still valid;
    * a generator falls back to running `resolveRpcFunctions` itself.
+   *
+   * Nothing keeps it in sync with the collections it was derived from. A
+   * caller that edits the document after `introspect()`, for example to drop
+   * schemas or functions or to renumber ids, either assigns the result of
+   * `resolveRpcFunctions` on the edited document or removes the field, so
+   * generators resolve it again.
    */
   rpcFunctions?: RpcFunction[];
 };
