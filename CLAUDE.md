@@ -174,7 +174,11 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   not
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
   rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
-  dispatch)
+  dispatch). In between it records the day's matrix in the history database
+  (Supabase project `vxkleeakxdhcblzofcvq`, variable `SDK_MATRIX_SUPABASE_URL`,
+  secret `SDK_MATRIX_SECRET_KEY`) and exports `history.json` for the History
+  page. Both history steps warn instead of failing, so the matrix deploys even
+  when Supabase is down
 - `release.yml` — release-please for capability-matrix; postgrest-typegen and
   typegen run release-please from their own workflows, so three components are
   released in total. The repo root is deliberately not versioned anymore (the
