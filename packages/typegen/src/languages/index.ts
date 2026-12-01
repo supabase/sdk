@@ -2,6 +2,7 @@ import { generateGo, generateTypescript } from "@supabase/postgrest-typegen";
 import type { OptionSpec, TypegenLanguage } from "../contract.ts";
 import { dart } from "./dart.ts";
 import { inProcessLanguage } from "./in-process.ts";
+import { json } from "./json.ts";
 import { python } from "./python.ts";
 import { swift } from "./swift.ts";
 
@@ -79,6 +80,7 @@ export const languages: readonly TypegenLanguage[] = [
   python,
   swift,
   dart,
+  json,
 ];
 
 /** Looks a language up by its `--lang` name. */

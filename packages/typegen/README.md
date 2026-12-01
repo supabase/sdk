@@ -64,6 +64,21 @@ not.
 | `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
 | `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
 | `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
+| `json`       | in-process     | `serializeGeneratorMetadata`, experimental              |                                                                                    |
+
+`json` outputs the sorted `GeneratorMetadata` document itself, the same one
+out-of-process generators read on stdin, so a generator that is not in this
+registry can read it through a pipe:
+
+```bash
+supabase gen types --lang json --local | my-generator
+```
+
+Its shape is `generatorMetadataJsonSchema` and it carries
+`GENERATOR_METADATA_VERSION`, both from `@supabase/postgrest-typegen`. The entry
+is experimental: the document may change in any release, without a major
+version, and the compatibility rules in postgrest-typegen's "Contract
+compatibility" section give no stability promise for this output.
 
 The three in-process entries are a transition: as each generator relocates to
 its SDK repository (SDK-1641), its entry here changes to an out-of-process
@@ -242,6 +257,11 @@ and the registry adds one only when a `Host.format` implementation dropped it.
 Python with `supabase_typegen` gets the same newline treatment. For Dart it is
 the tool's stdout verbatim, which is what makes `supabase gen types --lang dart`
 match `dart run supabase_typegen` byte for byte.
+
+An entry with `experimental: true` produces output that may change in any
+release, without a major version. A consumer tells its users so whenever such a
+language is used, for example with a warning on stderr, which keeps stdout clean
+for piping. Today only `json` is experimental.
 
 Hosted consumers that cannot spawn processes, such as postgres-meta's
 `/generators/*` routes, filter on `language.inProcess`, which means the entry
