@@ -9,8 +9,14 @@ import {
 import { Pool } from "pg";
 import { Wait } from "testcontainers";
 
+import { generateGo } from "../../src/generation/go.ts";
+import { generatePython } from "../../src/generation/python.ts";
+import { generateTypescript } from "../../src/generation/typescript.ts";
 import { introspect } from "../../src/introspection/index.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
+import { sortGeneratorMetadata } from "../../src/sort.ts";
+import { stabilizeGeneratorMetadata } from "../../src/stabilize.ts";
+import { serializeGeneratorMetadata } from "../../src/types.ts";
 import { parseGeneratorMetadata } from "../../src/validation.ts";
 import type { GeneratorMetadata } from "../../src/types.ts";
 
@@ -30,6 +36,7 @@ let pool: Pool;
 let full: GeneratorMetadata;
 let onlyPublic: GeneratorMetadata;
 let excludingPublic: GeneratorMetadata;
+let copy: GeneratorMetadata;
 
 beforeAll(async () => {
   // The fixtures reference the `postgres` superuser role, so match it (the
@@ -48,6 +55,22 @@ beforeAll(async () => {
   full = await introspect(pool);
   onlyPublic = await introspect(pool, { includedSchemas: ["public"] });
   excludingPublic = await introspect(pool, { excludedSchemas: ["public"] });
+
+  await pool.query("create database fixture_copy");
+  const copyUrl = new URL(container.getConnectionUri());
+  copyUrl.pathname = "/fixture_copy";
+  const copyPool = new Pool({ connectionString: copyUrl.toString() });
+  try {
+    await copyPool.query(
+      readFileSync(join(FIXTURE_DIR, "00-init.sql"), "utf8"),
+    );
+    await copyPool.query(
+      readFileSync(join(FIXTURE_DIR, "01-memes.sql"), "utf8"),
+    );
+    copy = await introspect(copyPool);
+  } finally {
+    await copyPool.end();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -618,5 +641,34 @@ describe("introspect (integration)", () => {
         true,
       );
     });
+  });
+});
+
+describe("stabilizeGeneratorMetadata (integration)", () => {
+  const stableDocument = (metadata: GeneratorMetadata) =>
+    serializeGeneratorMetadata(
+      sortGeneratorMetadata(stabilizeGeneratorMetadata(metadata)),
+    );
+
+  test("gives two databases loaded from the same fixtures the same document", () => {
+    expect(serializeGeneratorMetadata(sortGeneratorMetadata(copy))).not.toBe(
+      serializeGeneratorMetadata(sortGeneratorMetadata(full)),
+    );
+    expect(stableDocument(copy)).toBe(stableDocument(full));
+  });
+
+  test("keeps the generated code unchanged", async () => {
+    const format = async (code: string) => code;
+    for (const metadata of [full, onlyPublic, excludingPublic]) {
+      const sorted = sortGeneratorMetadata(metadata);
+      const stabilized = sortGeneratorMetadata(
+        stabilizeGeneratorMetadata(metadata),
+      );
+      expect(await generateTypescript(stabilized, { format })).toBe(
+        await generateTypescript(sorted, { format }),
+      );
+      expect(generateGo(stabilized)).toBe(generateGo(sorted));
+      expect(generatePython(stabilized)).toBe(generatePython(sorted));
+    }
   });
 });

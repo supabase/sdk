@@ -77,7 +77,8 @@ Hard split between **introspection** and **generation**:
 - `./types`: the contract types, `GENERATOR_METADATA_VERSION` and
   `serializeGeneratorMetadata`, with no runtime dependency
 - `./introspection`: `introspect`, `Queryable`
-- `./generation`: the `generateX` functions and `sortGeneratorMetadata`
+- `./generation`: the `generateX` functions, `sortGeneratorMetadata` and
+  `stabilizeGeneratorMetadata`
 
 Only the root loads ArkType. A consumer that never validates imports the three
 subpaths and skips it. A bundler cannot drop the validator from a root import on

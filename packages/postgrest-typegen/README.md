@@ -63,6 +63,31 @@ collection; **apply it after introspection and before any `generate*` call** so
 output is deterministic regardless of the producer. Generators expect pre-sorted
 input and do not re-sort it themselves.
 
+### Stable ids (`stabilizeGeneratorMetadata`)
+
+`introspect()` uses PostgreSQL oids as ids. Oids change on every database reset
+and differ between machines, so two documents describing the same schema never
+match. `stabilizeGeneratorMetadata` is a pure pass that replaces every id with a
+hash of the object's kind and identity (schema and name, plus the argument types
+of a function), rewrites every field that refers to one, and zeroes the table
+size and row estimates. Each id depends only on its own object, so adding a
+table leaves every other id unchanged. The generated code does not change.
+
+Apply it together with `sortGeneratorMetadata` to get a document that is the
+same for equivalent databases, for example to commit a snapshot or compare two
+runs:
+
+```ts
+const snapshot = serializeGeneratorMetadata(
+  sortGeneratorMetadata(stabilizeGeneratorMetadata(metadata)),
+);
+```
+
+It keeps the order of every collection, so the entry at an index of the input
+and of the output is the same object. It throws when a reference points at an
+object the document does not contain, which a document from `introspect()` never
+does.
+
 ### RPC functions (`rpcFunctions`, `resolveRpcFunctions`)
 
 `functions` is `pg_proc` as introspected. Which of those functions PostgREST
