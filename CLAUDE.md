@@ -160,12 +160,14 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
   with the pull request's generator and runs postgrest-js's own type tests
-  against them (SDK-1736). The second job is a required check on `main`, which
-  is why `pull_request` triggers the workflow without a path filter: a `changes`
-  job asks the API which files the pull request touches and the real jobs run
-  only when `packages/postgrest-typegen` or the workflow changed, since a
-  skipped job satisfies a required check while a workflow that never ran does
-  not
+  against them (SDK-1736), and `Newest oxfmt in the peer range`, which reruns
+  the tests with the highest `oxfmt` the optional peer range allows, while the
+  first job covers the lowest, pinned in devDependencies.
+  `postgrest-js type tests` is a required check on `main`, which is why
+  `pull_request` triggers the workflow without a path filter: a `changes` job
+  asks the API which files the pull request touches and the real jobs run only
+  when `packages/postgrest-typegen` or the workflow changed, since a skipped job
+  satisfies a required check while a workflow that never ran does not
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
   rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
   dispatch)
