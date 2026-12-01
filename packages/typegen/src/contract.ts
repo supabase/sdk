@@ -130,8 +130,10 @@ export interface TypegenLanguage {
   /** What `--lang` accepts, for example `dart`. */
   readonly name: string;
   /**
-   * `true` when the generator is a function called in this process. `false`
-   * when a toolchain outside the consumer runs it, which hosted consumers such
+   * `true` when the entry generates on a host without `spawn`, through a
+   * function called in this process. Such an entry may still run a project's
+   * own tool when the host offers `spawn`, as Python does. `false` when a
+   * toolchain outside the consumer always runs it, which hosted consumers such
    * as postgres-meta's `/generators/*` routes cannot offer.
    */
   readonly inProcess: boolean;

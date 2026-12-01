@@ -32,11 +32,11 @@ export {
   findLanguage,
   go,
   languages,
-  python,
   typescript,
   TYPESCRIPT_FILE_NAME,
 } from "./languages/index.ts";
 export { dart } from "./languages/dart.ts";
+export { python } from "./languages/python.ts";
 export { swift } from "./languages/swift.ts";
 export {
   createNodeHost,

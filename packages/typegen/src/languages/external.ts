@@ -58,7 +58,7 @@ export interface ExternalTool {
 type Spawn = NonNullable<Host["spawn"]>;
 
 /** Whether `Host.spawn` rejected because the command is not on PATH. */
-const isCommandNotFound = (error: unknown): boolean =>
+export const isCommandNotFound = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
