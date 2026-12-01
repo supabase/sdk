@@ -39,6 +39,12 @@ Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
 change, and every capability or spec in this repo, follows.
 
+`supabase/` holds the Supabase project the packages share (`interfaces-metrics`,
+ref `vxkleeakxdhcblzofcvq`): its config and migrations. Each package owns one
+schema in it (`matrix_history` for the capability matrix). Run the Supabase CLI
+from the repo root, and pass `--remote` to `supabase db push` to target the
+hosted project. "Supabase project" in `README.md` has the conventions.
+
 ## Commands
 
 Formatting runs from the repo root, but also runs as a pre-commit hook:
@@ -170,7 +176,11 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   satisfies a required check while a workflow that never ran does not
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
   rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
-  dispatch)
+  dispatch). In between it records the day's matrix in the history database
+  (Supabase project `vxkleeakxdhcblzofcvq`, variable `SDK_MATRIX_SUPABASE_URL`,
+  secret `SDK_MATRIX_SECRET_KEY`) and exports `history.json` for the History
+  page. Both history steps warn instead of failing, so the matrix deploys even
+  when Supabase is down
 - `release.yml` — release-please for capability-matrix; postgrest-typegen and
   typegen run release-please from their own workflows, so three components are
   released in total. The repo root is deliberately not versioned anymore (the

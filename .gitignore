@@ -6,6 +6,18 @@
 # Generated site output
 /packages/capability-matrix/site/
 
+# Capability matrix history: the backfill's clones of the SDK repositories, and
+# the hosted project's URL and secret key for local runs
+/packages/capability-matrix/.cache/
+/packages/capability-matrix/.env.history
+
+# Supabase CLI state (linked project, branches) and dotenvx files
+/supabase/.branches
+/supabase/.temp
+/supabase/.env.keys
+/supabase/.env.local
+/supabase/.env.*.local
+
 # AI-assisted planning docs (agentic skill framework artefacts — not project documentation)
 /packages/capability-matrix/docs/superpowers/
 
