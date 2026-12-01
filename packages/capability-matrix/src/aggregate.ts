@@ -12,22 +12,7 @@ import type { RawCompliance } from "./compliance.js";
 import { computeParity } from "./report.js";
 import type { ComplianceFile, ComplianceMap, Language } from "./types.js";
 import { fetchComplianceFile } from "./fetch-compliance.js";
-
-interface Repo {
-  slug: string;
-  language: Language;
-}
-
-// Verify these slugs before deploying — org names may change.
-const REPOS: Repo[] = [
-  { slug: "supabase/supabase-js", language: "javascript" },
-  { slug: "supabase/supabase-flutter", language: "flutter" },
-  { slug: "supabase/supabase-py", language: "python" },
-  { slug: "supabase/supabase-swift", language: "swift" },
-  { slug: "supabase/supabase-csharp", language: "csharp" },
-  { slug: "supabase/supabase-go", language: "go" },
-  { slug: "supabase/supabase-kt", language: "kotlin" },
-];
+import { REPOS } from "./repos.js";
 
 function packageRoot(): string {
   const here = dirname(fileURLToPath(import.meta.url));

@@ -23,7 +23,8 @@
     "knip": "knip",
     "build-site": "bun src/generate-site.ts",
     "history:record": "bun src/history/record-cli.ts",
-    "history:export": "bun src/history/export-cli.ts"
+    "history:export": "bun src/history/export-cli.ts",
+    "history:backfill": "bun src/history/backfill-cli.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
