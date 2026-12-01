@@ -44,6 +44,13 @@
       "require": "./dist/introspection/index.js",
       "default": "./dist/introspection/index.js"
     },
+    "./types": {
+      "bun": "./src/types.ts",
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "require": "./dist/types.js",
+      "default": "./dist/types.js"
+    },
     "./generation": {
       "bun": "./src/generation/index.ts",
       "types": "./dist/generation/index.d.ts",
