@@ -39,6 +39,12 @@ Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
 change, and every capability or spec in this repo, follows.
 
+`supabase/` holds the Supabase project the packages share (`interfaces-metrics`,
+ref `vxkleeakxdhcblzofcvq`): its config and migrations. Each package owns one
+schema in it (`matrix_history` for the capability matrix). Run the Supabase CLI
+from the repo root, and pass `--remote` to `supabase db push` to target the
+hosted project. "Supabase project" in `README.md` has the conventions.
+
 ## Commands
 
 Formatting runs from the repo root, but also runs as a pre-commit hook:
