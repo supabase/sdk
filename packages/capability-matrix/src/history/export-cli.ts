@@ -3,9 +3,9 @@
 //   bun run history:export [--local] [site/history.json]
 //   bun run history:export --from-deployed [site/history.json]
 //
-// History must never block the matrix deploy: when the database fails, it
-// copies the history.json already deployed, and when that fails too it writes
-// nothing and the page shows its empty state.
+// History must never block the matrix deploy: when the database fails or isn't
+// configured, it copies the history.json already deployed, and when that fails
+// too it writes nothing and the page shows its empty state.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,29 +64,30 @@ async function main(): Promise<void> {
   });
   const out = resolve(positionals[0] ?? join(packageRoot, "site/history.json"));
 
+  const warn = (message: string) => console.log(`::warning::${message}`);
   let fromDb: (() => Promise<HistoryFile>) | null = null;
   if (!values["from-deployed"]) {
     const connection = resolveConnection(process.env, values.local);
-    if (!connection) {
-      console.log(
-        "No history database configured (pass --local or --from-deployed, or set SDK_MATRIX_SUPABASE_URL and SDK_MATRIX_SECRET_KEY); skipping",
+    if (connection) {
+      fromDb = async () => {
+        const rows = await historyDb(connection).exportRows();
+        const { areas } = loadAreas(join(packageRoot, "capabilities"));
+        return encodeHistory(rows, {
+          areas: areas.map(({ area }) => [area.area, area.title]),
+          core: CORE_LANGUAGES,
+          generatedAt: new Date().toISOString(),
+        });
+      };
+    } else {
+      // Still publish the deployed copy: the deploy replaces the whole site,
+      // so writing nothing would take the published history down.
+      warn(
+        "No history database configured (set SDK_MATRIX_SUPABASE_URL and SDK_MATRIX_SECRET_KEY, or pass --local); using the deployed history.json",
       );
-      return;
     }
-    fromDb = async () => {
-      const rows = await historyDb(connection).exportRows();
-      const { areas } = loadAreas(join(packageRoot, "capabilities"));
-      return encodeHistory(rows, {
-        areas: areas.map(({ area }) => [area.area, area.title]),
-        core: CORE_LANGUAGES,
-        generatedAt: new Date().toISOString(),
-      });
-    };
   }
 
-  const result = await resolveHistory(fromDb, fetch, (message) =>
-    console.log(`::warning::${message}`),
-  );
+  const result = await resolveHistory(fromDb, fetch, warn);
   if (!result) return;
 
   const json = JSON.stringify(result.history);

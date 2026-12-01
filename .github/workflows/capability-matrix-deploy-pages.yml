@@ -48,9 +48,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun run aggregate
 
-      # History never blocks the deploy. Both scripts warn and carry on when
-      # Supabase is unreachable (export then copies the deployed history.json),
-      # and continue-on-error covers anything they don't expect.
+      # History never blocks the deploy. Both scripts carry on when Supabase is
+      # unreachable or not configured (export then copies the deployed
+      # history.json), and continue-on-error covers anything they don't expect.
       - name: Record today's history
         continue-on-error: true
         env:
