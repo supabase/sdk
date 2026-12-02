@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.5.0...capability-matrix/v2.6.0) (2026-12-02)
+
+
+### Features
+
+* **capability-matrix:** add trace origination and the trace propagation specs ([#408](https://github.com/supabase/sdk/issues/408)) ([505d4cc](https://github.com/supabase/sdk/commit/505d4cc46333d3b95ebe4aa1bab6b723ff77ea62))
+* **database:** let generated write types set a column to the server's current time ([#411](https://github.com/supabase/sdk/issues/411)) ([d146d37](https://github.com/supabase/sdk/commit/d146d37bfd40bce1786f084f8c59c23587663bd1))
+
 ## [2.5.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.4.0...capability-matrix/v2.5.0) (2026-12-01)
 
 
