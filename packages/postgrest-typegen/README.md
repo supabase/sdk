@@ -127,6 +127,16 @@ it the same way, and a document without the collection (produced before it
 existed) still generates: the TypeScript generator falls back to running the
 pass itself.
 
+`rpcFunctions` is derived data, and nothing keeps it in sync with the
+collections it was derived from. A document edited after `introspect()`, for
+example with schemas or functions removed or ids renumbered, still carries the
+old surface, and generators emit it. After such an edit, resolve it again, or
+delete the field so the generators resolve it themselves:
+
+```ts
+const edited = { ...filtered, rpcFunctions: resolveRpcFunctions(filtered) };
+```
+
 ### View column nullability
 
 PostgreSQL never marks view columns `NOT NULL`, so `introspect()` works out
