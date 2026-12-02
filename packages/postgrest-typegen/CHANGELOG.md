@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.8.1...postgrest-typegen/v0.9.0) (2026-12-02)
+
+
+### Features
+
+* **postgrest-typegen:** derive stable ids from object identity with stabilizeGeneratorMetadata ([#400](https://github.com/supabase/sdk/issues/400)) ([db98be4](https://github.com/supabase/sdk/commit/db98be444422291fdc21bd5950aeb7b7c01acb43))
+* **postgrest-typegen:** serve the contract from an ArkType-free /types entry ([#396](https://github.com/supabase/sdk/issues/396)) ([9ec8281](https://github.com/supabase/sdk/commit/9ec8281003cefd39bb281b5742beb87ac1009749))
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** accept a tested range of oxfmt versions as the optional peer ([#394](https://github.com/supabase/sdk/issues/394)) ([936a638](https://github.com/supabase/sdk/commit/936a63876d9d61c8cbe328e565aa118ac08337f8))
+* **postgrest-typegen:** keep function args in declaration order ([#393](https://github.com/supabase/sdk/issues/393)) ([f21ecee](https://github.com/supabase/sdk/commit/f21eceeaeeca07cc9ab4d148a93372da0be55acb))
+
 ## [0.8.1](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.8.0...postgrest-typegen/v0.8.1) (2026-11-12)
 
 
