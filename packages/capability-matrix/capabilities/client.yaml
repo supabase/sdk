@@ -48,6 +48,10 @@ features:
     name: Distributed Trace Context Propagation
     description: Inject standard trace context headers into outgoing requests so server-side spans can be correlated with client-side traces in a distributed tracing system.
     group: observability
+  - id: client.observability.trace_origination
+    name: Trace Origination
+    description: Originate an unsampled W3C trace context for a request to a Supabase host when the application has no active trace, so every request's logs carry a trace id, and expose that trace id on the error of a failed request.
+    group: observability
   - id: client.observability.diagnostic_logging
     name: Diagnostic Logging
     description: Supply a logger at construction time to receive the SDK's log emissions, such as request outcomes, retry decisions and background-work lifecycle events. The SDK is silent by default and never logs credentials, tokens or payloads.

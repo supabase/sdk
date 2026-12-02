@@ -1,10 +1,9 @@
 # Distributed Trace Context Propagation
 
-Every HTTP request an SDK sends to a Supabase host carries a
-[W3C Trace Context](https://www.w3.org/TR/trace-context/) `traceparent` header,
-so the Supabase logs of that request carry a trace id. The SDK forwards the
-application's active trace when there is one, and originates a trace of its own
-when there is none.
+An SDK forwards the application's active
+[W3C Trace Context](https://www.w3.org/TR/trace-context/) on every HTTP request
+it sends to a Supabase host, so the Supabase logs of that request carry the
+trace id of the span that made it.
 
 ## Behavior
 
@@ -13,14 +12,12 @@ flowchart TD
     A["Request"] --> B{"Host is a Supabase host?"}
     B -- no --> N["No trace headers"]
     B -- yes --> C{"Active trace context<br/>has a traceparent?"}
+    C -- no --> O["Trace Origination"]
     C -- yes --> D{"Valid traceparent?"}
     D -- no --> N
     D -- yes --> E{"Sampled, or withholding<br/>turned off?"}
     E -- yes --> F["traceparent, tracestate, baggage"]
     E -- no --> G["traceparent only"]
-    C -- no --> H{"Origination on for this request?"}
-    H -- no --> N
-    H -- yes --> I["Originated traceparent,<br/>flags 00"]
 ```
 
 ### Hosts
@@ -67,54 +64,9 @@ present. Two exceptions apply:
   The SDK reports it once per client through
   [Diagnostic Logging](diagnostic_logging.md).
 
-### Origination
-
-When there is no active context, or it has no `traceparent`, the SDK originates
-one:
-
-```
-traceparent: 00-<trace-id>-<parent-id>-00
-```
-
-- `trace-id` is 16 bytes and `parent-id` is 8 bytes from a cryptographically
-  secure random source, written as 32 and 16 lowercase hexadecimal digits. A
-  value of all zeros is drawn again.
-- `trace-flags` is `00`, not sampled. The SDK creates no span for an originated
-  trace and exports nothing to a collector, so nothing downstream treats the
-  request as sampled.
-- The SDK sends no `tracestate` or `baggage` with an originated trace.
-
-Each request gets a trace of its own, except that the attempts of a retried
-request share one: every attempt carries the trace id of the first and a
-`parent-id` of its own. A request the SDK sends on its own account, such as a
-session refresh before the request that needed it, is a request of its own with
-its own trace, even when it is retried inside another request's attempt.
-
-Origination is on by default, and a client setting turns it off. With
-origination off, the SDK still forwards an active trace, and a request without
-one carries no trace headers.
-
-### Browsers
-
-In a browser, a `traceparent` is not a
-[CORS-safelisted request header](https://fetch.spec.whatwg.org/#cors-safelisted-request-header),
-so a cross-origin request that carries one is preceded by a preflight. An Edge
-Function answers that preflight itself, and fails it when its
-`Access-Control-Allow-Headers` does not list `traceparent`, as described in the
-[Edge Functions CORS guide](https://supabase.com/docs/guides/functions/cors). So
-in a browser, the SDK originates no trace for a request whose URL starts with
-the client's Edge Functions URL, `<project URL>/functions/v1/`, unless a
-separate client setting turns origination on for Edge Functions. Requests to
-every other service originate as they do outside a browser. An active trace is
-forwarded to Edge Functions either way.
-
-### Trace id on errors
-
-An error the SDK raises for a failed request exposes the trace id of the
-`traceparent` the request was sent with, forwarded or originated, next to the
-request id. It is present when no response arrived, such as on a network
-failure, and absent when the request carried no `traceparent`. For a retried
-request, it is the trace id the attempts share.
+When the active context has no `traceparent`, or there is none, the request
+carries no trace headers from this capability, and
+[Trace Origination](trace_origination.md) decides whether it gets one.
 
 ## Notes
 
@@ -123,9 +75,9 @@ no trace context under it.
 
 ## Related
 
+- [Trace Origination](trace_origination.md): the `traceparent` a request gets
+  when there is no active trace
 - [Diagnostic Logging](diagnostic_logging.md): where the SDK reports a
   `traceparent` it does not send
-- [Automatic Retry with Backoff](../../database/configuration/auto_retry.md):
-  the retried requests whose attempts share a trace
 - Global Request Headers (`client.request_configuration.global_headers`): a
   trace header set there is sent as it is
