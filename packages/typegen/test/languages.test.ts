@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { findLanguage, languages } from "../src/index.ts";
 
 describe("languages", () => {
-  test("lists the three bundled generators followed by swift and dart", () => {
+  test("lists the three bundled generators, swift and dart, then json", () => {
     expect(languages.map((language) => language.name)).toEqual([
       "typescript",
       "go",
       "python",
       "swift",
       "dart",
+      "json",
     ]);
   });
 
@@ -17,7 +18,7 @@ describe("languages", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  test("marks the bundled generators in-process and swift and dart out-of-process", () => {
+  test("marks the bundled generators and json in-process and swift and dart out-of-process", () => {
     expect(
       Object.fromEntries(
         languages.map((language) => [language.name, language.inProcess]),
@@ -28,7 +29,16 @@ describe("languages", () => {
       python: true,
       swift: false,
       dart: false,
+      json: true,
     });
+  });
+
+  test("marks only json as experimental", () => {
+    expect(
+      languages
+        .filter((language) => language.experimental === true)
+        .map((language) => language.name),
+    ).toEqual(["json"]);
   });
 
   test("keeps the flag name supabase gen types already exposes", () => {
@@ -56,6 +66,7 @@ describe("languages", () => {
     expect(findLanguage("go")?.options).toEqual([]);
     expect(findLanguage("python")?.options).toEqual([]);
     expect(findLanguage("dart")?.options).toEqual([]);
+    expect(findLanguage("json")?.options).toEqual([]);
   });
 
   test("typescript carries the consumers' settings as consumer options", () => {

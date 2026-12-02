@@ -3,6 +3,8 @@ import {
   generateGo,
   generatePython,
   generateTypescript,
+  parseGeneratorMetadata,
+  serializeGeneratorMetadata,
   sortGeneratorMetadata,
 } from "@supabase/postgrest-typegen";
 import { findLanguage, TYPESCRIPT_FILE_NAME } from "../src/index.ts";
@@ -90,6 +92,18 @@ describe("in-process languages", () => {
     expect(await generate("python", {})).toBe(asFile(generatePython(sorted)));
   });
 
+  test("json is the sorted document out-of-process generators read on stdin", async () => {
+    expect(await generate("json", {})).toBe(
+      `${serializeGeneratorMetadata(sorted)}\n`,
+    );
+  });
+
+  test("json parses back into the metadata it came from", async () => {
+    expect(
+      parseGeneratorMetadata(JSON.parse(await generate("json", {}))),
+    ).toEqual(sorted);
+  });
+
   test("sorts the metadata before generating", async () => {
     expect(await generate("go", {})).not.toBe(
       asFile(generateGo(unsortedMetadata)),
@@ -97,7 +111,7 @@ describe("in-process languages", () => {
   });
 
   test("ends every file with exactly one newline", async () => {
-    for (const name of ["typescript", "go", "python"]) {
+    for (const name of ["typescript", "go", "python", "json"]) {
       const output = await generate(name, {});
       expect(output.endsWith("\n")).toBe(true);
       expect(output.endsWith("\n\n")).toBe(false);
@@ -135,9 +149,9 @@ describe("in-process languages", () => {
     }
   });
 
-  test("typescript and go never spawn a process", async () => {
+  test("typescript, go and json never spawn a process", async () => {
     const host = createFakeHost();
-    for (const name of ["typescript", "go"]) {
+    for (const name of ["typescript", "go", "json"]) {
       await findLanguage(name)!.generate(unsortedMetadata, {}, host);
     }
     expect(host.requests).toEqual([]);

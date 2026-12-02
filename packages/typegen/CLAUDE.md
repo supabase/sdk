@@ -24,7 +24,8 @@ lives in supabase-js.
 
 - `src/contract.ts` -- the public contract with the CLI: `Host` (cwd, env,
   signal, optional `spawn`, optional `format`), `OptionSpec`/`OptionValues`,
-  `TypegenLanguage`. Changing these is a semver-relevant change for the CLI.
+  `TypegenLanguage` (with optional `experimental`). Changing these is a
+  semver-relevant change for the CLI.
 - `src/errors.ts` -- `TypegenError` and its subclasses (`InvalidOptionError`,
   `SpawnUnavailableError`, `ToolNotInstalledError`, `ToolFailedError`,
   `MetadataRejectedError`). The CLI maps these to its actionability model
@@ -73,6 +74,11 @@ lives in supabase-js.
   interpreter was found. `createPython` takes the platform, the notice `log` and
   the file check so tests stay hermetic. `generatePython` stays bundled until
   supabase-py v2 support ends.
+- `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
+  sorted metadata, so generators outside the registry can read the document
+  through a pipe. The only entry with `experimental: true`: its output may
+  change in any release, and consumers warn users when it is used. Hosted
+  consumers that cannot warn leave it out.
 - `src/languages/index.ts` -- the in-process `typescript` and `go` entries and
   the `languages` list. `typescript` has no user options;
   `detect-one-to-one-relationships` (default true; the CLI's deprecated

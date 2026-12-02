@@ -41,8 +41,9 @@ generating with the other.
 The two kinds of generator relate to `postgrest-typegen` differently:
 
 - In-process generators import its types, so they depend on it. Today those are
-  the three bundled inside `postgrest-typegen`; permanently it will be the
-  TypeScript generator once it lives in supabase-js and is published to npm.
+  the three generators bundled inside `postgrest-typegen`; permanently it will
+  be the TypeScript generator once it lives in supabase-js and is published to
+  npm.
 - Out-of-process generators depend on nothing here. They read the JSON document,
   whose shape is published as `generatorMetadataJsonSchema` and versioned by
   `GENERATOR_METADATA_VERSION`, and can be written in any language.
@@ -64,11 +65,26 @@ not.
 | `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
 | `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
 | `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
+| `json`       | in-process     | `serializeGeneratorMetadata`, experimental              |                                                                                    |
 
-The three in-process entries are a transition: as each generator relocates to
-its SDK repository (SDK-1641), its entry here changes to an out-of-process
-command, or for TypeScript to an import of the new npm package, and consumers
-notice nothing but a dependency bump.
+`json` outputs the sorted `GeneratorMetadata` document itself, the same one
+out-of-process generators read on stdin, so a generator that is not in this
+registry can read it through a pipe:
+
+```bash
+supabase gen types --lang json --local | my-generator
+```
+
+Its shape is `generatorMetadataJsonSchema` and it carries
+`GENERATOR_METADATA_VERSION`, both from `@supabase/postgrest-typegen`. The entry
+is experimental: the document may change in any release, without a major
+version, and the compatibility rules in postgrest-typegen's "Contract
+compatibility" section give no stability promise for this output.
+
+The `typescript`, `go` and `python` entries are a transition: as each generator
+relocates to its SDK repository (SDK-1641), its entry here changes to an
+out-of-process command, or for TypeScript to an import of the new npm package,
+and consumers notice nothing but a dependency bump.
 
 Swift moved first. `supabase-typegen` is an executable in supabase-swift's
 `tools/supabase-typegen`, not a package dependency: as a SwiftPM product its
@@ -243,10 +259,18 @@ Python with `supabase_typegen` gets the same newline treatment. For Dart it is
 the tool's stdout verbatim, which is what makes `supabase gen types --lang dart`
 match `dart run supabase_typegen` byte for byte.
 
+An entry with `experimental: true` produces output that may change in any
+release, without a major version. A consumer tells its users so whenever such a
+language is used, for example with a warning on stderr, which keeps stdout clean
+for piping, and handles the field before it bumps to a registry version that
+adds such a language. A consumer with no way to show the warning, such as an
+HTTP route, leaves experimental languages out. Today only `json` is
+experimental.
+
 Hosted consumers that cannot spawn processes, such as postgres-meta's
 `/generators/*` routes, filter on `language.inProcess`, which means the entry
-generates without `spawn`. Python is in-process yet runs the project's
-interpreter when the host can spawn.
+generates without `spawn`, and on `!language.experimental`. Python is in-process
+yet runs the project's interpreter when the host can spawn.
 
 ### The `Host`
 

@@ -137,6 +137,12 @@ export interface TypegenLanguage {
    * as postgres-meta's `/generators/*` routes cannot offer.
    */
   readonly inProcess: boolean;
+  /**
+   * `true` when the output may change in any release, without a major
+   * version. A consumer tells its users so, for example with a warning on
+   * stderr that keeps stdout clean for piping. Absent means stable.
+   */
+  readonly experimental?: boolean;
   /** Language-specific flags; empty when the language has none. */
   readonly options: readonly OptionSpec[];
   /**

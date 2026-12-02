@@ -36,6 +36,7 @@ export {
   TYPESCRIPT_FILE_NAME,
 } from "./languages/index.ts";
 export { dart } from "./languages/dart.ts";
+export { json } from "./languages/json.ts";
 export { python } from "./languages/python.ts";
 export { swift } from "./languages/swift.ts";
 export {
