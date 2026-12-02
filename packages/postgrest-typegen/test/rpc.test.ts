@@ -621,6 +621,37 @@ describe("resolveRpcFunctions", () => {
     });
   });
 
+  test("lists conflicting overloads by type name, not by oid", () => {
+    const enumType = (id: number, name: string): PostgresType => ({
+      ...userStatusEnum,
+      id,
+      name,
+      format: name,
+    });
+    const [fn] = resolveRpcFunctions(
+      buildMetadata({
+        functions: [
+          baseFunction({
+            id: 1,
+            name: "f",
+            args: [arg("a", 900)],
+            argument_types: "a a_kind",
+          }),
+          baseFunction({
+            id: 2,
+            name: "f",
+            args: [arg("a", 800)],
+            argument_types: "a b_kind",
+          }),
+        ],
+        types: [enumType(900, "a_kind"), enumType(800, "b_kind")],
+      }),
+    );
+    expect(fn?.overloads[0]?.error).toContain(
+      "between: public.f(a => a_kind), public.f(a => b_kind).",
+    );
+  });
+
   test("is pure and independent of input order", () => {
     const functions = [
       baseFunction({

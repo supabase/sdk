@@ -167,7 +167,7 @@ export type PostgresView = {
 };
 
 /**
- * A reference to a `types` entry by oid. `format` is the type's `name` (the
+ * A reference to a `types` entry by id. `format` is the type's `name` (the
  * same spelling `PostgresColumn.format` uses, `_` prefixed for arrays) and
  * `type_schema` its schema; both are `null` when the type is not in `types`,
  * which never happens in a document produced by `introspect()`.

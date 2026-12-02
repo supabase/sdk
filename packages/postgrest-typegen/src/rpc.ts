@@ -172,10 +172,14 @@ export function resolveRpcFunctions(
         );
         if (conflicting.length > 0) {
           const conflictList = [candidate, ...conflicting]
-            .sort(
-              (a, b) =>
-                (a.inArgs[0]?.type_id || 0) - (b.inArgs[0]?.type_id || 0),
-            )
+            .sort((a, b) => {
+              const aType = typesById.get(a.inArgs[0]?.type_id ?? 0);
+              const bType = typesById.get(b.inArgs[0]?.type_id ?? 0);
+              return (
+                compareStrings(aType?.schema ?? "", bType?.schema ?? "") ||
+                compareStrings(aType?.name ?? "", bType?.name ?? "")
+              );
+            })
             .map(
               (other) =>
                 `${fn.schema}.${fn.name}(${other.inArgs
