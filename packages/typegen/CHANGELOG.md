@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/supabase/sdk/compare/typegen/v0.4.0...typegen/v0.5.0) (2026-12-02)
+
+
+### Features
+
+* **typegen:** add an experimental json language that outputs the GeneratorMetadata document ([#409](https://github.com/supabase/sdk/issues/409)) ([9833de5](https://github.com/supabase/sdk/commit/9833de55fbf869a3106b646b87f825b837b3b6c5))
+* **typegen:** pick the Python generator from the project's supabase-py major version ([#395](https://github.com/supabase/sdk/issues/395)) ([c12ce5b](https://github.com/supabase/sdk/commit/c12ce5b112acb2b71e0f257d5644eefc651f3c77))
+
+
+### Bug Fixes
+
+* **typegen:** bump @supabase/postgrest-typegen to 0.9.0 ([cf10ae6](https://github.com/supabase/sdk/commit/cf10ae6f6dce26a3473b81111ee22c293678b6ac))
+
 ## [0.4.0](https://github.com/supabase/sdk/compare/typegen/v0.3.4...typegen/v0.4.0) (2026-11-13)
 
 
