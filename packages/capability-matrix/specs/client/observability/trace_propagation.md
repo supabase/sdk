@@ -33,10 +33,13 @@ reaches a third party. A redirect does not carry the headers to another host,
 since
 [Redirects stay on the origin](../../../../../docs/principles.md#redirects-stay-on-the-origin).
 
-The SDK adds each of `traceparent`, `tracestate` and `baggage` only when the
-request does not carry that header already, matched case-insensitively, so a
-header the application set on the request or through the client's global headers
-is sent as it is.
+A header the application set on the request or through the client's global
+headers, matched case-insensitively, is sent as it is, and the rules below apply
+only to the headers the SDK adds. A request that already carries a `traceparent`
+gets no trace header from the SDK at all, so the request never pairs the
+application's trace with the `tracestate` or `baggage` of another one.
+Otherwise, the SDK adds each of `traceparent`, `tracestate` and `baggage` only
+when the request does not carry that header already.
 
 ### Active trace
 
@@ -51,10 +54,10 @@ flags included, together with the context's `tracestate` and `baggage` when
 present. Two exceptions apply:
 
 - A `traceparent` whose sampled flag, bit `0x01` of `trace-flags`, is `0` is
-  sent without `tracestate` and `baggage`, the vendor and application data
-  channels, so the logs still get a trace id while nothing downstream records
-  the request. A client setting sends both on unsampled traces as well. By
-  default they are withheld.
+  sent without the context's `tracestate` and `baggage`, the vendor and
+  application data channels, so the logs still get a trace id while nothing
+  downstream records the request. A client setting sends both on unsampled
+  traces as well. By default they are withheld.
 - A `traceparent` that the
   [W3C parsing rules](https://www.w3.org/TR/trace-context/#traceparent-header)
   reject, such as one with uppercase hexadecimal digits, an all-zero trace id or
