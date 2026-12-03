@@ -9,8 +9,13 @@ import {
   MetadataRejectedError,
   ToolFailedError,
   ToolNotInstalledError,
+  TypegenError,
 } from "../src/index.ts";
-import { createPython } from "../src/languages/python.ts";
+import {
+  createPython,
+  declaredRequirement,
+  lowestMajor,
+} from "../src/languages/python.ts";
 import { commandNotFound, createFakeHost, rejection } from "./helpers.ts";
 import { unsortedMetadata } from "./fixtures.ts";
 
@@ -47,16 +52,17 @@ function setup(
   overrides: {
     readonly platform?: string;
     readonly files?: readonly string[];
+    readonly texts?: Readonly<Record<string, string>>;
     readonly cwd?: string;
     readonly env?: Record<string, string>;
   } = {},
 ) {
-  const messages: string[] = [];
   const files = new Set(overrides.files);
+  const texts = new Map(Object.entries(overrides.texts ?? {}));
   const python = createPython({
     platform: overrides.platform ?? "linux",
-    log: (message) => messages.push(message),
     isFile: async (path) => files.has(path),
+    readFile: async (path) => texts.get(path),
   });
   const host = createFakeHost(respond, {
     ...(overrides.cwd ? { cwd: overrides.cwd } : {}),
@@ -64,10 +70,12 @@ function setup(
   });
   return {
     host,
-    messages,
     generate: () => python.generate(unsortedMetadata, {}, host),
   };
 }
+
+const pyproject = (...dependencies: readonly string[]): string =>
+  `[project]\nname = "app"\ndependencies = ${JSON.stringify(dependencies)}\n`;
 
 describe("python", () => {
   test("is in-process with no options", () => {
@@ -78,19 +86,17 @@ describe("python", () => {
   });
 
   test("uses the bundled generator on a host without spawn", async () => {
-    const messages: string[] = [];
     const { spawn: _spawn, ...host } = createFakeHost();
     const output = await createPython({
       platform: "linux",
-      log: (message) => messages.push(message),
       isFile: async () => true,
+      readFile: async () => pyproject("supabase>=3.0.0"),
     }).generate(unsortedMetadata, {}, host);
     expect(output).toBe(bundled);
-    expect(messages).toEqual([]);
   });
 
   test("runs supabase_typegen with the sorted document on stdin when it is installed", async () => {
-    const { host, messages, generate } = setup(
+    const { host, generate } = setup(
       project({ supabase: "3.0.0a1", supabase_typegen: "3.0.0a1" }),
     );
     expect(await generate()).toBe("class Tickets: ...\n");
@@ -105,7 +111,6 @@ describe("python", () => {
     expect(run!.cwd).toBe(host.cwd);
     expect(run!.env).toBe(host.env);
     expect(run!.stdin).toBe(serializeGeneratorMetadata(sorted));
-    expect(messages).toEqual([]);
   });
 
   test("reports a document supabase_typegen rejects", async () => {
@@ -185,7 +190,7 @@ describe("python", () => {
         "`uv add --dev supabase_typegen`",
       );
       expect(notInstalled.message).toContain(
-        "which is not installed for `python3`",
+        "but it is not installed for `python3`",
       );
       expect(host.requests).toHaveLength(1);
     });
@@ -196,42 +201,154 @@ describe("python", () => {
     { postgrest: "2.20.0" },
   ]) {
     test(`uses the bundled generator with ${JSON.stringify(packages)}`, async () => {
-      const { host, messages, generate } = setup(project(packages));
+      const { host, generate } = setup(project(packages));
       expect(await generate()).toBe(bundled);
       expect(host.requests).toHaveLength(1);
-      expect(messages).toEqual([]);
     });
   }
 
-  test("falls back to the bundled generator with a notice when no supabase-py is installed", async () => {
-    const { messages, generate } = setup(project({}));
-    expect(await generate()).toBe(bundled);
-    expect(messages).toEqual([
-      "Neither supabase nor postgrest is installed for `python3`, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (`uv add --dev supabase_typegen`), with its virtual environment active if it lives outside the project.",
-    ]);
-  });
-
-  test("falls back to the bundled generator with a notice when no interpreter is on PATH", async () => {
-    const { host, messages, generate } = setup(() => {
-      throw commandNotFound("python3");
+  test("lets installed supabase decide over pyproject.toml", async () => {
+    const { generate } = setup(project({ supabase: "2.34.0" }), {
+      texts: { "/projects/app/pyproject.toml": pyproject("supabase>=3.0.0") },
     });
     expect(await generate()).toBe(bundled);
-    expect(messages).toEqual([
-      `No Python interpreter that can list its packages was found for ${host.cwd}, so the types target supabase-py v2. For v3 types, generate from the Python project with supabase_typegen installed (\`uv add --dev supabase_typegen\`), with its virtual environment active if it lives outside the project.`,
-    ]);
   });
 
-  test("falls back to the bundled generator with a notice when the probe fails", async () => {
-    const { messages, generate } = setup(() =>
+  test("uses the bundled generator when pyproject.toml declares supabase-py 2", async () => {
+    const { generate } = setup(project({}), {
+      texts: { "/projects/app/pyproject.toml": pyproject("supabase>=2.15.1") },
+    });
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("uses the bundled generator from pyproject.toml without an interpreter", async () => {
+    const { generate } = setup(
+      () => {
+        throw commandNotFound("python3");
+      },
+      {
+        texts: { "/projects/app/pyproject.toml": pyproject("supabase~=2.10") },
+      },
+    );
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("asks for supabase_typegen when pyproject.toml declares supabase-py 3", async () => {
+    const { generate } = setup(project({}), {
+      texts: { "/projects/app/pyproject.toml": pyproject("supabase>=3.0.0") },
+    });
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    const notInstalled = error as ToolNotInstalledError;
+    expect(notInstalled.tool).toBe("the supabase_typegen package");
+    expect(notInstalled.message).toStartWith(
+      "`supabase>=3.0.0` in /projects/app/pyproject.toml needs types from supabase_typegen, but it is not installed for `python3`.",
+    );
+  });
+
+  test("asks for supabase_typegen from pyproject.toml without an interpreter", async () => {
+    const { host, generate } = setup(
+      () => {
+        throw commandNotFound("python3");
+      },
+      {
+        texts: { "/projects/app/pyproject.toml": pyproject("supabase>=3.0.0") },
+      },
+    );
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    expect((error as ToolNotInstalledError).message).toStartWith(
+      `\`supabase>=3.0.0\` in /projects/app/pyproject.toml needs types from supabase_typegen, but no Python interpreter that can list its packages was found for ${host.cwd}.`,
+    );
+  });
+
+  test("runs supabase_typegen when pyproject.toml declares supabase-py 3 and only it is installed", async () => {
+    const { host, generate } = setup(project({ supabase_typegen: "3.0.0a1" }), {
+      texts: { "/projects/app/pyproject.toml": pyproject("supabase>=3.0.0") },
+    });
+    expect(await generate()).toBe("class Tickets: ...\n");
+    expect(host.requests).toHaveLength(2);
+  });
+
+  test("reads the nearest pyproject.toml in cwd or a parent", async () => {
+    const { generate } = setup(project({}), {
+      cwd: "/projects/app/services/api",
+      texts: {
+        "/projects/app/pyproject.toml": pyproject("supabase>=2.0.0"),
+        "/projects/pyproject.toml": pyproject("supabase>=3.0.0"),
+      },
+    });
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("reads pyproject.toml with the Windows path layout", async () => {
+    const { generate } = setup(project({}), {
+      platform: "win32",
+      cwd: "C:\\projects\\app",
+      texts: {
+        "C:\\projects\\app\\pyproject.toml": pyproject("supabase>=2.0.0"),
+      },
+    });
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("reports a pyproject.toml that is not valid TOML", async () => {
+    const { generate } = setup(project({}), {
+      texts: { "/projects/app/pyproject.toml": "[project\n" },
+    });
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(TypegenError);
+    expect((error as TypegenError).message).toStartWith(
+      "/projects/app/pyproject.toml is not valid TOML:",
+    );
+  });
+
+  test("fails when neither the environment nor pyproject.toml has supabase-py", async () => {
+    const { generate } = setup(project({}), {
+      texts: { "/projects/app/pyproject.toml": pyproject("httpx>=0.28") },
+    });
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    const notInstalled = error as ToolNotInstalledError;
+    expect(notInstalled.tool).toBe("supabase-py");
+    expect(notInstalled.message).toBe(
+      "Neither supabase nor postgrest is installed for `python3`, and /projects/app/pyproject.toml requires no version of either, so the supabase-py version to target is unknown. Generate from the Python project that depends on supabase-py, with its virtual environment active if it lives outside the project. For supabase-py 3, run `uv add --dev supabase_typegen` there first.",
+    );
+  });
+
+  test("fails when pyproject.toml declares supabase without a version", async () => {
+    const { generate } = setup(project({}), {
+      texts: { "/projects/app/pyproject.toml": pyproject("supabase") },
+    });
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    expect((error as ToolNotInstalledError).tool).toBe("supabase-py");
+  });
+
+  test("fails when no interpreter is on PATH and there is no pyproject.toml", async () => {
+    const { host, generate } = setup(() => {
+      throw commandNotFound("python3");
+    });
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    expect((error as ToolNotInstalledError).message).toStartWith(
+      `No Python interpreter that can list its packages was found for ${host.cwd}, and no pyproject.toml was found in ${host.cwd} or a parent, so the supabase-py version to target is unknown.`,
+    );
+  });
+
+  test("fails when the probe fails and there is no pyproject.toml", async () => {
+    const { generate } = setup(() =>
       result(
         1,
         "",
         "ModuleNotFoundError: No module named 'importlib.metadata'",
       ),
     );
-    expect(await generate()).toBe(bundled);
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toStartWith("No Python interpreter");
+    const error = await rejection(generate());
+    expect(error).toBeInstanceOf(ToolNotInstalledError);
+    expect((error as ToolNotInstalledError).message).toStartWith(
+      "No Python interpreter",
+    );
   });
 
   test("passes an abort through", async () => {
@@ -280,5 +397,108 @@ describe("python", () => {
     });
     await generate();
     expect(host.requests[0]!.command).toBe("python");
+  });
+});
+
+describe("lowestMajor", () => {
+  for (const [specifier, major] of [
+    [">=3.0.0a1", 3],
+    ["==3.*", 3],
+    ["~=2.10", 2],
+    [">= 3.1, < 4", 3],
+    [">=2.0,<4", 2],
+    [">=2,>=3.1", 3],
+    ["^3.0", 3],
+    ["~2.15", 2],
+    ["3.0.0", 3],
+    ["===3.0.0", 3],
+    ["<3", undefined],
+    ["!=2.0", undefined],
+    ["*", undefined],
+    ["", undefined],
+  ] as const) {
+    test(`reads ${major} from ${JSON.stringify(specifier)}`, () => {
+      expect(lowestMajor(specifier)).toBe(major);
+    });
+  }
+});
+
+describe("declaredRequirement", () => {
+  test("reads the PEP 621 dependencies", () => {
+    expect(declaredRequirement(pyproject("httpx", "supabase>=3.0.0"))).toEqual({
+      text: "supabase>=3.0.0",
+      major: 3,
+    });
+  });
+
+  for (const [requirement, major] of [
+    ["supabase[async] >= 3.0 ; python_version >= '3.9'", 3],
+    ["Supabase>=3.0.0", 3],
+    ["supabase (>=2.15)", 2],
+    ["supabase @ git+https://github.com/supabase/supabase-py", undefined],
+  ] as const) {
+    test(`reads ${JSON.stringify(requirement)}`, () => {
+      expect(declaredRequirement(pyproject(requirement))?.major).toBe(major);
+    });
+  }
+
+  test("ignores packages whose name only starts with supabase", () => {
+    expect(
+      declaredRequirement(pyproject("supabase-auth>=3.0")),
+    ).toBeUndefined();
+  });
+
+  test("prefers supabase over postgrest", () => {
+    expect(
+      declaredRequirement(pyproject("postgrest>=2.0", "supabase>=3.0")),
+    ).toEqual({ text: "supabase>=3.0", major: 3 });
+  });
+
+  test("falls back to postgrest", () => {
+    expect(declaredRequirement(pyproject("postgrest>=3.1"))).toEqual({
+      text: "postgrest>=3.1",
+      major: 3,
+    });
+  });
+
+  test("reads optional dependencies and dependency groups", () => {
+    expect(
+      declaredRequirement(
+        '[project.optional-dependencies]\ndb = ["supabase>=3.0"]\n',
+      )?.major,
+    ).toBe(3);
+    expect(
+      declaredRequirement('[dependency-groups]\napp = ["supabase>=2.0"]\n')
+        ?.major,
+    ).toBe(2);
+  });
+
+  test("reads Poetry's dependency tables", () => {
+    expect(
+      declaredRequirement('[tool.poetry.dependencies]\nsupabase = "^3.0"\n'),
+    ).toEqual({ text: 'supabase = "^3.0"', major: 3 });
+    expect(
+      declaredRequirement(
+        '[tool.poetry.dependencies]\nsupabase = { version = "^2.15", extras = ["async"] }\n',
+      ),
+    ).toEqual({ text: 'supabase = "^2.15"', major: 2 });
+    expect(
+      declaredRequirement(
+        '[tool.poetry.group.app.dependencies]\npostgrest = ">=3.1"\n',
+      )?.major,
+    ).toBe(3);
+  });
+
+  test("reads a Poetry dependency without a version as unpinned", () => {
+    expect(
+      declaredRequirement(
+        '[tool.poetry.dependencies]\nsupabase = { git = "https://github.com/supabase/supabase-py" }\n',
+      ),
+    ).toEqual({ text: "supabase", major: undefined });
+  });
+
+  test("finds nothing in a project without supabase-py", () => {
+    expect(declaredRequirement(pyproject("httpx"))).toBeUndefined();
+    expect(declaredRequirement("")).toBeUndefined();
   });
 });

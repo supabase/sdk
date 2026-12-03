@@ -192,19 +192,24 @@ supabase-py 2 still needs the output of `generatePython`. The entry runs the
 project's interpreter, `$VIRTUAL_ENV`'s, else the nearest `.venv` in `cwd` or a
 parent, else `python3` on PATH (`Scripts\python.exe` and `python` on Windows),
 once to read the installed versions of `supabase`, `postgrest` and
-`supabase_typegen` through `importlib.metadata`, then:
+`supabase_typegen` through `importlib.metadata`. When neither `supabase` nor
+`postgrest` is installed there, for example in an environment that is not synced
+yet or one outside the project that is not active, the major version is the
+lowest release that the nearest `pyproject.toml` in `cwd` or a parent allows.
+The entry reads it from the `[project]` dependencies and optional dependencies,
+`[dependency-groups]` and Poetry's dependency tables. Then:
 
-| The project has                    | Result                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| `supabase_typegen`, no 2.x         | `python -m supabase_typegen` with the document on stdin (v3 output)        |
-| `supabase` or `postgrest` 3.x only | `ToolNotInstalledError` with the hint `uv add --dev supabase_typegen`      |
-| `supabase` or `postgrest` 2.x      | the bundled `generatePython` (v2 output)                                   |
-| neither, or no interpreter         | the bundled `generatePython`, with a notice on stderr about v3 types       |
-| a host without `spawn`             | the bundled `generatePython`, so postgres-meta's hosted route is unchanged |
+| The project's supabase-py                         | Result                                                                     |
+| ------------------------------------------------- | -------------------------------------------------------------------------- |
+| 2.x                                               | the bundled `generatePython` (v2 output)                                   |
+| 3.x or unknown, with `supabase_typegen` installed | `python -m supabase_typegen` with the document on stdin (v3 output)        |
+| 3.x without `supabase_typegen`                    | `ToolNotInstalledError` with the hint `uv add --dev supabase_typegen`      |
+| unknown, without `supabase_typegen`               | `ToolNotInstalledError` asking to generate from the Python project         |
+| any, on a host without `spawn`                    | the bundled `generatePython`, so postgres-meta's hosted route is unchanged |
 
-`supabase` decides when both are installed. Since the entry always works without
-`spawn`, it stays `inProcess`. Exit `65` from `supabase_typegen` is a rejected
-document.
+`supabase` decides over `postgrest`, and an installed version over a declared
+one. Since the entry always works without `spawn`, it stays `inProcess`. Exit
+`65` from `supabase_typegen` is a rejected document.
 
 ## Using the registry
 
