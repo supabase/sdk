@@ -105,6 +105,8 @@ paging of their results differ.
 
 ## Related
 
+- [Access Bucket](./access_bucket.md): how the SDK encodes the bucket ID in the
+  request path
 - List File Versions and Delete Markers
   (`storage.file_buckets.list_file_versions`): the `noncurrentVersions` and
   `deleteMarkers` filters, which the cursor locks
