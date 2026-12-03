@@ -71,8 +71,9 @@ lives in supabase-js.
   skipped): the lowest release its `supabase` (else `postgrest`) dependency
   allows in the PEP 621 dependencies or optional dependencies, a PEP 735
   dependency group or a Poetry dependency table (`declaredRequirement` and
-  `lowestMajor`, pure and tested directly). supabase-py 2 gets the bundled
-  `generatePython`. With `supabase_typegen` installed it runs
+  `lowestMajor`, pure and tested directly). Markers are not evaluated, so
+  declarations whose majors disagree leave the major unknown. supabase-py 2 gets
+  the bundled `generatePython`. With `supabase_typegen` installed it runs
   `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
   is a rejected document). supabase-py 3 without `supabase_typegen` throws
   `ToolNotInstalledError` with `uv add --dev supabase_typegen`, and an unknown

@@ -187,17 +187,20 @@ const poetryConstraints = (value: unknown): readonly string[] =>
     return typeof version === "string" ? [version] : [];
   });
 
-/** The major version every constraint agrees on, `undefined` when they disagree. */
-const agreedMajor = (constraints: readonly string[]): number | undefined => {
-  const [first, ...rest] = constraints.map(lowestMajor);
+/** The major version all of `majors` agree on, `undefined` when they disagree. */
+const agreed = (
+  majors: readonly (number | undefined)[],
+): number | undefined => {
+  const [first, ...rest] = majors;
   return rest.every((major) => major === first) ? first : undefined;
 };
 
 /**
  * The `supabase` dependency, else the `postgrest` one, that `pyproject` declares in
  * the PEP 621 dependencies or optional dependencies, a PEP 735 dependency
- * group, or one of Poetry's dependency tables. Throws a `TomlError` when
- * `pyproject` is not valid TOML.
+ * group, or one of Poetry's dependency tables. Markers are not evaluated, so
+ * declarations whose majors disagree leave the major `undefined`. Throws a
+ * `TomlError` when `pyproject` is not valid TOML.
  */
 export function declaredRequirement(
   pyproject: string,
@@ -234,7 +237,7 @@ export function declaredRequirement(
             constraints.length === 0
               ? name
               : `${name} = ${constraints.map((constraint) => `"${constraint}"`).join(", ")}`,
-          major: agreedMajor(constraints),
+          major: agreed(constraints.map(lowestMajor)),
         };
       }),
   ];
@@ -242,11 +245,20 @@ export function declaredRequirement(
     const matching = declarations.filter(
       (declaration) => normalize(declaration.name) === name,
     );
-    const found =
-      matching.find((declaration) => declaration.major !== undefined) ??
-      matching[0];
-    if (found !== undefined) {
-      return { text: found.text, major: found.major };
+    const versioned = matching.filter(
+      (declaration) => declaration.major !== undefined,
+    );
+    const candidates = versioned.length > 0 ? versioned : matching.slice(0, 1);
+    const [first] = candidates;
+    if (first !== undefined) {
+      const major = agreed(candidates.map((declaration) => declaration.major));
+      return {
+        text:
+          major === undefined
+            ? candidates.map((declaration) => declaration.text).join(", ")
+            : first.text,
+        major,
+      };
     }
   }
   return undefined;
@@ -366,7 +378,7 @@ export function createPython(
       }, and ${
         pyproject === undefined
           ? `no ${PYPROJECT} in ${host.cwd} or a parent declares either`
-          : `\`${pyproject.requirement.text}\` in ${pyproject.path} sets no minimum version`
+          : `\`${pyproject.requirement.text}\` in ${pyproject.path} does not decide between supabase-py 2 and 3`
       }, so the supabase-py version to target is unknown. ${UNKNOWN_HINT}`,
     });
   });

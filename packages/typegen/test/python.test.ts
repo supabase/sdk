@@ -343,7 +343,7 @@ describe("python", () => {
     const notInstalled = error as ToolNotInstalledError;
     expect(notInstalled.tool).toBe("supabase-py");
     expect(notInstalled.message).toStartWith(
-      "Neither supabase nor postgrest is installed for `python3`, and `supabase` in /projects/app/pyproject.toml sets no minimum version, so",
+      "Neither supabase nor postgrest is installed for `python3`, and `supabase` in /projects/app/pyproject.toml does not decide between supabase-py 2 and 3, so",
     );
   });
 
@@ -522,6 +522,28 @@ describe("declaredRequirement", () => {
         '[tool.poetry.dependencies]\nsupabase = [{ version = "^2.15", python = "<3.9" }, { version = "^3.0", python = ">=3.9" }]\n',
       )?.major,
     ).toBeUndefined();
+  });
+
+  test("leaves the major unknown when declarations disagree", () => {
+    expect(
+      declaredRequirement(
+        pyproject(
+          "supabase>=3; python_version >= '3.12'",
+          "supabase>=2,<3; python_version < '3.12'",
+        ),
+      ),
+    ).toEqual({
+      text: "supabase>=3; python_version >= '3.12', supabase>=2,<3; python_version < '3.12'",
+      major: undefined,
+    });
+  });
+
+  test("reads the major when every versioned declaration agrees", () => {
+    expect(
+      declaredRequirement(
+        '[project]\ndependencies = ["supabase>=3.0"]\n[dependency-groups]\ntest = ["supabase>=3.1"]\n',
+      ),
+    ).toEqual({ text: "supabase>=3.0", major: 3 });
   });
 
   test("prefers a declaration with a version", () => {

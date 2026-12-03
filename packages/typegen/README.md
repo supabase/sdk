@@ -198,7 +198,8 @@ yet or one outside the project that is not active, the major version is the
 lowest release allowed by the nearest `pyproject.toml` in `cwd` or a parent that
 declares either. The entry reads the `[project]` dependencies and optional
 dependencies, `[dependency-groups]` and Poetry's dependency tables, and skips
-files that are not valid TOML. Then:
+files that are not valid TOML. Environment markers are not evaluated, so
+declarations whose majors disagree leave the version unknown. Then:
 
 | The project's supabase-py                         | Result                                                                     |
 | ------------------------------------------------- | -------------------------------------------------------------------------- |
