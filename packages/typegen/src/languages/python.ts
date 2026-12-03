@@ -3,7 +3,7 @@ import { posix, win32 } from "node:path";
 import { generatePython } from "@supabase/postgrest-typegen";
 import { parse, TomlError } from "smol-toml";
 import type { Host, TypegenLanguage } from "../contract.ts";
-import { ToolNotInstalledError, TypegenError } from "../errors.ts";
+import { ToolNotInstalledError } from "../errors.ts";
 import { externalLanguage, isCommandNotFound } from "./external.ts";
 import { inProcessLanguage } from "./in-process.ts";
 
@@ -26,15 +26,17 @@ const LOWER_BOUND = /^\s*(?:===?|~=|>=?|\^|~)?\s*(\d+)/;
 
 type Installed = Readonly<Record<(typeof PROBED)[number], string | undefined>>;
 
-/** The supabase-py major version the types target, and where it was read. */
 interface Target {
   readonly major: number;
   readonly source: string;
 }
 
-/** The supabase-py dependency a pyproject.toml declares. */
+interface Pyproject {
+  readonly path: string;
+  readonly requirement: Requirement;
+}
+
 export interface Requirement {
-  /** The declaration as written, for messages. */
   readonly text: string;
   /** The major version of the lowest release it allows, `undefined` without a lower bound. */
   readonly major: number | undefined;
@@ -178,9 +180,17 @@ const strings = (value: unknown): readonly string[] =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
-const poetryConstraint = (value: unknown): string | undefined => {
-  const version = typeof value === "string" ? value : table(value)["version"];
-  return typeof version === "string" ? version : undefined;
+/** Poetry's constraints for one dependency: a string, a table with `version`, or a list of such tables. */
+const poetryConstraints = (value: unknown): readonly string[] =>
+  (Array.isArray(value) ? value : [value]).flatMap((entry) => {
+    const version = typeof entry === "string" ? entry : table(entry)["version"];
+    return typeof version === "string" ? [version] : [];
+  });
+
+/** The major version every constraint agrees on, `undefined` when they disagree. */
+const agreedMajor = (constraints: readonly string[]): number | undefined => {
+  const [first, ...rest] = constraints.map(lowestMajor);
+  return rest.every((major) => major === first) ? first : undefined;
 };
 
 /**
@@ -206,7 +216,7 @@ export function declaredRequirement(
         const [, name, specifier] = PEP_508.exec(text) ?? [];
         return name === undefined
           ? []
-          : [{ name, text: text.trim(), specifier: specifier ?? "" }];
+          : [{ name, text: text.trim(), major: lowestMajor(specifier ?? "") }];
       }),
     ...[
       poetry["dependencies"],
@@ -217,63 +227,69 @@ export function declaredRequirement(
     ]
       .flatMap((dependencies) => Object.entries(table(dependencies)))
       .map(([name, value]) => {
-        const constraint = poetryConstraint(value);
+        const constraints = poetryConstraints(value);
         return {
           name,
-          text: constraint === undefined ? name : `${name} = "${constraint}"`,
-          specifier: constraint ?? "",
+          text:
+            constraints.length === 0
+              ? name
+              : `${name} = ${constraints.map((constraint) => `"${constraint}"`).join(", ")}`,
+          major: agreedMajor(constraints),
         };
       }),
   ];
   for (const name of SUPABASE_PY) {
-    const found = declarations.find(
+    const matching = declarations.filter(
       (declaration) => normalize(declaration.name) === name,
     );
+    const found =
+      matching.find((declaration) => declaration.major !== undefined) ??
+      matching[0];
     if (found !== undefined) {
-      return { text: found.text, major: lowestMajor(found.specifier) };
+      return { text: found.text, major: found.major };
     }
   }
   return undefined;
 }
 
+const declaredTarget = ({
+  path,
+  requirement,
+}: Pyproject): Target | undefined =>
+  requirement.major === undefined
+    ? undefined
+    : {
+        major: requirement.major,
+        source: `\`${requirement.text}\` in ${path}`,
+      };
+
+const parseRequirement = (pyproject: string): Requirement | undefined => {
+  try {
+    return declaredRequirement(pyproject);
+  } catch (error) {
+    if (error instanceof TomlError) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /**
- * The nearest pyproject.toml in `host.cwd` or a parent, with the target its
- * supabase-py dependency declares, or `undefined` when there is no such file.
+ * The supabase-py dependency of the nearest pyproject.toml in `host.cwd` or a
+ * parent that declares one, skipping files that are not valid TOML.
  */
 async function readPyproject(
   host: Host,
   { platform, readFile }: PythonDependencies,
-): Promise<
-  { readonly path: string; readonly target: Target | undefined } | undefined
-> {
+): Promise<Pyproject | undefined> {
   const path = pathFor(platform);
   for (const directory of ancestors(path, host.cwd)) {
     const file = path.join(directory, PYPROJECT);
     const contents = await readFile(file);
-    if (contents === undefined) {
-      continue;
-    }
-    try {
-      const requirement = declaredRequirement(contents);
-      return {
-        path: file,
-        target:
-          requirement?.major === undefined
-            ? undefined
-            : {
-                major: requirement.major,
-                source: `\`${requirement.text}\` in ${file}`,
-              },
-      };
-    } catch (error) {
-      if (error instanceof TomlError) {
-        throw new TypegenError({
-          language: LANGUAGE,
-          message: `${file} is not valid TOML: ${error.message}`,
-          cause: error,
-        });
-      }
-      throw error;
+    const requirement =
+      contents === undefined ? undefined : parseRequirement(contents);
+    if (requirement !== undefined) {
+      return { path: file, requirement };
     }
   }
   return undefined;
@@ -312,9 +328,9 @@ export function createPython(
         ? await readPyproject(host, dependencies)
         : undefined;
     const target =
-      version === undefined
-        ? pyproject?.target
-        : { major: major(version), source: `${name} ${version}` };
+      version !== undefined
+        ? { major: major(version), source: `${name} ${version}` }
+        : pyproject && declaredTarget(pyproject);
     if (target !== undefined && target.major < TYPED_MAJOR) {
       return generatePython(metadata);
     }
@@ -349,8 +365,8 @@ export function createPython(
           : `Neither supabase nor postgrest is installed for \`${interpreter}\``
       }, and ${
         pyproject === undefined
-          ? `no ${PYPROJECT} was found in ${host.cwd} or a parent`
-          : `${pyproject.path} requires no version of either`
+          ? `no ${PYPROJECT} in ${host.cwd} or a parent declares either`
+          : `\`${pyproject.requirement.text}\` in ${pyproject.path} sets no minimum version`
       }, so the supabase-py version to target is unknown. ${UNKNOWN_HINT}`,
     });
   });

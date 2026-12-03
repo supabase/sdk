@@ -195,9 +195,10 @@ once to read the installed versions of `supabase`, `postgrest` and
 `supabase_typegen` through `importlib.metadata`. When neither `supabase` nor
 `postgrest` is installed there, for example in an environment that is not synced
 yet or one outside the project that is not active, the major version is the
-lowest release that the nearest `pyproject.toml` in `cwd` or a parent allows.
-The entry reads it from the `[project]` dependencies and optional dependencies,
-`[dependency-groups]` and Poetry's dependency tables. Then:
+lowest release allowed by the nearest `pyproject.toml` in `cwd` or a parent that
+declares either. The entry reads the `[project]` dependencies and optional
+dependencies, `[dependency-groups]` and Poetry's dependency tables, and skips
+files that are not valid TOML. Then:
 
 | The project's supabase-py                         | Result                                                                     |
 | ------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -325,7 +326,10 @@ Every failure the registry raises extends `TypegenError` and carries the
   generate through a host without `spawn`.
 - `ToolNotInstalledError` (`tool`, `installHint`): the executable or package an
   out-of-process generator needs is missing in `cwd`. For Dart that is either
-  the Dart SDK or the `supabase_typegen` dev dependency of the project.
+  the Dart SDK or the `supabase_typegen` dev dependency of the project. Python
+  raises it for a missing `supabase_typegen` in a supabase-py 3 project, and
+  with `tool: "supabase-py"` when the project's supabase-py version cannot be
+  found.
 - `ToolFailedError` (`command`, `exitCode`, `stderr`): the tool exited
   unsuccessfully; the message includes its stderr.
 - `MetadataRejectedError` (extends `ToolFailedError`, adds `version`): the tool

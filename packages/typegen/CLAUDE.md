@@ -66,21 +66,21 @@ lives in supabase-js.
   on PATH; `Scripts\python.exe` and `python` on Windows) reads the
   `importlib.metadata` versions of `supabase`, `postgrest` and
   `supabase_typegen`. When neither supabase-py package is installed, the major
-  comes from the nearest `pyproject.toml` (`cwd` or a parent, parsed with
-  `smol-toml`, which the CLI already bundles): the lowest release its `supabase`
-  (else `postgrest`) dependency allows in the PEP 621 dependencies or optional
-  dependencies, a PEP 735 dependency group or a Poetry dependency table
-  (`declaredRequirement` and `lowestMajor`, pure and tested directly).
-  supabase-py 2 gets the bundled `generatePython`. With `supabase_typegen`
-  installed it runs `python -m supabase_typegen` through a per-run
-  `externalLanguage` (exit `65` is a rejected document). supabase-py 3 without
-  `supabase_typegen` throws `ToolNotInstalledError` with
-  `uv add --dev supabase_typegen`, and an unknown supabase-py throws
-  `ToolNotInstalledError` for `supabase-py`, since guessing v2 would silently
-  write the wrong types into a v3 project. A host without `spawn` always gets
-  `generatePython`. `createPython` takes the platform, the file check and the
-  file reader so tests stay hermetic. `generatePython` stays bundled until
-  supabase-py v2 support ends.
+  comes from the nearest `pyproject.toml` in `cwd` or a parent that declares one
+  (parsed with `smol-toml`, which the CLI already bundles; invalid files are
+  skipped): the lowest release its `supabase` (else `postgrest`) dependency
+  allows in the PEP 621 dependencies or optional dependencies, a PEP 735
+  dependency group or a Poetry dependency table (`declaredRequirement` and
+  `lowestMajor`, pure and tested directly). supabase-py 2 gets the bundled
+  `generatePython`. With `supabase_typegen` installed it runs
+  `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
+  is a rejected document). supabase-py 3 without `supabase_typegen` throws
+  `ToolNotInstalledError` with `uv add --dev supabase_typegen`, and an unknown
+  supabase-py throws `ToolNotInstalledError` for `supabase-py`, since guessing
+  v2 would silently write the wrong types into a v3 project. A host without
+  `spawn` always gets `generatePython`. `createPython` takes the platform, the
+  file check and the file reader so tests stay hermetic. `generatePython` stays
+  bundled until supabase-py v2 support ends.
 - `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
   sorted metadata, so generators outside the registry can read the document
   through a pipe. The only entry with `experimental: true`: its output may

@@ -9,7 +9,6 @@ import {
   MetadataRejectedError,
   ToolFailedError,
   ToolNotInstalledError,
-  TypegenError,
 } from "../src/index.ts";
 import {
   createPython,
@@ -292,15 +291,34 @@ describe("python", () => {
     expect(await generate()).toBe(bundled);
   });
 
-  test("reports a pyproject.toml that is not valid TOML", async () => {
+  test("walks past a pyproject.toml that declares neither", async () => {
     const { generate } = setup(project({}), {
+      cwd: "/projects/app/scripts",
+      texts: {
+        "/projects/app/scripts/pyproject.toml":
+          "[tool.ruff]\nline-length = 88\n",
+        "/projects/app/pyproject.toml": pyproject("supabase>=2.0.0"),
+      },
+    });
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("skips a pyproject.toml that is not valid TOML", async () => {
+    const { generate } = setup(project({}), {
+      cwd: "/projects/app/scripts",
+      texts: {
+        "/projects/app/scripts/pyproject.toml": "[project\n",
+        "/projects/app/pyproject.toml": pyproject("supabase>=2.0.0"),
+      },
+    });
+    expect(await generate()).toBe(bundled);
+  });
+
+  test("runs supabase_typegen next to a pyproject.toml that is not valid TOML", async () => {
+    const { generate } = setup(project({ supabase_typegen: "3.0.0a1" }), {
       texts: { "/projects/app/pyproject.toml": "[project\n" },
     });
-    const error = await rejection(generate());
-    expect(error).toBeInstanceOf(TypegenError);
-    expect((error as TypegenError).message).toStartWith(
-      "/projects/app/pyproject.toml is not valid TOML:",
-    );
+    expect(await generate()).toBe("class Tickets: ...\n");
   });
 
   test("fails when neither the environment nor pyproject.toml has supabase-py", async () => {
@@ -312,7 +330,7 @@ describe("python", () => {
     const notInstalled = error as ToolNotInstalledError;
     expect(notInstalled.tool).toBe("supabase-py");
     expect(notInstalled.message).toBe(
-      "Neither supabase nor postgrest is installed for `python3`, and /projects/app/pyproject.toml requires no version of either, so the supabase-py version to target is unknown. Generate from the Python project that depends on supabase-py, with its virtual environment active if it lives outside the project. For supabase-py 3, run `uv add --dev supabase_typegen` there first.",
+      "Neither supabase nor postgrest is installed for `python3`, and no pyproject.toml in /projects/app or a parent declares either, so the supabase-py version to target is unknown. Generate from the Python project that depends on supabase-py, with its virtual environment active if it lives outside the project. For supabase-py 3, run `uv add --dev supabase_typegen` there first.",
     );
   });
 
@@ -322,7 +340,11 @@ describe("python", () => {
     });
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
-    expect((error as ToolNotInstalledError).tool).toBe("supabase-py");
+    const notInstalled = error as ToolNotInstalledError;
+    expect(notInstalled.tool).toBe("supabase-py");
+    expect(notInstalled.message).toStartWith(
+      "Neither supabase nor postgrest is installed for `python3`, and `supabase` in /projects/app/pyproject.toml sets no minimum version, so",
+    );
   });
 
   test("fails when no interpreter is on PATH and there is no pyproject.toml", async () => {
@@ -332,7 +354,7 @@ describe("python", () => {
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
     expect((error as ToolNotInstalledError).message).toStartWith(
-      `No Python interpreter that can list its packages was found for ${host.cwd}, and no pyproject.toml was found in ${host.cwd} or a parent, so the supabase-py version to target is unknown.`,
+      `No Python interpreter that can list its packages was found for ${host.cwd}, and no pyproject.toml in ${host.cwd} or a parent declares either, so the supabase-py version to target is unknown.`,
     );
   });
 
@@ -487,6 +509,27 @@ describe("declaredRequirement", () => {
         '[tool.poetry.group.app.dependencies]\npostgrest = ">=3.1"\n',
       )?.major,
     ).toBe(3);
+  });
+
+  test("reads Poetry's multiple constraints when they agree on a major", () => {
+    expect(
+      declaredRequirement(
+        '[tool.poetry.dependencies]\nsupabase = [{ version = "^3.0", python = "<3.12" }, { version = "^3.1", python = ">=3.12" }]\n',
+      ),
+    ).toEqual({ text: 'supabase = "^3.0", "^3.1"', major: 3 });
+    expect(
+      declaredRequirement(
+        '[tool.poetry.dependencies]\nsupabase = [{ version = "^2.15", python = "<3.9" }, { version = "^3.0", python = ">=3.9" }]\n',
+      )?.major,
+    ).toBeUndefined();
+  });
+
+  test("prefers a declaration with a version", () => {
+    expect(
+      declaredRequirement(
+        '[project]\ndependencies = ["supabase"]\n[dependency-groups]\napp = ["supabase>=3.0"]\n',
+      ),
+    ).toEqual({ text: "supabase>=3.0", major: 3 });
   });
 
   test("reads a Poetry dependency without a version as unpinned", () => {
