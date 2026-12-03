@@ -141,19 +141,28 @@ const edited = { ...filtered, rpcFunctions: resolveRpcFunctions(filtered) };
 
 PostgreSQL never marks view columns `NOT NULL`, so `introspect()` works out
 `is_nullable` for view and materialized view columns from the view's query tree.
-A column is not nullable when it is a plain reference to a `NOT NULL` column
-(directly, through another view, a subquery, a non-recursive `SELECT` CTE, a
-join alias or a `GROUP BY` key) and nothing on the way puts it on the nullable
-side of an outer join, in a set operation such as `UNION` or under
-`GROUPING SETS`/`ROLLUP`/`CUBE`. This works the same on every supported
-PostgreSQL version. Expressions stay nullable, even ones that cannot return
-null.
+A column is not nullable when it is one of these, and nothing on the way puts it
+on the nullable side of an outer join, in a set operation such as `UNION` or
+under `GROUPING SETS`/`ROLLUP`/`CUBE`:
 
-For a column the catalog cannot prove non-null, such as `coalesce(x, 0)` or
-`count(*)`, add a line containing only `@notNull` to its comment:
+- A reference to a `NOT NULL` column, directly or through another view, a
+  subquery, a non-recursive `SELECT` CTE, a join alias or a `GROUP BY` key.
+- A constant other than `null`.
+- `count(…)`, as an aggregate or as a window function.
+- `coalesce(…)` with an argument that is not nullable, such as
+  `coalesce(sum(x), 0)`.
+- A cast of a value that is not nullable, including the casts PostgreSQL adds to
+  match types, such as the one on the `0` above.
+
+This works the same on every supported PostgreSQL version. Every other
+expression stays nullable, such as a function call or an operator, even one that
+cannot return null.
+
+For a column the inference cannot prove non-null, such as `upper(name)`, add a
+line containing only `@notNull` to its comment:
 
 ```sql
-comment on column my_view.total is '@notNull';
+comment on column my_view.shouted is '@notNull';
 ```
 
 The directive is honored on view and materialized view columns only, and the
@@ -174,19 +183,36 @@ null where the type says otherwise:
 PostgreSQL records no nullability for the columns of a `RETURNS TABLE (…)`
 function either, so `introspect()` sets `is_nullable` on the function's `table`
 arguments, and `rpcFunctions` carries it on `returns.columns`. A column is not
-nullable when the last statement of a `BEGIN ATOMIC` body proves it, with the
-rules views follow, or when a line of the function comment starting with
-`@notNull` names it:
+nullable in two cases.
+
+The last statement of a `BEGIN ATOMIC` body proves it, with the rules views
+follow. Here `task_count` and `estimate_hours` are not nullable, and `status` is
+not nullable when `tasks.status` is `NOT NULL`:
+
+```sql
+create function status_counts()
+returns table (status text, task_count bigint, estimate_hours numeric)
+language sql stable
+begin atomic
+  select status, count(*), coalesce(sum(estimate_hours), 0)
+  from tasks
+  group by status;
+end;
+```
+
+Or a line of the function comment starting with `@notNull` names it:
 
 ```sql
 comment on function top_books(int) is E'The best books.\n@notNull id, title';
 ```
 
 A bare `@notNull` line marks every result column. A function whose body is a
-string, such as any `plpgsql` function, proves nothing by itself, since
-PostgreSQL stores no query tree for it. A document produced before the field was
-added has no `is_nullable` on these columns, which reads as `true`. The bundled
-TypeScript generator types these columns as they were typed before.
+string, such as a `language sql` function written `as $$ … $$` or any `plpgsql`
+function, proves nothing by itself, since PostgreSQL stores no query tree for
+it. Rewrite a `language sql` function with `begin atomic`, or name its columns
+with `@notNull`. A document produced before the field was added has no
+`is_nullable` on these columns, which reads as `true`. The bundled TypeScript
+generator types these columns as they were typed before.
 
 ### The contract on its own (`/types`)
 

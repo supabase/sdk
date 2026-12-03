@@ -26,6 +26,14 @@ const JOIN_INNER = "0";
 const JOIN_LEFT = "1";
 const JOIN_RIGHT = "3";
 
+/** The OIDs of `count(any)` and `count(*)`, fixed in PostgreSQL's catalog. */
+const COUNT_ANY = "2147";
+const COUNT_STAR = "2803";
+
+/** The `funcformat` of a `FUNCEXPR` that implements a cast. */
+const COERCE_EXPLICIT_CAST = "1";
+const COERCE_IMPLICIT_CAST = "2";
+
 const NOT_NULL_DIRECTIVE = /^\s*@notNull\s*$/m;
 
 /**
@@ -65,8 +73,10 @@ export interface QueryNullability {
  * `NOT NULL` column, or to a view column that qualifies, followed through
  * joins, subqueries, non-recursive CTEs and `GROUP BY`, and nothing on the way
  * puts it on the nullable side of an outer join, in a set operation or under
- * grouping sets. The outer-join check walks the join tree instead of reading
- * `varnullingrels`, which PostgreSQL 14 and 15 do not have.
+ * grouping sets. A non-null constant, a `count(...)`, a `coalesce(...)` with a
+ * non-null argument and a cast of a non-null value qualify as well. The
+ * outer-join check walks the join tree instead of reading `varnullingrels`,
+ * which PostgreSQL 14 and 15 do not have.
  */
 export function queryNullability(
   rows: ViewDefinitionRow[],
@@ -138,16 +148,47 @@ export function queryNullability(
     expression: NodeTreeValue | undefined,
     queries: NodeTreeNode[],
   ): boolean => {
-    const query = queries.at(-1);
-    if (
-      query === undefined ||
-      !isNode(expression, "VAR") ||
-      expression.fields.varlevelsup !== "0"
-    ) {
+    if (!isNode(expression)) {
       return false;
     }
-    const varno = Number(expression.fields.varno);
-    const attnum = Number(expression.fields.varattno);
+    switch (expression.type) {
+      case "VAR":
+        return isNonNullVariable(expression, queries);
+      case "CONST":
+        return expression.fields.constisnull === "false";
+      case "AGGREF":
+        return isCount(expression.fields.aggfnoid);
+      case "WINDOWFUNC":
+        return isCount(expression.fields.winfnoid);
+      case "COALESCE":
+      case "COALESCEEXPR":
+        return list(expression.fields.args).some((argument) =>
+          isNonNullExpression(argument, queries),
+        );
+      case "RELABELTYPE":
+      case "COERCEVIAIO":
+      case "COERCETODOMAIN":
+        return isNonNullExpression(expression.fields.arg, queries);
+      case "FUNCEXPR":
+        return (
+          isCast(expression.fields.funcformat) &&
+          isNonNullExpression(list(expression.fields.args)[0], queries)
+        );
+      default:
+        return false;
+    }
+  };
+
+  const isNonNullVariable = (
+    variable: NodeTreeNode,
+    queries: NodeTreeNode[],
+  ): boolean => {
+    const query = queries.at(-1);
+    if (query === undefined || variable.fields.varlevelsup !== "0") {
+      return false;
+    }
+    const varno = Number(variable.fields.varno);
+    const attnum = Number(variable.fields.varattno);
     if (attnum <= 0 || nullableIndexesOf(query).has(varno)) {
       return false;
     }
@@ -274,6 +315,14 @@ function nullableRangeTableIndexes(query: NodeTreeNode): Set<number> {
   };
   visit(query.fields.jointree, false);
   return nullable;
+}
+
+function isCount(functionId: NodeTreeValue | undefined): boolean {
+  return functionId === COUNT_ANY || functionId === COUNT_STAR;
+}
+
+function isCast(format: NodeTreeValue | undefined): boolean {
+  return format === COERCE_EXPLICIT_CAST || format === COERCE_IMPLICIT_CAST;
 }
 
 function list(value: NodeTreeValue | undefined): NodeTreeValue[] {
