@@ -152,7 +152,10 @@ under `GROUPING SETS`/`ROLLUP`/`CUBE`:
 - `coalesce(…)` with an argument that is not nullable, such as
   `coalesce(sum(x), 0)`.
 - A cast of a value that is not nullable, including the casts PostgreSQL adds to
-  match types, such as the one on the `0` above.
+  match types, such as the one on the `0` above. A cast through a function an
+  extension or a user defines does not count, since that function can return
+  `NULL`, and neither does a cast from `jsonb`, which turns a JSON `null` into
+  `NULL` from PostgreSQL 18 on.
 
 This works the same on every supported PostgreSQL version. Every other
 expression stays nullable, such as a function call or an operator, even one that

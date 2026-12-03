@@ -34,6 +34,23 @@ const COUNT_STAR = "2803";
 const COERCE_EXPLICIT_CAST = "1";
 const COERCE_IMPLICIT_CAST = "2";
 
+/** Objects with a lower OID ship with PostgreSQL. */
+const FIRST_NORMAL_OBJECT_ID = 16384;
+
+/**
+ * The built-in casts from `jsonb` to scalar types, which turn a JSON `null`
+ * into `NULL` from PostgreSQL 18 on.
+ */
+const JSONB_SCALAR_CASTS = new Set([
+  "2580",
+  "3449",
+  "3450",
+  "3451",
+  "3452",
+  "3453",
+  "3556",
+]);
+
 const NOT_NULL_DIRECTIVE = /^\s*@notNull\s*$/m;
 
 /**
@@ -74,9 +91,10 @@ export interface QueryNullability {
  * joins, subqueries, non-recursive CTEs and `GROUP BY`, and nothing on the way
  * puts it on the nullable side of an outer join, in a set operation or under
  * grouping sets. A non-null constant, a `count(...)`, a `coalesce(...)` with a
- * non-null argument and a cast of a non-null value qualify as well. The
- * outer-join check walks the join tree instead of reading `varnullingrels`,
- * which PostgreSQL 14 and 15 do not have.
+ * non-null argument and a cast of a non-null value that
+ * {@link isNullPreservingCast} accepts qualify as well. The outer-join check
+ * walks the join tree instead of reading `varnullingrels`, which PostgreSQL 14
+ * and 15 do not have.
  */
 export function queryNullability(
   rows: ViewDefinitionRow[],
@@ -171,7 +189,7 @@ export function queryNullability(
         return isNonNullExpression(expression.fields.arg, queries);
       case "FUNCEXPR":
         return (
-          isCast(expression.fields.funcformat) &&
+          isNullPreservingCast(expression) &&
           isNonNullExpression(list(expression.fields.args)[0], queries)
         );
       default:
@@ -321,8 +339,20 @@ function isCount(functionId: NodeTreeValue | undefined): boolean {
   return functionId === COUNT_ANY || functionId === COUNT_STAR;
 }
 
-function isCast(format: NodeTreeValue | undefined): boolean {
-  return format === COERCE_EXPLICIT_CAST || format === COERCE_IMPLICIT_CAST;
+/**
+ * Whether a `FUNCEXPR` is a cast that never turns a non-null value into
+ * `NULL`. A cast function an extension or a user defines can return `NULL`
+ * for any input, so only built-in ones qualify.
+ */
+function isNullPreservingCast(expression: NodeTreeNode): boolean {
+  const { funcformat, funcid } = expression.fields;
+  return (
+    (funcformat === COERCE_EXPLICIT_CAST ||
+      funcformat === COERCE_IMPLICIT_CAST) &&
+    typeof funcid === "string" &&
+    Number(funcid) < FIRST_NORMAL_OBJECT_ID &&
+    !JSONB_SCALAR_CASTS.has(funcid)
+  );
 }
 
 function list(value: NodeTreeValue | undefined): NodeTreeValue[] {

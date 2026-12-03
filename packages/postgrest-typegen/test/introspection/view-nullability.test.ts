@@ -13,10 +13,9 @@ import type { GeneratorMetadata } from "../../src/types.ts";
 /**
  * Integration coverage for view column nullability. PostgreSQL 14 names range
  * table entries `RTE` and `coalesce` expressions `COALESCE`, PostgreSQL 14 and
- * 15 have no `varnullingrels`,
- * PostgreSQL 18 routes grouped columns through a group range table entry, and
- * PostgreSQL 17 is what Supabase projects run, so each of them must resolve the
- * same columns as non-null.
+ * 15 have no `varnullingrels`, PostgreSQL 18 routes grouped columns through a
+ * group range table entry, and PostgreSQL 17 is what Supabase projects run, so
+ * each of them must resolve the same columns as non-null.
  */
 const SCHEMA = /* SQL */ `
   create schema private;
@@ -25,8 +24,13 @@ const SCHEMA = /* SQL */ `
     id int primary key,
     name text not null,
     bio text,
-    handle non_empty_text
+    handle non_empty_text,
+    payload jsonb not null
   );
+  create type private.mood as enum ('happy');
+  create function private.to_mood(text) returns private.mood
+    language sql immutable as 'select null::private.mood';
+  create cast (text as private.mood) with function private.to_mood(text);
   create table public.books (
     id int primary key,
     author_id int not null references private.authors,
@@ -45,6 +49,8 @@ const SCHEMA = /* SQL */ `
       name::varchar as name_varchar,
       name::non_empty_text as name_domain,
       bio::varchar as bio_varchar,
+      payload::int as payload_int,
+      name::private.mood as mood,
       coalesce(bio, name) as bio_or_name,
       coalesce(bio, '') as bio_or_empty,
       coalesce(bio, null) as bio_or_null,
@@ -134,7 +140,7 @@ describe.each(["14", "15", "17", "18"])(
       });
     });
 
-    test("constants, casts, count and coalesce with a non-null argument are non-null", () => {
+    test("constants, built-in casts, count and coalesce with a non-null argument are non-null", () => {
       expect(nullability(metadata, "expressions")).toEqual({
         constant: false,
         null_constant: true,
@@ -143,6 +149,8 @@ describe.each(["14", "15", "17", "18"])(
         name_varchar: false,
         name_domain: false,
         bio_varchar: true,
+        payload_int: true,
+        mood: true,
         bio_or_name: false,
         bio_or_empty: false,
         bio_or_null: true,
