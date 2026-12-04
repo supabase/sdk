@@ -33,12 +33,10 @@ flowchart TB
     T -- yes --> D{"Is token well-formed? (Three base64url segments with a JSON header and payload)"}
     D -- no --> EM(["Return malformed-token error"])
     D -- yes --> AE{"Call opted out of the expiry check?"}
-    AE -- yes --> NB
+    AE -- yes --> RT
     AE -- no --> X{"'exp' present and in the future?"}
     X -- no --> EX(["Return expired-token error"])
-    X -- yes --> NB{"'nbf' present and in the future?"}
-    NB -- yes --> EN(["Return not-yet-valid error"])
-    NB -- no --> RT{"Header 'alg' in the local set and 'kid' present?"}
+    X -- yes --> RT{"Header 'alg' in the local set and 'kid' present?"}
     RT -- no --> U["GET /user with the token"]
     U -- 200 --> UC(["Return the decoded claims, header and signature"])
     U -- "any other answer" --> UE(["Return the server's error"])
@@ -71,7 +69,9 @@ flowchart TB
     I -- yes --> V{"Check the signature over header.payload with that key"}
     V -- "runtime lacks the algorithm" --> U
     V -- "does not verify" --> EV
-    V -- verifies --> OK(["Return the decoded claims, header and signature"])
+    V -- verifies --> NB{"'nbf' present and more than 60 seconds in the future?"}
+    NB -- yes --> EN(["Return not-yet-valid error"])
+    NB -- no --> OK(["Return the decoded claims, header and signature"])
 ```
 
 The steps below give the reasons and further details:
@@ -89,11 +89,10 @@ The steps below give the reasons and further details:
    expired token (see [Errors](#errors)), so the opt-out only changes the
    outcome of a token verified locally. When no token is supplied, the session's
    access token has already been refreshed by the SDK where it could be, so the
-   opt-out matters for a token the caller supplies. If the token carries an
-   `nbf` (not before) claim, it must not be in the future, also judged with no
-   skew allowance, and failing that is a not-yet-valid error. Auth does not set
-   `nbf` itself, but a custom access token hook may, and the server rejects such
-   a token until that time. The expiry opt-out does not skip this check.
+   opt-out matters for a token the caller supplies. The `nbf` (not before) claim
+   is not checked here: on the fallback route the server checks it, under
+   [Validation belongs to the service](../../../../../docs/principles.md#validation-belongs-to-the-service),
+   and on the local route step 6 does.
 3. **Route.** If the header's `alg` is one of the asymmetric algorithms under
    [Signing algorithms](#signing-algorithms) and the header names a key id
    (`kid`), verification is local. Any other token - one whose `alg` is absent,
@@ -128,11 +127,19 @@ The steps below give the reasons and further details:
    header's `alg` must then name the bound algorithm, or the token is rejected
    with an invalid-signature error.
 6. **Verify.** The signature is checked over the `header.payload` signing input
-   using the bound algorithm and the matched public key. Success returns the
-   claims, the decoded header and the raw signature bytes. A check that
-   completes and fails is an invalid-signature error. A check the runtime cannot
-   perform takes the step 3 fallback, as described under
-   [Signing algorithms](#signing-algorithms).
+   using the bound algorithm and the matched public key. A check that completes
+   and fails is an invalid-signature error. A check the runtime cannot perform
+   takes the step 3 fallback, as described under
+   [Signing algorithms](#signing-algorithms). A verified token that carries an
+   `nbf` claim more than 60 seconds ahead of the local clock is a not-yet-valid
+   error, whether or not the call opted out of the expiry check. Auth does not
+   set `nbf` itself, but a custom access token hook may, usually to the time the
+   token is minted, and the server rejects the token until then. Local
+   verification stands in for the server, so it checks the claim too. The 60
+   seconds let it accept a token up to a minute before the server would, and
+   they keep a device clock that runs behind Auth's from rejecting a token that
+   was just issued. Otherwise, success returns the claims, the decoded header
+   and the raw signature bytes.
 
 The JWK Set is cached in the client for ten minutes, matching the
 `Cache-Control: public, max-age=600` the endpoint serves. The cache is shared
@@ -152,8 +159,8 @@ published key set is not, as the SDK downloads it under the rule set out in
 so binding from the JWK removes algorithm confusion by construction. The
 header's `alg` must never select the verification algorithm. It is used for
 routing in step 3, and after binding it must name the bound algorithm, the same
-agreement the server enforces, so a token the server would reject is never
-accepted locally.
+agreement the server enforces, so a token the server would reject for its `alg`
+is never accepted locally.
 
 Local verification covers these bindings:
 
@@ -212,11 +219,12 @@ fallback rather than fail.
 - Malformed token, expired token, not-yet-valid token and invalid signature are
   client-side failures, named per SDK convention. A header `alg` that does not
   name the algorithm bound from the matched JWK is an invalid signature. The
-  expiry and not-before checks pre-empt the server's answer to such a token on
-  the fallback route: HTTP 403 with error code `bad_jwt` and a message starting
+  expiry check pre-empts the server's answer to an expired token on the fallback
+  route: HTTP 403 with error code `bad_jwt` and a message starting
   `invalid JWT: unable to parse or verify signature`. That answer also reaches a
   caller who opted out of the expiry check and whose expired token takes the
-  fallback route.
+  fallback route, and a caller whose token takes that route before its `nbf`.
+  The not-yet-valid error comes only from the local route.
 - A signing algorithm the SDK or its runtime cannot verify is not a client-side
   failure. The token takes the server fallback of step 3, and its outcome is the
   server's.
