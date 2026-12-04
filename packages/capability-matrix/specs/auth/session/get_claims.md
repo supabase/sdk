@@ -69,7 +69,7 @@ flowchart TB
     I -- yes --> V{"Check the signature over header.payload with that key"}
     V -- "runtime lacks the algorithm" --> U
     V -- "does not verify" --> EV
-    V -- verifies --> NB{"'nbf' present and more than 60 s in the future?"}
+    V -- verifies --> NB{"'nbf' present and more than 60 seconds in the future?"}
     NB -- yes --> EN(["Return not-yet-valid error"])
     NB -- no --> OK(["Return the decoded claims, header and signature"])
 ```
@@ -135,10 +135,11 @@ The steps below give the reasons and further details:
    error, whether or not the call opted out of the expiry check. Auth does not
    set `nbf` itself, but a custom access token hook may, usually to the time the
    token is minted, and the server rejects the token until then. Local
-   verification stands in for the server, so it must not accept such a token,
-   while the 60 seconds keep a device clock that runs behind Auth's from
-   rejecting a token that was just issued. Otherwise, success returns the
-   claims, the decoded header and the raw signature bytes.
+   verification stands in for the server, so it checks the claim too. The 60
+   seconds let it accept a token up to a minute before the server would, and
+   they keep a device clock that runs behind Auth's from rejecting a token that
+   was just issued. Otherwise, success returns the claims, the decoded header
+   and the raw signature bytes.
 
 The JWK Set is cached in the client for ten minutes, matching the
 `Cache-Control: public, max-age=600` the endpoint serves. The cache is shared
@@ -158,8 +159,8 @@ published key set is not, as the SDK downloads it under the rule set out in
 so binding from the JWK removes algorithm confusion by construction. The
 header's `alg` must never select the verification algorithm. It is used for
 routing in step 3, and after binding it must name the bound algorithm, the same
-agreement the server enforces, so a token the server would reject is never
-accepted locally.
+agreement the server enforces, so a token the server would reject for its `alg`
+is never accepted locally.
 
 Local verification covers these bindings:
 
