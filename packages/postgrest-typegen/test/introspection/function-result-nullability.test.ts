@@ -39,6 +39,14 @@ const SCHEMA = /* SQL */ `
     select b.title, a.name from public.books b left join private.authors a on a.id = b.author_id;
   end;
 
+  create function public.atomic_aggregated()
+  returns table (author_id int, books bigint, id_sum bigint, latest text)
+  language sql stable
+  begin atomic
+    select author_id, count(*), coalesce(sum(id), 0), max(title)
+    from public.books group by author_id;
+  end;
+
   create function public.atomic_from_view()
   returns table (id int, name text)
   language sql stable
@@ -122,6 +130,15 @@ describe.each(["14", "15", "17", "18"])(
       expect(resultNullability(metadata, "atomic_left_joined")).toEqual({
         name: true,
         title: false,
+      });
+    });
+
+    test("a BEGIN ATOMIC body proves count and coalesce with a non-null argument", () => {
+      expect(resultNullability(metadata, "atomic_aggregated")).toEqual({
+        author_id: true,
+        books: false,
+        id_sum: false,
+        latest: true,
       });
     });
 

@@ -451,7 +451,7 @@ export type Database = {
             "user-id": number
           } | null
           get_single_user_summary_from_view: {
-            todo_count: number | null
+            todo_count: number
             todo_details: string[] | null
             user_id: number
             user_name: string | null
@@ -667,7 +667,7 @@ export type Database = {
       }
       user_todos_summary_view: {
         Row: {
-          todo_count: number | null
+          todo_count: number
           todo_details: string[] | null
           user_id: number
           user_name: string | null
@@ -684,7 +684,7 @@ export type Database = {
           status: Database["public"]["Enums"]["user_status"] | null
           user_uuid: string | null
           get_single_user_summary_from_view: {
-            todo_count: number | null
+            todo_count: number
             todo_details: string[] | null
             user_id: number
             user_name: string | null
@@ -917,7 +917,7 @@ export type Database = {
         | {
             Args: { search_user_id: number }
             Returns: {
-              todo_count: number | null
+              todo_count: number
               todo_details: string[] | null
               user_id: number
               user_name: string | null
@@ -938,7 +938,7 @@ export type Database = {
               >
             }
             Returns: {
-              todo_count: number | null
+              todo_count: number
               todo_details: string[] | null
               user_id: number
               user_name: string | null
@@ -959,7 +959,7 @@ export type Database = {
               >
             }
             Returns: {
-              todo_count: number | null
+              todo_count: number
               todo_details: string[] | null
               user_id: number
               user_name: string | null
