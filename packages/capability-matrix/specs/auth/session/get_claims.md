@@ -165,10 +165,21 @@ is never accepted locally.
 Local verification covers these bindings:
 
 - `RS256`: a JWK with `kty: RSA`, verified as RSASSA-PKCS1-v1_5 with SHA-256.
-- `ES256`: a JWK with `kty: EC` and `crv: P-256`, verified as ECDSA with
-  SHA-256. The JWS signature is the 64-byte concatenation of `r` and `s`, not a
-  DER sequence; a runtime whose verifier expects DER needs the conversion before
-  the check.
+- `ES256`, `ES384` and `ES512`: a JWK with `kty: EC`, verified as ECDSA (RFC
+  7518, section 3.4) with the curve and hash the algorithm fixes:
+
+  | Algorithm | JWK `crv` | Hash    | Signature length |
+  | --------- | --------- | ------- | ---------------- |
+  | `ES256`   | `P-256`   | SHA-256 | 64 bytes         |
+  | `ES384`   | `P-384`   | SHA-384 | 96 bytes         |
+  | `ES512`   | `P-521`   | SHA-512 | 132 bytes        |
+
+  `ES512` uses curve P-521, not P-512. The JWS signature is the concatenation of
+  `r` and `s`, each left-padded to half the signature length, not a DER
+  sequence; a runtime whose verifier expects DER needs the conversion before the
+  check. A JWK whose `alg` names one of these algorithms while its `crv` names
+  the curve of another is not bound and takes the fallback.
+
 - `EdDSA`: a JWK with `kty: OKP`, verified as EdDSA (RFC 8032) over the curve
   the JWK's `crv` names. `EdDSA` is a polymorphic name, so the curve comes from
   the key and never from the header. Every SDK binds `crv: Ed25519` (a 64-byte
