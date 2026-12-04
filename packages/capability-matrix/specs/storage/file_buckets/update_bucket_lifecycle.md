@@ -45,6 +45,8 @@ needs to have been enabled for the policy to have anything to act on.
 
 ## Related
 
+- [Access Bucket](access_bucket.md): how the SDK encodes the bucket ID in the
+  request path
 - [Get Bucket Lifecycle](get_bucket_lifecycle.md)
 - [Delete Bucket Lifecycle](delete_bucket_lifecycle.md)
 - [Bucket Versioning Status](bucket_versioning_status.md)

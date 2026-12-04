@@ -23,5 +23,7 @@ Standard file bucket.
 
 ## Related
 
+- [Access Bucket](access_bucket.md): how the SDK encodes the bucket ID in the
+  request path
 - [Get Bucket Lifecycle](get_bucket_lifecycle.md)
 - [Update Bucket Lifecycle](update_bucket_lifecycle.md)
