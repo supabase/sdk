@@ -27,6 +27,11 @@ export interface SpecTest {
   backend: "stack" | "mock";
   /** 1-based line in the spec file: of the scenario, or of the row. */
   line: number;
+  /**
+   * For a row of a scenario template, the 1-based line of the template. Rows
+   * with the same value are the rows of one template. Absent for a scenario.
+   */
+  templateLine?: number;
   steps: SpecTestStep[];
 }
 

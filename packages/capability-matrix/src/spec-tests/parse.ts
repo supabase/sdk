@@ -206,6 +206,7 @@ function readExamples(
       name: fill(scenario.name),
       backend: mock ? "mock" : "stack",
       line: rowLine,
+      templateLine: reader.lineOf(scenario.location.line),
       steps: scenario.steps.map((step) => toStep(step, fill)),
     });
   }

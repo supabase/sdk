@@ -55,7 +55,8 @@ const VALID = [
   "    Then the call fails with the server's error",
 ];
 
-// Gherkin line n is spec line 9 + n: the rows are on lines 19, 20 and 25.
+// Gherkin line n is spec line 9 + n: the template is on line 12, and the rows
+// are on lines 19, 20 and 25.
 const OUTLINE = [
   `Feature: ${ID}`,
   "",
@@ -205,6 +206,7 @@ describe("parseSpecTests: the model", () => {
             name: "Local sign-out when logout answers 204",
             backend: "stack",
             line: 19,
+            templateLine: 12,
             steps: outlineStep("204", "succeeds"),
           },
           {
@@ -213,6 +215,7 @@ describe("parseSpecTests: the model", () => {
             name: "Local sign-out when logout answers 403 user_not_found",
             backend: "stack",
             line: 20,
+            templateLine: 12,
             steps: outlineStep("403 user_not_found", "succeeds"),
           },
           {
@@ -222,6 +225,7 @@ describe("parseSpecTests: the model", () => {
             // Only this row's Examples block is tagged @mock.
             backend: "mock",
             line: 25,
+            templateLine: 12,
             steps: outlineStep("500", "fails with the server's error"),
           },
         ],
