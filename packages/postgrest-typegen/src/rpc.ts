@@ -89,14 +89,11 @@ export function resolveRpcFunctions(
   // The relation a return type stands for, or a composite type's name when the
   // return type is one, since both are relations in `pg_class`. Resolved
   // against every schema: a function may return rows of another schema.
-  const returnRelationName = (fn: PostgresFunction): string | null => {
-    if (fn.return_type_relation_id === null) return null;
-    return (
-      relationsById.get(fn.return_type_relation_id)?.name ??
-      relationTypesById.get(fn.return_type_id)?.name ??
-      null
-    );
-  };
+  const returnRelation = (fn: PostgresFunction) =>
+    fn.return_type_relation_id === null
+      ? undefined
+      : (relationsById.get(fn.return_type_relation_id) ??
+        relationTypesById.get(fn.return_type_id));
 
   // The function is a computed field of the relation whose row type its sole
   // input parameter has, provided the relation lives in the function's schema
@@ -235,18 +232,21 @@ export function resolveRpcFunctions(
       }))
       .sort((a, b) => compareStrings(a.name, b.name));
 
-    const relationName = returnRelationName(fn);
+    const relation = returnRelation(fn);
     const returnsMultipleRows = fn.prorows !== null && fn.prorows > 1;
     // A function whose sole parameter (of any mode) is a row type is embedded
     // from that relation; any other row-returning function embeds from `*`.
     const soleArg = fn.args.length === 1 ? fn.args[0] : undefined;
     const sourceType = soleArg && relationTypesById.get(soleArg.type_id);
     const setofOptions =
-      relationName === null
+      relation === undefined
         ? null
         : {
             from: sourceType ? sourceType.format : "*",
-            to: relationName,
+            to: relation.name,
+            ...(relation.schema === fn.schema
+              ? {}
+              : { to_schema: relation.schema }),
             is_one_to_one:
               sourceType && !fn.is_set_returning_function
                 ? true

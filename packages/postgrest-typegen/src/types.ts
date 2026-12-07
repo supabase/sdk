@@ -239,11 +239,14 @@ export type RpcFunctionOverload = {
    * the relation a sole row-typed parameter embeds from, or `*` when the
    * function is called directly. `is_one_to_one` is `true` when at most one
    * row comes back, so a client may unwrap the array. `is_setof_return`
-   * mirrors `is_set_returning`.
+   * mirrors `is_set_returning`. `to_schema` is present only when the relation
+   * lives in another schema than the function: `to` stays the bare name, which
+   * clients that predate `to_schema` read in the function's schema.
    */
   setof_options: {
     from: string;
     to: string;
+    to_schema?: string;
     is_one_to_one: boolean;
     is_setof_return: boolean;
   } | null;
