@@ -150,6 +150,134 @@ linking the guide or the handler if a reader would still need the fact. Then
 search `specs/` for the same wording in sibling files, because specs copy from
 each other and a fix to one is a fix to all of them.
 
+## Adding tests to a spec file
+
+A spec file can end with a `## Tests` section. It holds scenarios written in
+[Gherkin](https://cucumber.io/docs/gherkin/reference/), and each scenario is one
+test that every SDK implements. A scenario outline is one test per row of its
+`Examples` tables. The section is optional for now. `bun run validate` checks
+every section that exists.
+
+````markdown
+## Tests
+
+```gherkin
+Feature: auth.session.sign_out
+
+  @id:local_no_session
+  Scenario: Local sign-out without a stored session
+    Given no session is stored
+    When the app signs out with scope "local"
+    Then the call succeeds
+    And no request is sent
+    And the sign-out event is emitted once
+
+  @id:global_5xx_keeps_session @mock
+  Scenario: Global sign-out keeps the session when logout fails
+    Given a stored session with a valid access token
+    And the server answers the logout request with 500
+    When the app signs out with scope "global"
+    Then the call fails with the server's error
+    And the session is still stored
+    And no sign-out event is emitted
+```
+````
+
+The validator enforces the format:
+
+- `## Tests` is the last section of the file and holds exactly one fenced
+  `gherkin` block. A `gherkin` block anywhere else in a spec file fails.
+- The `Feature:` line is the feature ID that the file's path gives.
+- One scenario is one test. It has a name, at least one step, and exactly one
+  `@id:<slug>` tag. The slug matches `[a-z0-9_]+` and is unique within the file.
+- The only other tag is `@mock`.
+- `Background`, data tables, and doc strings are allowed. `Rule`, tags on the
+  `Feature:` line, and free text under a `Feature:`, `Background:`, `Scenario:`,
+  or `Examples:` line are not. A `#` comment line holds a note for other
+  authors.
+- A `Scenario Outline` is allowed, under the rules of
+  [Scenario outlines](#scenario-outlines).
+
+The rest is for the author and the reviewer:
+
+- **Ids are stable.** The feature ID and the slug form the qualified id of a
+  test, such as `auth.session.sign_out.local_no_session`. It names the test in
+  every SDK and is never written in the spec. An id never changes and is never
+  reused within its feature. A wording fix keeps the id. A change to what a test
+  sets up, does, or asserts is a new scenario with a new id.
+- **The prose defines, the scenario tests.** A scenario restates a sentence or a
+  table row of the prose above it. Behavior that only a scenario states goes
+  into the prose first.
+- **Same voice as the prose.** A scenario names no SDK and is precise enough
+  that two implementers write the same test: it names the input, the exact
+  server answer, and what the app observes.
+- **The local stack is the default.** A scenario with no `@mock` tag runs
+  against a local Supabase stack, so the real server checks it in every SDK. Tag
+  a scenario `@mock` only when no sequence of public or admin API calls on a
+  local stack produces the server answer, such as a `500`. Server config is not
+  a reason to mock. A `@mock` scenario is a claim about the server that no
+  server checks, so keep the set small.
+- **A scenario states what it needs.** It may assume a default local stack,
+  email sign-up without confirmation, the publishable key, and the secret key.
+  Everything else is in a `Given`: the rows the scenario creates, any table with
+  its columns, constraints, and policies, and any config setting that differs
+  from the default, as in "Given refresh token rotation is disabled". Each SDK
+  provides these in its own test stack. There is no shared fixture, so the
+  scenario text is the contract and has to be complete.
+
+`bun run validate --require-tests` also fails a spec file that has no `## Tests`
+section. CI turns that option on once every spec file has one.
+
+### Scenario outlines
+
+Tests that share every step and differ only in their values go in one
+[`Scenario Outline`](https://cucumber.io/docs/gherkin/reference/#scenario-outline).
+Each row of an `Examples` table is one test, and its first cell is the test's
+slug:
+
+```gherkin
+  Scenario Outline: Local sign-out stays signed out on <answer>
+    Given a stored session with a valid access token
+    And the server answers the logout request with <answer>
+    When the app signs out with scope "local"
+    Then the call fails with the server's error
+    And no session is stored
+
+    @mock
+    Examples: Answers a local stack cannot produce
+      | id                         | answer               |
+      | local_400_bad_jwt          | 400 bad_jwt          |
+      | local_401_no_authorization | 401 no_authorization |
+      | local_404                  | 404                  |
+      | local_500                  | 500                  |
+```
+
+The validator enforces the format of an outline as well:
+
+- The first column of every `Examples` table is `id`. Each of its cells holds
+  the slug of that row's test, under the rules of an `@id:<slug>` tag: it
+  matches `[a-z0-9_]+` and is unique within the file. The outline itself has no
+  `@id:` tag.
+- Every `<placeholder>` in the outline's name and steps is a column of every
+  `Examples` table, and every column other than `id` is used by a placeholder.
+  In an outline, text of the form `<name>` is always a placeholder.
+- An outline has at least one `Examples` table. Each table has a header and at
+  least one row, and no column name twice. The text after `Examples:` is a label
+  for readers.
+- `@mock` on the outline tags every row. `@mock` on one `Examples` table tags
+  the rows of that table. Neither takes another tag.
+
+For the author and the reviewer:
+
+- **Only for rows that share every step.** A row that needs a `Given` of its
+  own, such as the calls that make a local stack give a certain answer, is its
+  own scenario.
+- **A row's id is as stable as a scenario's.** A new row is a new id. A change
+  to the steps of the outline changes the test of every row, so each row gets a
+  new id unless the change is a wording fix.
+- **Every row is written out.** Gherkin does not combine two lists, so each
+  combination of values is a row of its own.
+
 ## SDK compliance (not in this repo)
 
 If you're here to update which features your SDK supports, you're in the wrong
@@ -165,7 +293,8 @@ bun install
 
 bun test                           # test suite for the validator
 bun run typecheck                  # tsc --noEmit
-bun run validate                   # schema + structural checks (no network)
+bun run validate                   # schema, structural and spec test checks (no network)
+bun run validate --require-tests   # + every spec file needs a "## Tests" section
 bun run report                     # parity report as JSON
 bun run validate-compliance <file> # validate a sdk-compliance.yaml against the canonical spec
 bun run aggregate                  # fetch all SDK compliance files → site/compliance.json

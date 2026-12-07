@@ -65,7 +65,8 @@ bun test                        # Run full test suite
 bun run typecheck               # TypeScript check (strict, noEmit)
 bun run format-and-lint         # oxfmt --check + oxlint
 bun run knip                    # Unused files, exports, and dependencies
-bun run validate                # Schema + structural checks (offline)
+bun run validate                # Schema, structural and spec test checks (offline)
+bun run validate --require-tests  # + every spec file needs a "## Tests" section
 bun run validate:online         # + reference checks against GitHub (needs GITHUB_TOKEN)
 bun run report                  # Generate JSON parity report
 bun run validate-compliance <file>  # Validate a single SDK compliance file
@@ -103,7 +104,12 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `area.group_namespace.feature`.
 - `specs/` — Optional Markdown specs for individual features, at
   `specs/{area}/{group}/{method}.md`. A spec is additive: it covers only what
-  the SDK layer adds on top of the service's API spec, never the wire itself.
+  the SDK layer adds on top of the service's API spec, never the wire itself. A
+  spec can end with a `## Tests` section: one fenced `gherkin` block whose
+  scenarios are the tests every SDK implements, each with a stable `@id:<slug>`
+  tag. A scenario outline is one test per `Examples` row, with the slug in the
+  row's `id` cell. The section is optional until `validate` runs with
+  `--require-tests`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -124,6 +130,14 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `api-check.ts` / `check-api-symbols.ts` — blocking public API coverage logic +
   CLI; `additions` mode diffs a PR against its base, while `full` mode
   statically audits one checkout
+- `spec-tests/`: the test checker that `bun run validate` runs on every spec
+  file. `markdown.ts` finds the `## Tests` section and its `gherkin` block,
+  `gherkin.ts` wraps the `@cucumber/gherkin` parser, `parse.ts` applies the
+  rules and returns the test model of `model.ts` or the problems with their
+  lines, and `check.ts` turns those into findings and counts. The model holds
+  one test per id: `parse.ts` turns each `Examples` row of a scenario outline
+  into a test with the row's values filled in. The rules are in "Adding tests to
+  a spec file" in `CONTRIBUTING.md`; change both together
 
 ### CI Workflows
 
@@ -280,6 +294,8 @@ fails and prompts the author to register it.
    spec, written as a contract that names no SDK and is precise enough that two
    implementers would build the same thing. See "Adding a spec file" in
    `CONTRIBUTING.md` for the three tests every sentence passes before a PR.
+5. Optionally end the spec with a `## Tests` section, following "Adding tests to
+   a spec file" in `CONTRIBUTING.md`. `bun run validate` checks it.
 
 ## Commit Style
 
