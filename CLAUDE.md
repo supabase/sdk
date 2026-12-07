@@ -34,6 +34,16 @@ and no monorepo build tooling on top:
   `dart run supabase_typegen`). The CLI dispatches through it, so adding a
   language is a pull request here plus a CLI dependency bump. See its own
   `CLAUDE.md`.
+- `packages/spec-test-sync/`: keeps the spec tests of an SDK in line with the
+  `## Tests` sections of the capability specs. It decides which tests an SDK
+  lacks, and creates and edits its test files. Generating is part of that sync,
+  so the package also holds `SpecTestGenerator`, a visitor over the entries of a
+  spec. What a test looks like in a language is not here: each SDK repo holds
+  its own generator, a class that extends that base class and only returns text,
+  and its own reader, which finds the tests in a file. It links the parser and
+  the compliance loader from capability-matrix (`link:`), so run `bun install`
+  there first, and its build bundles them into `dist/` for Node. See its
+  `README.md`.
 
 Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
