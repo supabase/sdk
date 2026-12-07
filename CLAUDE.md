@@ -107,8 +107,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   the SDK layer adds on top of the service's API spec, never the wire itself. A
   spec can end with a `## Tests` section: one fenced `gherkin` block whose
   scenarios are the tests every SDK implements, each with a stable `@id:<slug>`
-  tag. A scenario outline is one test per `Examples` row, with the slug in the
-  row's `id` cell. The section is optional until `validate` runs with
+  tag. A scenario template (`Scenario Template`, which Gherkin also calls
+  `Scenario Outline`) is one test per `Examples` row, with the slug in the row's
+  `id` cell. The section is optional until `validate` runs with
   `--require-tests`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
@@ -135,9 +136,10 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `gherkin.ts` wraps the `@cucumber/gherkin` parser, `parse.ts` applies the
   rules and returns the test model of `model.ts` or the problems with their
   lines, and `check.ts` turns those into findings and counts. The model holds
-  one test per id: `parse.ts` turns each `Examples` row of a scenario outline
-  into a test with the row's values filled in. The rules are in "Adding tests to
-  a spec file" in `CONTRIBUTING.md`; change both together
+  one test per id: `parse.ts` turns each `Examples` row of a scenario template
+  into a test with the row's values filled in. Docs and messages say "scenario
+  template"; the code keeps the parser's name for it, outline. The rules are in
+  "Adding tests to a spec file" in `CONTRIBUTING.md`; change both together
 
 ### CI Workflows
 

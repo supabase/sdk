@@ -159,9 +159,10 @@ Spec:
      - Background, data tables and doc strings are fine. Rule, tags other than these
        two, and free text under a keyword line are not. A `#` comment line holds a note
        for other authors.
-     - Tests that share every step can be one Scenario Outline: each Examples row is one
-       test. The first column is `id` and holds the row's slug, and the outline has no
-       `@id:` tag. Every <placeholder> is a column, and every other column is used.
+     - Tests that share every step can be one Scenario Template: each Examples row is
+       one test. The first column is `id` and holds the row's slug, and the Scenario
+       Template has no `@id:` tag. Every <placeholder> is a column, and every other
+       column is used.
 
      Remove this section if the feature has no scenarios yet. -->
 

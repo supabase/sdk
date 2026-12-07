@@ -52,7 +52,11 @@ export function parseGherkin(source: string): GherkinResult {
   }
 }
 
-/** True for `Scenario Outline`, its synonyms, and any scenario with examples. */
+/**
+ * True for `Scenario Template`, its synonym `Scenario Outline`, and any scenario
+ * with examples. The docs and the messages call it a scenario template. The
+ * parser calls it an outline, and so do the names in this code.
+ */
 export function isOutline(
   scenario: GherkinScenario,
   language: string,

@@ -59,7 +59,7 @@ const VALID = [
 const OUTLINE = [
   `Feature: ${ID}`,
   "",
-  "  Scenario Outline: Local sign-out when logout answers <answer>",
+  "  Scenario Template: Local sign-out when logout answers <answer>",
   "    Given the server answers the logout request with <answer>",
   '    When the app signs out with scope "local"',
   "    Then the call <result>",
@@ -75,13 +75,13 @@ const OUTLINE = [
   "      | local_500 | 500    | fails with the server's error |",
 ];
 
-/** A feature with one outline: its lines, then the lines of its `Examples`. */
+/** A feature with one template: its lines, then the lines of its `Examples`. */
 function outline(scenario: string[], examples: string[]): string {
   return spec([`Feature: ${ID}`, ...scenario, ...examples]);
 }
 
 // Gherkin lines 2 and 3, so `Examples:` starts on spec line 13.
-const ONE_STEP = ["  Scenario Outline: A", "    Given <answer>"];
+const ONE_STEP = ["  Scenario Template: A", "    Given <answer>"];
 
 describe("parseSpecTests: the model", () => {
   it("reports a spec file without a Tests section as absent", () => {
@@ -184,7 +184,7 @@ describe("parseSpecTests: the model", () => {
     ]);
   });
 
-  it("builds one test per Examples row of an outline, on the row's line", () => {
+  it("builds one test per Examples row of a template, on the row's line", () => {
     const outlineStep = (answer: string, result: string) => [
       {
         keyword: "Given",
@@ -229,10 +229,10 @@ describe("parseSpecTests: the model", () => {
     });
   });
 
-  it("marks every row of an outline tagged @mock as mocked", () => {
+  it("marks every row of a template tagged @mock as mocked", () => {
     const markdown = spec(OUTLINE).replace(
-      "  Scenario Outline:",
-      "  @mock\n  Scenario Outline:",
+      "  Scenario Template:",
+      "  @mock\n  Scenario Template:",
     );
     const result = parseSpecTests(markdown, ID);
     if (result.status !== "valid") throw new Error(result.status);
@@ -243,10 +243,10 @@ describe("parseSpecTests: the model", () => {
     ]);
   });
 
-  it.each(["Scenario Outline", "Scenario Template", "Scenario"])(
-    'reads a "%s" with examples as an outline',
+  it.each(["Scenario Template", "Scenario Outline", "Scenario"])(
+    'reads a "%s" with examples as a scenario template',
     (keyword) => {
-      const markdown = spec(OUTLINE).replace("Scenario Outline", keyword);
+      const markdown = spec(OUTLINE).replace("Scenario Template", keyword);
       const result = parseSpecTests(markdown, ID);
       if (result.status !== "valid") throw new Error(result.status);
       expect(result.tests.tests.map((test) => test.slug)).toEqual([
@@ -257,10 +257,10 @@ describe("parseSpecTests: the model", () => {
     },
   );
 
-  it("fills an outline the way the Gherkin compiler does", () => {
+  it("fills a template the way the Gherkin compiler does", () => {
     const gherkin = [
       `Feature: ${ID}`,
-      "  Scenario Outline: <scope> sign-out answered <status> <code>",
+      "  Scenario Template: <scope> sign-out answered <status> <code>",
       "    Given the server answers the logout request with",
       "      | status   | error_code |",
       "      | <status> | <code>     |",
@@ -672,8 +672,8 @@ describe("parseSpecTests: the Gherkin", () => {
   });
 });
 
-describe("parseSpecTests: scenario outlines", () => {
-  it("rejects an @id tag on the outline, on the tag's line", () => {
+describe("parseSpecTests: scenario templates", () => {
+  it("rejects an @id tag on the template, on the tag's line", () => {
     const markdown = spec([
       `Feature: ${ID}`,
       "  @id:a",
@@ -686,14 +686,14 @@ describe("parseSpecTests: scenario outlines", () => {
       {
         line: 11,
         message:
-          'tag "@id:a" on a scenario outline is not supported: the "id" column of its "Examples" holds the ids',
+          'tag "@id:a" on a scenario template is not supported: the "id" column of its "Examples" holds the ids',
       },
     ]);
   });
 
-  it("rejects an outline with no Examples", () => {
+  it("rejects a template with no Examples", () => {
     expect(problemsOf(outline(ONE_STEP, []))).toEqual([
-      { line: 11, message: 'scenario outline "A" has no "Examples"' },
+      { line: 11, message: 'scenario template "A" has no "Examples"' },
     ]);
   });
 
@@ -746,7 +746,7 @@ describe("parseSpecTests: scenario outlines", () => {
     ]);
   });
 
-  it("rejects a row id that a scenario or another outline already uses", () => {
+  it("rejects a row id that a scenario or another template already uses", () => {
     const markdown = spec([
       `Feature: ${ID}`,
       "  @id:a",
@@ -757,7 +757,7 @@ describe("parseSpecTests: scenario outlines", () => {
       "      | id | answer |",
       "      | a  | 204    |",
       "      | b  | 500    |",
-      "  Scenario Outline: B",
+      "  Scenario Template: B",
       "    Given <answer>",
       "    Examples:",
       "      | id | answer |",
@@ -771,7 +771,7 @@ describe("parseSpecTests: scenario outlines", () => {
 
   it("rejects a placeholder that has no column in one of the blocks", () => {
     const markdown = outline(
-      ["  Scenario Outline: A", "    Given <answer>", "    Then <result>"],
+      ["  Scenario Template: A", "    Given <answer>", "    Then <result>"],
       [
         "    Examples: Complete",
         "      | id | answer | result |",
@@ -792,7 +792,7 @@ describe("parseSpecTests: scenario outlines", () => {
   it("finds placeholders in the name, a data table and a doc string", () => {
     const markdown = outline(
       [
-        "  Scenario Outline: A <in_name>",
+        "  Scenario Template: A <in_name>",
         "    Given a table",
         "      | <in_table> |",
         "    And a doc string",
@@ -811,7 +811,7 @@ describe("parseSpecTests: scenario outlines", () => {
 
   it("does not read a comparison as a placeholder", () => {
     const markdown = outline(
-      ["  Scenario Outline: A", "    Given <answer> is < 500 and > 200"],
+      ["  Scenario Template: A", "    Given <answer> is < 500 and > 200"],
       ["    Examples:", "      | id | answer |", "      | a  | 204    |"],
     );
     const result = parseSpecTests(markdown, ID);
@@ -830,7 +830,7 @@ describe("parseSpecTests: scenario outlines", () => {
       {
         line: 14,
         message:
-          'column "result" of "Examples" is not used: the outline has no "<result>"',
+          'column "result" of "Examples" is not used: the scenario template has no "<result>"',
       },
     ]);
   });
@@ -871,11 +871,11 @@ describe("parseSpecTests: scenario outlines", () => {
     ]);
   });
 
-  it("applies the scenario rules to an outline", () => {
+  it("applies the scenario rules to a template", () => {
     const markdown = spec([
       `Feature: ${ID}`,
       "  @wip",
-      "  Scenario Outline:",
+      "  Scenario Template:",
       "    Examples:",
       "      | id |",
       "      | a  |",
@@ -884,10 +884,10 @@ describe("parseSpecTests: scenario outlines", () => {
       {
         line: 11,
         message:
-          'unknown tag "@wip": only "@mock" is allowed on a scenario outline',
+          'unknown tag "@wip": only "@mock" is allowed on a scenario template',
       },
-      { line: 12, message: "scenario outline has no name" },
-      { line: 12, message: "scenario outline has no steps" },
+      { line: 12, message: "scenario template has no name" },
+      { line: 12, message: "scenario template has no steps" },
     ]);
   });
 });

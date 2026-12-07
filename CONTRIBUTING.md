@@ -154,7 +154,7 @@ each other and a fix to one is a fix to all of them.
 
 A spec file can end with a `## Tests` section. It holds scenarios written in
 [Gherkin](https://cucumber.io/docs/gherkin/reference/), and each scenario is one
-test that every SDK implements. A scenario outline is one test per row of its
+test that every SDK implements. A scenario template is one test per row of its
 `Examples` tables. The section is optional for now. `bun run validate` checks
 every section that exists.
 
@@ -195,8 +195,8 @@ The validator enforces the format:
   `Feature:` line, and free text under a `Feature:`, `Background:`, `Scenario:`,
   or `Examples:` line are not. A `#` comment line holds a note for other
   authors.
-- A `Scenario Outline` is allowed, under the rules of
-  [Scenario outlines](#scenario-outlines).
+- A `Scenario Template` is allowed, under the rules of
+  [Scenario templates](#scenario-templates).
 
 The rest is for the author and the reviewer:
 
@@ -228,15 +228,15 @@ The rest is for the author and the reviewer:
 `bun run validate --require-tests` also fails a spec file that has no `## Tests`
 section. CI turns that option on once every spec file has one.
 
-### Scenario outlines
+### Scenario templates
 
 Tests that share every step and differ only in their values go in one
-[`Scenario Outline`](https://cucumber.io/docs/gherkin/reference/#scenario-outline).
+[`Scenario Template`](https://cucumber.io/docs/gherkin/reference/#scenario-outline).
 Each row of an `Examples` table is one test, and its first cell is the test's
 slug:
 
 ```gherkin
-  Scenario Outline: Local sign-out stays signed out on <answer>
+  Scenario Template: Local sign-out stays signed out on <answer>
     Given a stored session with a valid access token
     And the server answers the logout request with <answer>
     When the app signs out with scope "local"
@@ -252,19 +252,22 @@ slug:
       | local_500                  | 500                  |
 ```
 
-The validator enforces the format of an outline as well:
+`Scenario Outline` is Gherkin's other name for the same keyword. The validator
+reads both. Write `Scenario Template`.
+
+The validator enforces the format of a template as well:
 
 - The first column of every `Examples` table is `id`. Each of its cells holds
   the slug of that row's test, under the rules of an `@id:<slug>` tag: it
-  matches `[a-z0-9_]+` and is unique within the file. The outline itself has no
+  matches `[a-z0-9_]+` and is unique within the file. The template itself has no
   `@id:` tag.
-- Every `<placeholder>` in the outline's name and steps is a column of every
+- Every `<placeholder>` in the template's name and steps is a column of every
   `Examples` table, and every column other than `id` is used by a placeholder.
-  In an outline, text of the form `<name>` is always a placeholder.
-- An outline has at least one `Examples` table. Each table has a header and at
+  In a template, text of the form `<name>` is always a placeholder.
+- A template has at least one `Examples` table. Each table has a header and at
   least one row, and no column name twice. The text after `Examples:` is a label
   for readers.
-- `@mock` on the outline tags every row. `@mock` on one `Examples` table tags
+- `@mock` on the template tags every row. `@mock` on one `Examples` table tags
   the rows of that table. Neither takes another tag.
 
 For the author and the reviewer:
@@ -273,7 +276,7 @@ For the author and the reviewer:
   own, such as the calls that make a local stack give a certain answer, is its
   own scenario.
 - **A row's id is as stable as a scenario's.** A new row is a new id. A change
-  to the steps of the outline changes the test of every row, so each row gets a
+  to the steps of the template changes the test of every row, so each row gets a
   new id unless the change is a wording fix.
 - **Every row is written out.** Gherkin does not combine two lists, so each
   combination of values is a row of its own.

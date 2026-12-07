@@ -56,13 +56,13 @@ describe("checkSpecTests", () => {
     });
   });
 
-  it("counts each Examples row of an outline as a test", () => {
+  it("counts each Examples row of a scenario template as a test", () => {
     const outlined = source(
       "auth.session.sign_out",
       withTests(
         "auth.session.sign_out",
         [
-          "  Scenario Outline: A <answer>",
+          "  Scenario Template: A <answer>",
           "    Given <answer>",
           "    Examples:",
           "      | id | answer |",

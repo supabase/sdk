@@ -29,7 +29,7 @@ const MOCK_TAG = "@mock";
 const SLUG = /^[a-z0-9_]+$/;
 /** The `Examples` column that holds the slug of each row's test. */
 const ID_COLUMN = "id";
-// `<name>` in the name or a step of an outline. The name has no space at either
+// `<name>` in the name or a step of a template. The name has no space at either
 // end: the parser trims header cells, so such a name could not be a column.
 const PLACEHOLDER = /<([^<>\s](?:[^<>]*[^<>\s])?)>/g;
 
@@ -57,7 +57,7 @@ function toStep(step: GherkinStep, fill: Fill): SpecTestStep {
   return result;
 }
 
-/** The names of the placeholders in an outline's name and steps. */
+/** The names of the placeholders in a template's name and steps. */
 function placeholdersOf(scenario: GherkinScenario): Set<string> {
   const names = new Set<string>();
   const scan = (text: string) => {
@@ -85,7 +85,7 @@ interface FeatureReader {
 
 /**
  * Checks a slug and records it for its feature. A slug is one namespace: the
- * `@id:` tags of scenarios and the `id` cells of outlines share it.
+ * `@id:` tags of scenarios and the `id` cells of templates share it.
  *
  * @param writtenOn The spec line the slug is written on.
  * @param testLine The spec line of the test it names.
@@ -116,7 +116,7 @@ function claimSlug(
   return true;
 }
 
-/** Reads one `Examples` block of an outline: one test per row. */
+/** Reads one `Examples` block of a template: one test per row. */
 function readExamples(
   scenario: GherkinScenario,
   examples: GherkinExamples,
@@ -177,7 +177,7 @@ function readExamples(
   for (const name of new Set(columns)) {
     if (name !== ID_COLUMN && !placeholders.has(name)) {
       problem(
-        `column "${name}" of "Examples" is not used: the outline has no "<${name}>"`,
+        `column "${name}" of "Examples" is not used: the scenario template has no "<${name}>"`,
         headerLine,
       );
     }
@@ -214,7 +214,7 @@ function readExamples(
 
 /**
  * Reads a scenario into its tests: one for a plain scenario, one per `Examples`
- * row for an outline. None when the scenario has a problem.
+ * row for a template. None when the scenario has a problem.
  */
 function readScenario(
   scenario: GherkinScenario,
@@ -223,7 +223,7 @@ function readScenario(
 ): SpecTest[] {
   const line = reader.lineOf(scenario.location.line);
   const outline = isOutline(scenario, language);
-  const kind = outline ? "scenario outline" : "scenario";
+  const kind = outline ? "scenario template" : "scenario";
   const label = scenario.name ? `${kind} "${scenario.name}"` : kind;
   const before = reader.problems.length;
   const problem = (message: string, at = line) =>
@@ -243,7 +243,7 @@ function readScenario(
     if (tag.name !== MOCK_TAG && !tag.name.startsWith(ID_TAG)) {
       problem(
         outline
-          ? `unknown tag "${tag.name}": only "@mock" is allowed on a scenario outline`
+          ? `unknown tag "${tag.name}": only "@mock" is allowed on a scenario template`
           : `unknown tag "${tag.name}": only "@id:<slug>" and "@mock" are allowed`,
         reader.lineOf(tag.location.line),
       );
@@ -252,10 +252,10 @@ function readScenario(
 
   let tests: SpecTest[] = [];
   if (outline) {
-    // One test per row, so one id per row: the outline itself has none.
+    // One test per row, so one id per row: the template itself has none.
     for (const tag of idTags) {
       problem(
-        `tag "${tag.name}" on a scenario outline is not supported: the "id" column of its "Examples" holds the ids`,
+        `tag "${tag.name}" on a scenario template is not supported: the "id" column of its "Examples" holds the ids`,
         reader.lineOf(tag.location.line),
       );
     }
