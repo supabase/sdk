@@ -137,7 +137,7 @@ export function checkRetiredTests(
         level: "error",
         file: test.file,
         line: test.line,
-        message: `test id "${test.id}" is retired (${RETIRED_TESTS_FILE}). A retired id is never used again: give the test a new id`,
+        message: `test id "${test.id}" is retired (${RETIRED_TESTS_FILE}). A retired id must not be re-used, choose another.`,
       });
     }
   }

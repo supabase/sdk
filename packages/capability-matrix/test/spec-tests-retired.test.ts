@@ -146,7 +146,7 @@ describe("checkRetiredTests", () => {
         file: "sign_out.md",
         line: 30,
         message:
-          'test id "auth.session.sign_out.local_500" is retired (retired-tests.yaml). A retired id is never used again: give the test a new id',
+          'test id "auth.session.sign_out.local_500" is retired (retired-tests.yaml). A retired id must not be re-used, choose another.',
       },
     ]);
   });

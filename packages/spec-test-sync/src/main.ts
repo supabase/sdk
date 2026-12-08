@@ -307,7 +307,7 @@ export async function main(
     }
     if (specs.dirty) {
       output.stderr(
-        `spec-tests: warning: the spec files in ${specs.root} differ from commit ${specs.commit}. The links in the test files name that commit, so their lines can be off. Commit the specs, then sync again.\n`,
+        `spec-tests: warning: the spec files in ${specs.root} differ from commit ${specs.commit}. The links in the test files name that commit, so their lines can be off. Commit the specs, then sync again.`,
       );
     }
     const files = runSync(config, dirname(path), specs);

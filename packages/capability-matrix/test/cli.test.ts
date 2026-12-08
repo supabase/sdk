@@ -112,7 +112,7 @@ describe("run: spec tests", () => {
         file: used.specFile,
         line: 8,
         message:
-          'test id "auth.sign_in.a.signs_in" is retired (retired-tests.yaml). A retired id is never used again: give the test a new id',
+          'test id "auth.sign_in.a.signs_in" is retired (retired-tests.yaml). A retired id must not be re-used, choose another.',
       },
     ]);
 
