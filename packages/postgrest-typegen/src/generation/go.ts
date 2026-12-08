@@ -168,7 +168,7 @@ function generateTableStruct(
           column.is_nullable ||
           column.is_identity ||
           column.is_generated ||
-          !!column.default_value;
+          (column.has_default ?? !!column.default_value);
       } else if (operation === "Update") {
         nullable = true;
       } else {

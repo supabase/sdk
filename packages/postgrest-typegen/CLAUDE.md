@@ -29,17 +29,19 @@ Hard split between **introspection** and **generation**:
 - `src/introspection/`: `introspect(db, opts) => GeneratorMetadata`. Takes a
   structural `Queryable` (`pg.Pool`/`pg.Client` satisfy it; postgres-meta
   injects its forked-pg pool). Runs the SQL builders in
-  `src/introspection/sql/`. View column `is_nullable` and the `is_nullable` of
-  `RETURNS TABLE` columns are the only values computed outside SQL:
-  `view-nullability.ts` parses each view's `pg_rewrite.ev_action` with
-  `node-tree.ts` and walks its query tree, and `function-result-nullability.ts`
-  runs the same walk over the last statement of a `BEGIN ATOMIC` body
-  (`pg_proc.prosqlbody`) and reads the function comment's `@notNull` lines (see
-  "View column nullability" and "`RETURNS TABLE` column nullability" in the
-  README). It reads only the join tree and range table, never `varnullingrels`,
-  so one code path serves PostgreSQL 14 and later. PostgreSQL 14 names range
-  table entries `RTE` and `coalesce` expressions `COALESCE` where later versions
-  write `RANGETBLENTRY` and `COALESCEEXPR`.
+  `src/introspection/sql/`. Column `has_default`, view column `is_nullable` and
+  the `is_nullable` of `RETURNS TABLE` columns are the only values computed
+  outside SQL. `column-defaults.ts` reads the column comment's `@hasDefault`
+  line (see "Columns a trigger fills" in the README). `view-nullability.ts`
+  parses each view's `pg_rewrite.ev_action` with `node-tree.ts` and walks its
+  query tree, and `function-result-nullability.ts` runs the same walk over the
+  last statement of a `BEGIN ATOMIC` body (`pg_proc.prosqlbody`) and reads the
+  function comment's `@notNull` lines (see "View column nullability" and
+  "`RETURNS TABLE` column nullability" in the README). It reads only the join
+  tree and range table, never `varnullingrels`, so one code path serves
+  PostgreSQL 14 and later. PostgreSQL 14 names range table entries `RTE` and
+  `coalesce` expressions `COALESCE` where later versions write `RANGETBLENTRY`
+  and `COALESCEEXPR`.
 - `src/generation/`: `generateTypescript` / `generateGo` / `generatePython`.
   Pure functions: `GeneratorMetadata` in, the complete source file (ending in a
   single newline) out. No database access.

@@ -19,6 +19,7 @@ import { VIEW_DEFINITIONS_SQL } from "./sql/view_definitions.sql.ts";
 import { VIEWS_SQL } from "./sql/views.sql.ts";
 import { applyFunctionResultNullability } from "./function-result-nullability.ts";
 import { applyViewColumnNullability } from "./view-nullability.ts";
+import { applyColumnDefaults } from "./column-defaults.ts";
 
 /**
  * Minimal structural database interface. `pg.Pool` / `pg.Client` satisfy it,
@@ -106,7 +107,9 @@ export async function introspect(
     foreignTables,
     views,
     materializedViews,
-    columns: applyViewColumnNullability(columns, viewDefinitions),
+    columns: applyColumnDefaults(
+      applyViewColumnNullability(columns, viewDefinitions),
+    ),
     primaryKeys,
     relationships,
     functions: applyFunctionResultNullability(
