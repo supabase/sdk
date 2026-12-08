@@ -1,10 +1,17 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
-  loadCapabilities,
+  loadSpecs,
   readCheckout,
   type SpecCheckout,
   specLink,
@@ -21,8 +28,8 @@ const fixture = (name: string): SpecCheckout => ({
 
 const SIGN_OUT = `https://github.com/supabase/sdk/blob/${COMMIT}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1`;
 
-describe("loadCapabilities", () => {
-  const capabilities = loadCapabilities(fixture("sdk"));
+describe("loadSpecs", () => {
+  const { capabilities, retired } = loadSpecs(fixture("sdk"));
 
   test("reads the spec files that have tests, in the order of their paths", () => {
     expect(
@@ -79,10 +86,14 @@ describe("loadCapabilities", () => {
     ]);
   });
 
+  test("has no retired test when the checkout has no retired list", () => {
+    expect(retired.size).toBe(0);
+  });
+
   test("stops at a spec file with invalid tests, and names the line", () => {
     let error: unknown;
     try {
-      loadCapabilities(fixture("invalid-sdk"));
+      loadSpecs(fixture("invalid-sdk"));
     } catch (thrown) {
       error = thrown;
     }
@@ -95,8 +106,142 @@ describe("loadCapabilities", () => {
   });
 
   test("fails outside a checkout of supabase/sdk", () => {
-    expect(() => loadCapabilities(fixture("missing"))).toThrow(
+    expect(() => loadSpecs(fixture("missing"))).toThrow(
       "This package has to run from a checkout of supabase/sdk.",
+    );
+  });
+});
+
+describe("loadSpecs, in a git checkout", () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  const SPEC = "packages/capability-matrix/specs/auth/session/sign_out.md";
+  const ID = "auth.session.sign_out";
+
+  /** A copy of the fixture as a git repository with one commit. */
+  function repository(): { root: string; git: (...args: string[]) => string } {
+    const root = mkdtempSync(join(tmpdir(), "spec-test-sync-"));
+    folders.push(root);
+    cpSync(join(here, "fixtures", "sdk"), root, { recursive: true });
+    const git = (...args: string[]): string =>
+      execFileSync(
+        "git",
+        [
+          "-C",
+          root,
+          "-c",
+          "user.name=test",
+          "-c",
+          "user.email=test@example.com",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        { encoding: "utf8" },
+      ).trim();
+    git("init", "--quiet");
+    git("add", ".");
+    git("commit", "--quiet", "--no-verify", "-m", "first");
+    return { root, git };
+  }
+
+  /** Rewrites the sign-out spec of a repository. */
+  function rewrite(root: string, change: (markdown: string) => string): void {
+    const file = join(root, SPEC);
+    writeFileSync(file, change(readFileSync(file, "utf8")));
+  }
+
+  test("says which tests of a spec file changed since a commit", () => {
+    const { root, git } = repository();
+    const first = git("rev-parse", "HEAD");
+    rewrite(root, (markdown) =>
+      markdown
+        // A wording change to one scenario.
+        .replace("Then the call succeeds", "Then the call returns no error")
+        // One cell of one row.
+        .replace("| local_500 | 500    |", "| local_500 | 503    |")
+        // A new row.
+        .replace(
+          "| local_500 | 503    |",
+          "| local_500 | 503    |\n      | local_429 | 429    |",
+        ),
+    );
+    git("commit", "--quiet", "--no-verify", "-am", "second");
+
+    const specs = loadSpecs(readCheckout(root));
+
+    expect([...(specs.changedSince(first, SPEC) ?? [])].sort()).toEqual([
+      `${ID}.local_429`,
+      `${ID}.local_500`,
+      `${ID}.local_no_session`,
+    ]);
+    // Nothing changed since the commit the checkout is at.
+    expect(specs.changedSince(git("rev-parse", "HEAD"), SPEC)).toEqual(
+      new Set(),
+    );
+  });
+
+  test("finds no change in a test that only moved", () => {
+    const { root, git } = repository();
+    const first = git("rev-parse", "HEAD");
+    rewrite(root, (markdown) =>
+      markdown.replace("## Tests", "A new paragraph.\n\n## Tests"),
+    );
+    git("commit", "--quiet", "--no-verify", "-am", "second");
+
+    const specs = loadSpecs(readCheckout(root));
+
+    expect(specs.changedSince(first, SPEC)).toEqual(new Set());
+    // The links of new stubs name the new line all the same.
+    const [signOut] = specs.capabilities;
+    expect(signOut?.entries[0]).toMatchObject({
+      test: { link: expect.stringContaining("#L13") },
+    });
+  });
+
+  test("cannot say for a commit or a file that the checkout does not have", () => {
+    const { root } = repository();
+    const specs = loadSpecs(readCheckout(root));
+    expect(specs.changedSince("f".repeat(40), SPEC)).toBeUndefined();
+    expect(
+      specs.changedSince(readCheckout(root).commit, "specs/other.md"),
+    ).toBeUndefined();
+    expect(specs.changedSince("HEAD", SPEC)).toBeUndefined();
+  });
+
+  test("reads the retired tests, by id", () => {
+    const { root } = repository();
+    writeFileSync(
+      join(root, "packages/capability-matrix/specs/retired-tests.yaml"),
+      `retired:\n  - id: ${ID}.default_scope\n    date: 2026-12-08\n    replaced_by: ${ID}.local_404\n`,
+    );
+    expect(loadSpecs(readCheckout(root)).retired).toEqual(
+      new Map([
+        [
+          `${ID}.default_scope`,
+          {
+            id: `${ID}.default_scope`,
+            date: "2026-12-08",
+            replacedBy: `${ID}.local_404`,
+          },
+        ],
+      ]),
+    );
+  });
+
+  test("stops at an invalid retired list", () => {
+    const { root } = repository();
+    writeFileSync(
+      join(root, "packages/capability-matrix/specs/retired-tests.yaml"),
+      "retired: 1\n",
+    );
+    expect(() => loadSpecs(readCheckout(root))).toThrow(
+      'packages/capability-matrix/specs/retired-tests.yaml: the file must hold one key, "retired", with a list',
     );
   });
 });

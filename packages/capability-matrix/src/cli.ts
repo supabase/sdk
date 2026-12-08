@@ -6,6 +6,12 @@ import { checkSchema } from "./schema";
 import { checkStructural, checkSpecs, listSpecFiles } from "./structural";
 import { computeParity, type ParityReport } from "./report";
 import { checkSpecTests, type SpecTestsSummary } from "./spec-tests/check";
+import { parseSpecTests } from "./spec-tests/parse";
+import {
+  checkRetiredTests,
+  loadRetiredTests,
+  RETIRED_TESTS_FILE,
+} from "./spec-tests/retired";
 import type { Finding } from "./types";
 
 export interface RunOptions {
@@ -57,6 +63,29 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     });
     findings.push(...checked.findings);
     specTests = checked.summary;
+
+    // A retired test id is never used again.
+    const { retired, findings: retiredFindings } = loadRetiredTests(
+      opts.specsDir,
+    );
+    findings.push(...retiredFindings);
+    const live = specs.flatMap((spec) => {
+      const result = parseSpecTests(spec.markdown, spec.id);
+      return result.status === "valid"
+        ? result.tests.tests.map((test) => ({
+            id: test.id,
+            file: spec.file,
+            line: test.line,
+          }))
+        : [];
+    });
+    findings.push(
+      ...checkRetiredTests(
+        retired,
+        live,
+        join(opts.specsDir, RETIRED_TESTS_FILE),
+      ),
+    );
   }
 
   const errorCount = findings.filter((f) => f.level === "error").length;

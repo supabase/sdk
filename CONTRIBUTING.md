@@ -203,8 +203,10 @@ The rest is for the author and the reviewer:
 - **Ids are stable.** The feature ID and the slug form the qualified id of a
   test, such as `auth.session.sign_out.local_no_session`. It names the test in
   every SDK and is never written in the spec. An id never changes and is never
-  reused within its feature. A wording fix keeps the id. A change to what a test
-  sets up, does, or asserts is a new scenario with a new id.
+  reused within its feature. A wording fix or a clarification keeps the id. A
+  change to what a test sets up, does, or asserts is a new scenario with a new
+  id. So is adding or removing `@mock`. You make that call and write the new id
+  by hand: no tool can tell a clarification from a changed test.
 - **The prose defines, the scenario tests.** A scenario restates a sentence or a
   table row of the prose above it. Behavior that only a scenario states goes
   into the prose first.
@@ -216,7 +218,9 @@ The rest is for the author and the reviewer:
   a scenario `@mock` only when no sequence of public or admin API calls on a
   local stack produces the server answer, such as a `500`. Server config is not
   a reason to mock. A `@mock` scenario is a claim about the server that no
-  server checks, so keep the set small.
+  server checks, so keep the set small. A scenario keeps its backend for as long
+  as it keeps its id: one that moves between the local stack and a mock is
+  another test, with a new id.
 - **A scenario states what it needs.** It may assume a default local stack,
   email sign-up without confirmation, the publishable key, and the secret key.
   Everything else is in a `Given`: the rows the scenario creates, any table with
@@ -277,9 +281,51 @@ For the author and the reviewer:
   own scenario.
 - **A row's id is as stable as a scenario's.** A new row is a new id. A change
   to the steps of the template changes the test of every row, so each row gets a
-  new id unless the change is a wording fix.
+  new id unless the change is a wording fix or a clarification.
 - **Every row is written out.** Gherkin does not combine two lists, so each
   combination of values is a row of its own.
+
+### Retiring a test
+
+A test id is never used again once it is gone. So an id that leaves a spec moves
+to
+[`specs/retired-tests.yaml`](./packages/capability-matrix/specs/retired-tests.yaml),
+in the same pull request:
+
+```yaml
+retired:
+  - id: auth.session.sign_out.default_scope_is_sent
+    date: 2026-12-08
+    replaced_by: auth.session.sign_out.default_scope_is_local
+```
+
+- `id` is the qualified id: the feature id and the slug.
+- `date` is the day it was retired.
+- `replaced_by` is optional: the id of the test that took its place.
+
+When to retire an id:
+
+- You remove a scenario, or a row of a scenario template.
+- You change what a test sets up, does, or asserts. The changed test is a new
+  scenario with a new id, and the old id is retired with `replaced_by`.
+- You add or remove `@mock` on a scenario, a scenario template or an `Examples`
+  table. Each test then runs against another backend, so it is a new test in the
+  same way.
+- You rename a feature. Every test id under it changes, so each old one is
+  retired.
+
+Each SDK then marks its test of that id, and its owner deletes it.
+
+The validator enforces this:
+
+- `bun run validate` fails a spec that uses a retired id, and a `replaced_by`
+  that no spec has.
+- On a pull request, CI compares the test ids with the base branch
+  (`bun run check-spec-test-ids`). An id that was removed without an entry in
+  the retired list fails. So does a test that gained or lost `@mock` under the
+  same id. A test that reads differently under the same id is only listed, in
+  the job summary. Nothing checks whether it needs a new id: that is the
+  author's call, and the list shows the reviewer where it was made.
 
 ## SDK compliance (not in this repo)
 

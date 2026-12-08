@@ -5,10 +5,11 @@ import {
   type RawCompliance,
 } from "@supabase/capability-matrix-validator/src/compliance";
 import { parse } from "yaml";
+import { check, type CheckResult } from "./check";
 import type { Config } from "./config";
 import { SyncError } from "./errors";
-import { loadCapabilities, type SpecCheckout } from "./spec";
-import { sync, type SyncedFile } from "./sync";
+import { loadSpecs, type SpecCheckout } from "./spec";
+import { sync, type SyncedFile, type SyncInput } from "./sync";
 
 /** The capability statuses of the SDK, by capability id. */
 function loadStatuses(path: string): Record<string, string> {
@@ -31,6 +32,30 @@ function loadStatuses(path: string): Record<string, string> {
   return statuses;
 }
 
+/** Reads everything `sync` and `check` work on. Nothing is written here. */
+function readInput(
+  config: Config,
+  directory: string,
+  checkout: SpecCheckout,
+): SyncInput {
+  const output: Record<string, string> = {};
+  for (const [area, folder] of Object.entries(config.output)) {
+    output[area] = resolve(directory, folder);
+  }
+  const specs = loadSpecs(checkout);
+  return {
+    capabilities: specs.capabilities,
+    statuses: loadStatuses(resolve(directory, config.compliance)),
+    output,
+    generator: config.generator,
+    reader: config.reader,
+    read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
+    commit: checkout.commit,
+    changedSince: specs.changedSince,
+    retired: specs.retired,
+  };
+}
+
 /**
  * Syncs the spec tests of an SDK with the specs of `checkout`, and writes the
  * test files that changed. Everything that touches the file system happens
@@ -43,18 +68,7 @@ export function runSync(
   directory: string,
   checkout: SpecCheckout,
 ): SyncedFile[] {
-  const output: Record<string, string> = {};
-  for (const [area, folder] of Object.entries(config.output)) {
-    output[area] = resolve(directory, folder);
-  }
-  const files = sync({
-    capabilities: loadCapabilities(checkout),
-    statuses: loadStatuses(resolve(directory, config.compliance)),
-    output,
-    generator: config.generator,
-    reader: config.reader,
-    read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
-  });
+  const files = sync(readInput(config, directory, checkout));
   for (const file of files) {
     if (file.change !== "unchanged") {
       mkdirSync(dirname(file.path), { recursive: true });
@@ -62,4 +76,16 @@ export function runSync(
     }
   }
   return files;
+}
+
+/**
+ * Compares the spec tests of an SDK with the specs of `checkout`. It reads
+ * what `runSync` reads and writes nothing.
+ */
+export function runCheck(
+  config: Config,
+  directory: string,
+  checkout: SpecCheckout,
+): CheckResult {
+  return check(readInput(config, directory, checkout));
 }

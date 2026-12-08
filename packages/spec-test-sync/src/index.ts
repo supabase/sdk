@@ -1,7 +1,22 @@
+export {
+  check,
+  type CheckedTest,
+  type CheckFinding,
+  type CheckResult,
+  type FindingCode,
+  type TestState,
+} from "./check";
 export { type Config, defineConfig, parseConfig } from "./config";
 export { SyncError } from "./errors";
 export { type FileBody, SpecTestGenerator } from "./generator";
-export { formatSync, main, type Output } from "./main";
+export {
+  type CheckReport,
+  failingFindings,
+  formatCheck,
+  formatSync,
+  main,
+  type Output,
+} from "./main";
 export {
   type SpecCapability,
   type SpecEntry,
@@ -11,9 +26,10 @@ export {
   testsOf,
 } from "./model";
 export type { FoundTest, SpecTestReader } from "./reader";
-export { runSync } from "./run";
+export { runCheck, runSync } from "./run";
 export {
-  loadCapabilities,
+  type LoadedSpecs,
+  loadSpecs,
   readCheckout,
   type SpecCheckout,
   specLink,
@@ -21,6 +37,13 @@ export {
 export {
   INSERT_MARKER,
   INSERT_MARKER_KEY,
+  linkOn,
+  RETIRED_MARKER_KEY,
+  type SpecLink,
+} from "./lines";
+export {
+  type ChangedSince,
+  type RetiredTest,
   sync,
   type SyncedFile,
   type SyncInput,

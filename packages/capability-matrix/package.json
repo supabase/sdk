@@ -7,6 +7,7 @@
   "scripts": {
     "validate": "bun src/cli.ts validate",
     "validate:online": "bun src/cli.ts validate --online",
+    "check-spec-test-ids": "bun src/spec-tests-diff-cli.ts",
     "validate-compliance": "bun src/compliance-cli.ts",
     "sync-compliance": "bun src/sync-compliance-cli.ts",
     "normalize-typedoc": "bun src/normalize-typedoc-cli.ts",

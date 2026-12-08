@@ -1,6 +1,7 @@
 # spec-test-sync
 
-Keeps the spec tests of a Supabase SDK in line with the capability specs.
+Keeps the spec tests of a Supabase SDK in line with the capability specs, and
+checks that they are.
 
 A capability spec in
 [`packages/capability-matrix/specs`](../capability-matrix/specs) can end with a
@@ -40,7 +41,8 @@ tools/spec-tests/
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "spec-tests sync"
+    "sync": "spec-tests sync",
+    "check": "spec-tests check"
   },
   "devDependencies": {
     "@supabase/spec-test-sync": "file:../../../sdk/packages/spec-test-sync"
@@ -104,42 +106,103 @@ Then:
 
 - **No test file yet:** sync writes the file as the generator returns it, with
   one stub for each test.
-- **A test file:** sync asks the reader which tests it holds, and adds the stub
-  of each id that is not among them, above the insertion marker. It changes no
-  other line, so the bodies stay as their owner wrote them. A test whose id the
-  spec no longer has stays too.
+- **A test file:** sync asks the reader which tests it holds. Then it changes
+  only the lines it owns:
+  - **A new test.** It adds the stub of each id the file does not hold, above
+    the insertion marker.
+  - **A reworded scenario.** The text of a scenario changed under the same id.
+    It moves the link of the test to the current commit and line, and names the
+    test in its report. Only a wording fix or a clarification keeps an id: a
+    change to what a scenario tests is a new id
+    ([Retiring a test](../../CONTRIBUTING.md#retiring-a-test)). So the body
+    should still fit. Its owner checks that once: a clarification can show that
+    a body followed another reading.
+  - **A retired id.** It replaces the link of the test with a line that says so.
+    The owner deletes the test.
+
+  The bodies stay as their owner wrote them.
 
 One scenario is one test. A `Scenario Template` is one test for each `Examples`
 row.
+
+The text of a scenario has changed when its name or its steps differ from the
+spec at the commit the link names. Its `@mock` tag is not part of that: a
+scenario that gains or loses the tag gets a new id, and the id check of
+capability-matrix fails a pull request that changes the tag under the same id.
+For a row of a scenario template, the name and the steps have the row's values
+filled in. A scenario that only moved in its file has not changed, so its link
+stays: a link names a commit and does not drift. Sync reads the old version with
+git, so the checkout of supabase/sdk needs its history. A link whose commit the
+checkout does not have is moved.
 
 Before it writes, sync reads its own result back through the reader. Each stub
 it added has to be there once, with its link, as not implemented, and the tests
 that were there have to read as before. So a generator and a reader that
 disagree fail the run, and no file is written.
 
-`sync` prints the commit of supabase/sdk it read, and what it created and added.
-It warns when a spec file differs from that commit: the links in the test files
-name the commit, so their lines would be off.
+`sync` prints the commit of supabase/sdk it read, and what it created, added,
+moved and marked. It warns when a spec file differs from that commit: the links
+in the test files name the commit, so their lines would be off.
 
-Exit codes: 0, 1 for something the person running it can fix, 2 for a command
-line it does not know.
+## `check`
 
-Not built yet:
+```bash
+spec-tests check [--config <file>] [--json] [--baseline <file>]
+```
 
-- `sync` does not refresh the link of a scenario that changed, and does not flag
-  a retired id.
-- `check`, which compares the tests of an SDK with the spec.
+Compares the tests of an SDK with the specs, for the same capabilities as
+`sync`, and writes nothing.
+
+**Broken.** Always a failure:
+
+| Finding                   | What is wrong                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `unknown_id`              | A test has an id that its capability's spec does not have and no list retires |
+| `duplicate_id`            | An id has a second test                                                       |
+| `test_without_link`       | A test has no link above it                                                   |
+| `link_without_test`       | A link has no test below it                                                   |
+| `missing_reason`          | A not-applicable test gives no reason                                         |
+| `missing_issue`           | A pending test names no issue                                                 |
+| `pending_without_partial` | A test is pending and its capability is not `partially_implemented`           |
+
+**Behind.** The spec moved and the tests have not followed. Reported, and what a
+`sync` closes:
+
+| Finding            | What is behind                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `missing_file`     | A capability that needs tests has no test file                                               |
+| `missing_id`       | A test of the spec has no test in the file                                                   |
+| `changed_scenario` | The text of a scenario changed under the same id since the commit the link of its test names |
+| `retired_id`       | A test has a retired id. It stays behind until its owner deletes it                          |
+
+A test that is not implemented, not applicable or pending is not a finding: its
+id is there. The first line of the report counts the tests by state.
+
+`--baseline <file>` names the `--json` output of a check of another checkout of
+the SDK, such as the base branch of a pull request. A behind finding that the
+baseline does not have then fails the check: the change under review caused it.
+So a pull request that deletes a spec test fails, and one that only moves to a
+newer commit of the specs does not.
+
+`--json` prints the report: the commit, one row per required test with its state
+(`implemented`, `not_implemented`, `not_applicable`, `pending` or `missing`),
+and the findings. Paths are relative to the working directory.
+
+Exit codes of both commands: 0, 1 when a sync cannot be done or a check fails, 2
+when the command line is not known or a check cannot run.
 
 ## The test file
 
-Sync knows two kinds of lines in a test file, in any language:
+Sync and check know three kinds of lines in a test file, in any language:
 
-| Line                 | What it is                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| The link             | A comment line above each test, with a permalink to the scenario on GitHub and nothing else |
-| The insertion marker | A comment line that contains `spec-tests-insert:`. The stubs of new tests go above it       |
+| Line                 | What it is                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The link             | A comment line above each test, with a permalink to the scenario on GitHub and nothing else                       |
+| The retired line     | What sync makes of the link of a retired test: `spec-test-retired: <id> was retired on <date>. Delete this test.` |
+| The insertion marker | A comment line that contains `spec-tests-insert:`. The stubs of new tests go above it                             |
 
-Everything else it learns from the reader.
+A link belongs to the first test below it. Everything else they learn from the
+reader.
 
 A test file repeats nothing from the spec. The id is in the native marker of the
 test, and the scenario is behind the link:
@@ -149,6 +212,9 @@ https://github.com/supabase/sdk/blob/<commit>/packages/capability-matrix/specs/a
 ```
 
 The line is the `Scenario:` line, or the `Examples` row of a scenario template.
+
+The retired tests are those of
+[`specs/retired-tests.yaml`](../capability-matrix/specs/retired-tests.yaml).
 
 ## The generator
 
@@ -203,7 +269,8 @@ Rules:
 - **The backend is the one thing a stub may mark.** `mock` means the scenario is
   tagged `@mock`: the test answers the request itself. A generator may mark such
   a stub in its language. Its reader then reports the mark, and sync checks it
-  when it reads a new stub back.
+  when it reads a new stub back. The mark never goes stale: the backend of a
+  test does not change under its id.
 - **Nothing formats the output.** What a visit returns has to pass the SDK's
   formatter and linter as it is.
 

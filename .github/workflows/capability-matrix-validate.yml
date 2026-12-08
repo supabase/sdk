@@ -33,6 +33,19 @@ jobs:
       - run: bun run format-and-lint
       - run: bun run knip
       - run: bun run validate
+      # A test id is never reused: one that a pull request removes has to be in
+      # specs/retired-tests.yaml. The job summary also lists the tests that
+      # read differently under the same id, for the reviewer.
+      - name: Checkout the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _base
+          persist-credentials: false
+      - name: Check the spec test ids against the base branch
+        if: github.event_name == 'pull_request'
+        run: bun run check-spec-test-ids -- "$GITHUB_WORKSPACE/_base/packages/capability-matrix/specs"
 
   dart-parser:
     name: Dart parser (format, analyze, test)

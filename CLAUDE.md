@@ -149,7 +149,14 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   one test per id: `parse.ts` turns each `Examples` row of a scenario template
   into a test with the row's values filled in. Docs and messages say "scenario
   template"; the code keeps the parser's name for it, outline. The rules are in
-  "Adding tests to a spec file" in `CONTRIBUTING.md`; change both together
+  "Adding tests to a spec file" in `CONTRIBUTING.md`; change both together.
+  `retired.ts` reads `specs/retired-tests.yaml`, the test ids that are never
+  used again, and `validate` fails a spec that uses one. `compare.ts` says
+  whether a test reads the same in two versions of a spec. `diff.ts` and
+  `src/spec-tests-diff-cli.ts` (`bun run check-spec-test-ids <base specs>`)
+  compare the test ids of a pull request with its base: a removed id needs an
+  entry in the retired list, and a test that gained or lost `@mock` needs a new
+  id. `spec-test-sync` uses `retired.ts` and `compare.ts` too
 
 ### CI Workflows
 

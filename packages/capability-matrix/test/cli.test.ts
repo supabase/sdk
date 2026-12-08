@@ -79,9 +79,16 @@ describe("run: spec tests", () => {
   const section = (scenario: string) =>
     `# A\n\n## Tests\n\n\`\`\`gherkin\nFeature: auth.sign_in.a\n${scenario}\`\`\`\n`;
 
-  async function validate(markdown: string, requireTests?: boolean) {
+  async function validate(
+    markdown: string,
+    requireTests?: boolean,
+    retired?: string,
+  ) {
     const capDir = tempCapabilities({ "auth.yaml": validAuthYaml });
     const specsDir = tempSpec(capDir, markdown);
+    if (retired !== undefined) {
+      writeFileSync(join(specsDir, "retired-tests.yaml"), retired);
+    }
     const result = await run({
       mode: "validate",
       capabilitiesDir: capDir,
@@ -92,6 +99,33 @@ describe("run: spec tests", () => {
     rmSync(join(capDir, ".."), { recursive: true, force: true });
     return { result, specFile: join(specsDir, "auth", "sign_in", "a.md") };
   }
+
+  it("fails a spec that uses a retired test id, and a broken retired list", async () => {
+    const scenario = "  @id:signs_in\n  Scenario: A\n    Given a\n";
+    const entry =
+      "retired:\n  - id: auth.sign_in.a.signs_in\n    date: 2026-12-08\n";
+
+    const used = await validate(section(scenario), false, entry);
+    expect(used.result.findings).toEqual([
+      {
+        level: "error",
+        file: used.specFile,
+        line: 8,
+        message:
+          'test id "auth.sign_in.a.signs_in" is retired (retired-tests.yaml). A retired id is never used again: give the test a new id',
+      },
+    ]);
+
+    const other = entry.replace("signs_in", "signs_out");
+    expect(
+      (await validate(section(scenario), false, other)).result.errorCount,
+    ).toBe(0);
+
+    const broken = await validate(section(scenario), false, "retired: 1\n");
+    expect(broken.result.findings.map((f) => f.message)).toEqual([
+      'the file must hold one key, "retired", with a list',
+    ]);
+  });
 
   it("passes a spec file without a Tests section", async () => {
     const { result } = await validate("# A\n\nProse.\n");

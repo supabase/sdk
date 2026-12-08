@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -215,6 +216,131 @@ describe("spec-tests sync", () => {
   });
 });
 
+describe("spec-tests check", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  test("passes a synced SDK and counts its tests by state", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+
+    const { code, stdout, stderr } = await run(["check"], project(root));
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(stdout).toBe(
+      `Read the specs of supabase/sdk at ${COMMIT}\n3 spec tests: 0 implemented, 3 not implemented, 0 pending, 0 not applicable, 0 missing\n\nThe spec tests pass the check\n`,
+    );
+  });
+
+  test("writes nothing", async () => {
+    const root = sdk();
+    const { code, stdout } = await run(["check"], project(root));
+    expect(code).toBe(0);
+    expect(stdout).toContain(
+      "0 not implemented, 0 pending, 0 not applicable, 3 missing",
+    );
+    expect(stdout).toContain(
+      `Behind the spec. A sync brings these up to date:\n  ../../tests/spec/session/sign_out.test: auth.session.sign_out has no test file\n`,
+    );
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+
+  test("fails on a broken file, with the line", async () => {
+    const root = sdk({
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session todo\n  fail\n`,
+    });
+    const { code, stdout } = await run(["check"], project(root));
+    expect(code).toBe(1);
+    expect(stdout).toContain(
+      `Broken:\n  ../../${TEST_FILE}:1: auth.session.sign_out.local_no_session has no link above it\n`,
+    );
+    expect(stdout).toEndWith("The check fails: 1 broken finding\n");
+  });
+
+  test("prints one row per test and the findings as JSON", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+    const { code, stdout } = await run(["check", "--json"], project(root));
+    expect(code).toBe(0);
+    const report = JSON.parse(stdout);
+    expect(report).toMatchObject({ commit: COMMIT, failed: 0, findings: [] });
+    expect(report.tests).toEqual([
+      {
+        id: "auth.session.sign_out.local_no_session",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 4,
+      },
+      {
+        id: "auth.session.sign_out.local_404",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 8,
+      },
+      {
+        id: "auth.session.sign_out.local_500",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 12,
+      },
+    ]);
+  });
+
+  test("with a baseline, fails on what the baseline does not have", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+    const synced = readFileSync(join(root, TEST_FILE), "utf8");
+
+    // The base branch lacks one test already.
+    const withoutLast = synced.replace(
+      /# \S+L26\ntest \S+ todo\n {2}fail\n\n/,
+      "",
+    );
+    writeFileSync(join(root, TEST_FILE), withoutLast);
+    const base = await run(["check", "--json"], project(root));
+    expect(base.code).toBe(0);
+    writeFileSync(join(root, "base.json"), base.stdout);
+    const baseline = ["--baseline", "../../base.json"];
+
+    // Nothing more is missing: the change under review did not cause it.
+    const same = await run(["check", ...baseline], project(root));
+    expect(same.code).toBe(0);
+    expect(same.stdout).toContain(
+      "auth.session.sign_out.local_500 has no test",
+    );
+
+    // The change deletes a second test.
+    writeFileSync(
+      join(root, TEST_FILE),
+      withoutLast.replace(/# \S+L25\ntest \S+ todo\n {2}fail\n\n/, ""),
+    );
+    const worse = await run(["check", ...baseline], project(root));
+    expect(worse.code).toBe(1);
+    expect(worse.stdout).toEndWith(
+      "The check fails: 1 finding, broken or not in the baseline\n",
+    );
+    // Without the baseline it is only reported.
+    expect((await run(["check"], project(root))).code).toBe(0);
+  });
+
+  test("exits with 2 when it cannot run", async () => {
+    const root = sdk();
+    const missing = await run(
+      ["check", "--baseline", "none.json"],
+      project(root),
+    );
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toStartWith("spec-tests: The baseline ");
+
+    const broken = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": "export default {};\n",
+    });
+    expect((await run(["check"], project(broken))).code).toBe(2);
+  });
+});
+
 describe("spec-tests, the command line", () => {
   test("prints the usage for --help", async () => {
     const { code, stdout } = await run(["--help"], here);
@@ -222,13 +348,18 @@ describe("spec-tests, the command line", () => {
     expect(stdout).toStartWith("Usage: spec-tests sync");
   });
 
-  test.each([[[]], [["check"]], [["sync", "extra"]], [["sync", "--force"]]])(
-    "rejects %p with the usage and exit code 2",
-    async (args) => {
-      const { code, stdout, stderr } = await run(args, here);
-      expect(code).toBe(2);
-      expect(stdout).toBe("");
-      expect(stderr).toStartWith("Usage: spec-tests sync");
-    },
-  );
+  test.each([
+    [[]],
+    [["generate"]],
+    [["sync", "extra"]],
+    [["sync", "--force"]],
+    [["sync", "--json"]],
+    [["sync", "--baseline", "base.json"]],
+    [["check", "extra"]],
+  ])("rejects %p with the usage and exit code 2", async (args) => {
+    const { code, stdout, stderr } = await run(args, here);
+    expect(code).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toStartWith("Usage: spec-tests sync");
+  });
 });

@@ -11,7 +11,9 @@ import {
 } from "../src/index";
 import { ExampleGenerator, exampleReader } from "./language";
 
-const SPEC_URL = "https://github.com/supabase/sdk/blob/0123/specs";
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const OLD_COMMIT = "89abcdef0123456789abcdef0123456789abcdef";
+const SPEC_URL = `https://github.com/supabase/sdk/blob/${COMMIT}/specs`;
 
 // A slug that starts with `mock_` is a test of a `@mock` scenario.
 const one = (capabilityId: string, slug: string, line: number): SpecTest => ({
@@ -77,6 +79,10 @@ function input(
     generator: new ExampleGenerator(),
     reader: exampleReader,
     read: (path) => files[path],
+    commit: COMMIT,
+    // No spec file changed since any commit, and no test is retired.
+    changedSince: () => new Set(),
+    retired: new Map(),
     ...rest,
   };
 }
@@ -107,6 +113,8 @@ describe("sync, a capability with no test file", () => {
           "auth.session.sign_out.local_no_session",
           "auth.session.sign_out.local_404",
         ],
+        refreshed: [],
+        retired: [],
       },
     ]);
   });
@@ -176,6 +184,8 @@ describe("sync, a capability with a test file", () => {
         change: "unchanged",
         content: SIGN_OUT_FILE,
         added: [],
+        refreshed: [],
+        retired: [],
       },
     ]);
   });
@@ -265,6 +275,172 @@ test auth.session.sign_out.global_no_session todo
     expect(sync(input({ files: { [PATH]: text } }))[0]?.change).toBe(
       "unchanged",
     );
+  });
+});
+
+describe("sync, a test whose scenario changed", () => {
+  // The file as a sync at an earlier commit left it, with one body written.
+  const OLD_URL = SPEC_URL.replace(COMMIT, OLD_COMMIT);
+  const synced = `# Spec tests for auth.session.sign_out
+
+# ${OLD_URL}/auth/session/sign_out.md?plain=1#L9
+test auth.session.sign_out.local_no_session
+  sign_out()
+
+  # ${OLD_URL}/auth/session/sign_out.md?plain=1#L20
+test auth.session.sign_out.local_404 todo
+  fail
+
+# ${INSERT_MARKER}
+`;
+  const calls: string[] = [];
+  const changed =
+    (...ids: string[]): SyncInput["changedSince"] =>
+    (commit, path) => {
+      calls.push(`${commit} ${path}`);
+      return new Set(ids.map((slug) => `auth.session.sign_out.${slug}`));
+    };
+
+  test("keeps the link of a test that reads as it did at the link's commit", () => {
+    calls.length = 0;
+    const [file] = sync(
+      input({ changedSince: changed(), files: { [PATH]: synced } }),
+    );
+    expect(file?.change).toBe("unchanged");
+    // The scenario moved from line 9 to line 11, and the link still names 9.
+    expect(file?.content).toBe(synced);
+    expect(calls).toEqual([
+      `${OLD_COMMIT} specs/auth/session/sign_out.md`,
+      `${OLD_COMMIT} specs/auth/session/sign_out.md`,
+    ]);
+  });
+
+  test("moves the link of a changed test to the current commit and line", () => {
+    const [file] = sync(
+      input({ changedSince: changed("local_404"), files: { [PATH]: synced } }),
+    );
+    expect(file).toMatchObject({
+      change: "updated",
+      added: [],
+      refreshed: ["auth.session.sign_out.local_404"],
+      retired: [],
+    });
+    // Only the link itself changes: the indent of its line and the body stay.
+    expect(file?.content).toBe(
+      synced.replace(
+        `  # ${OLD_URL}/auth/session/sign_out.md?plain=1#L20`,
+        `  # ${SPEC_URL}/auth/session/sign_out.md?plain=1#L25`,
+      ),
+    );
+  });
+
+  test("moves every link whose commit is not in the checkout", () => {
+    const [file] = sync(
+      input({ changedSince: () => undefined, files: { [PATH]: synced } }),
+    );
+    expect(file?.refreshed).toEqual([
+      "auth.session.sign_out.local_no_session",
+      "auth.session.sign_out.local_404",
+    ]);
+    expect(file?.content).not.toContain(OLD_COMMIT);
+  });
+
+  test("does not ask about a link that names the current commit", () => {
+    calls.length = 0;
+    sync(input({ changedSince: changed(), files: { [PATH]: SIGN_OUT_FILE } }));
+    expect(calls).toEqual([]);
+  });
+
+  test("leaves a test alone that has no link above it", () => {
+    const bare = `test auth.session.sign_out.local_no_session\n  sign_out()\n\ntest auth.session.sign_out.local_404 todo\n  fail\n`;
+    const [file] = sync(
+      input({ changedSince: () => undefined, files: { [PATH]: bare } }),
+    );
+    expect(file?.change).toBe("unchanged");
+  });
+
+  test("gives a link to the first test below it only", () => {
+    // One link, then two tests: the second test has none.
+    const shared = `# ${OLD_URL}/auth/session/sign_out.md?plain=1#L9
+test auth.session.sign_out.local_no_session todo
+  fail
+
+test auth.session.sign_out.local_404 todo
+  fail
+`;
+    const [file] = sync(
+      input({
+        changedSince: changed("local_404"),
+        files: { [PATH]: shared },
+      }),
+    );
+    expect(file?.change).toBe("unchanged");
+  });
+});
+
+describe("sync, a test whose id is retired", () => {
+  const OLD_URL = SPEC_URL.replace(COMMIT, OLD_COMMIT);
+  const withOld = `${SIGN_OUT_FILE.replace(`# ${INSERT_MARKER}\n`, "")}  # ${OLD_URL}/auth/session/sign_out.md?plain=1#L30
+test auth.session.sign_out.default_scope
+  sign_out()
+
+# ${INSERT_MARKER}
+`;
+  const retired = (replacedBy?: string): SyncInput["retired"] =>
+    new Map([
+      [
+        "auth.session.sign_out.default_scope",
+        {
+          id: "auth.session.sign_out.default_scope",
+          date: "2026-12-08",
+          ...(replacedBy ? { replacedBy } : {}),
+        },
+      ],
+    ]);
+
+  test("replaces its link with a line that says so, and keeps the test", () => {
+    const [file] = sync(
+      input({ retired: retired(), files: { [PATH]: withOld } }),
+    );
+    expect(file).toMatchObject({
+      change: "updated",
+      added: [],
+      refreshed: [],
+      retired: ["auth.session.sign_out.default_scope"],
+    });
+    expect(file?.content).toBe(
+      withOld.replace(
+        `${OLD_URL}/auth/session/sign_out.md?plain=1#L30`,
+        "spec-test-retired: auth.session.sign_out.default_scope was retired on 2026-12-08. Delete this test.",
+      ),
+    );
+  });
+
+  test("names the test that replaces it", () => {
+    const [file] = sync(
+      input({
+        retired: retired("auth.session.sign_out.local_404"),
+        files: { [PATH]: withOld },
+      }),
+    );
+    expect(file?.content).toContain(
+      "  # spec-test-retired: auth.session.sign_out.default_scope was retired on 2026-12-08 and replaced by auth.session.sign_out.local_404. Delete this test.\n",
+    );
+  });
+
+  test("marks it once: a second sync changes nothing", () => {
+    const [first] = sync(
+      input({ retired: retired(), files: { [PATH]: withOld } }),
+    );
+    const [second] = sync(
+      input({ retired: retired(), files: { [PATH]: first?.content ?? "" } }),
+    );
+    expect(second?.change).toBe("unchanged");
+  });
+
+  test("leaves a test alone whose id the spec does not have and no list retires", () => {
+    const [file] = sync(input({ files: { [PATH]: withOld } }));
+    expect(file?.change).toBe("unchanged");
   });
 });
 
@@ -485,6 +661,6 @@ describe("sync, a generator or a reader that breaks its contract", () => {
           files: { [PATH]: owned },
         }),
       ),
-    ).toEqual([`Adding stubs to ${PATH} changes how the reader sees ${ID}`]);
+    ).toEqual([`Syncing ${PATH} changes how the reader sees ${ID}`]);
   });
 });

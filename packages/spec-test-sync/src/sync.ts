@@ -1,6 +1,12 @@
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { SyncError } from "./errors";
 import type { SpecTestGenerator } from "./generator";
+import {
+  INSERT_MARKER,
+  INSERT_MARKER_KEY,
+  placeTests,
+  RETIRED_MARKER_KEY,
+} from "./lines";
 import { type SpecCapability, type SpecTest, testsOf } from "./model";
 import type { FoundTest, SpecTestReader } from "./reader";
 import {
@@ -10,18 +16,30 @@ import {
   GeneratorContractError,
 } from "./walk";
 
-/**
- * The insertion marker, as a generator gets it for a new file. Sync finds the
- * line by `INSERT_MARKER_KEY`, so the words after it may change.
- */
-export const INSERT_MARKER = "spec-tests-insert: new stubs go above this line";
-export const INSERT_MARKER_KEY = "spec-tests-insert:";
-
 /** The statuses of a capability that need every id of its spec in the SDK. */
-const NEEDS_TESTS: ReadonlySet<string> = new Set([
+export const NEEDS_TESTS: ReadonlySet<string> = new Set([
   "implemented",
   "partially_implemented",
 ]);
+
+/** A test id that a spec once had and that is never used again. */
+export interface RetiredTest {
+  readonly id: string;
+  /** The day it was retired, as `YYYY-MM-DD`. */
+  readonly date: string;
+  /** The id of the test that replaces it, when one does. */
+  readonly replacedBy?: string;
+}
+
+/**
+ * The ids of the tests of a spec file that read differently now than at
+ * `commit`, or that the file did not have then. `undefined` when the file
+ * cannot be read at that commit: the commit is not in the checkout.
+ */
+export type ChangedSince = (
+  commit: string,
+  specPath: string,
+) => ReadonlySet<string> | undefined;
 
 export interface SyncInput {
   /** The capabilities whose spec has tests. */
@@ -36,6 +54,12 @@ export interface SyncInput {
   readonly reader: SpecTestReader;
   /** The text of a test file, or `undefined` when there is none. */
   readonly read: (path: string) => string | undefined;
+  /** The full SHA of the supabase/sdk commit the specs were read at. */
+  readonly commit: string;
+  /** What changed in a spec file since the commit a link names. */
+  readonly changedSince: ChangedSince;
+  /** The retired tests, by id. */
+  readonly retired: ReadonlyMap<string, RetiredTest>;
 }
 
 /** What sync decided for the test file of one capability. */
@@ -48,6 +72,13 @@ export interface SyncedFile {
   readonly content: string;
   /** Qualified ids of the stubs the run added, in spec order. */
   readonly added: readonly string[];
+  /**
+   * Qualified ids of the tests whose link the run moved to the current
+   * commit, because their scenario changed since the commit the link named.
+   */
+  readonly refreshed: readonly string[];
+  /** Qualified ids of the tests the run marked as retired. */
+  readonly retired: readonly string[];
 }
 
 const lines = (text: string): string[] => text.split("\n");
@@ -129,7 +160,57 @@ function create(
     change: "created",
     content,
     added: stubs.map(({ test }) => test.id),
+    refreshed: [],
+    retired: [],
   };
+}
+
+/** What the line above a retired test says, in place of its link. */
+function retiredNote(retired: RetiredTest): string {
+  const replaced =
+    retired.replacedBy === undefined
+      ? ""
+      : ` and replaced by ${retired.replacedBy}`;
+  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}. Delete this test.`;
+}
+
+/**
+ * Brings the lines that sync owns up to date, in the text of a file: the link
+ * of a test whose scenario changed since the commit the link names, and the
+ * link of a test whose id is retired. Only the link itself is replaced, so
+ * the comment around it stays as the language wants it.
+ */
+function refreshLines(
+  capability: SpecCapability,
+  existing: string,
+  found: readonly FoundTest[],
+  input: SyncInput,
+): { text: string; refreshed: string[]; retired: string[] } {
+  const current = new Map(testsOf(capability).map((test) => [test.id, test]));
+  const text = lines(existing);
+  const refreshed: string[] = [];
+  const retired: string[] = [];
+  for (const { test, linkAt, link } of placeTests(text, found).placed) {
+    if (linkAt === undefined || link === undefined) {
+      continue;
+    }
+    const now = current.get(test.id);
+    const gone = input.retired.get(test.id);
+    if (now !== undefined) {
+      if (link.url === now.link || link.commit === input.commit) {
+        continue;
+      }
+      const changed = input.changedSince(link.commit, link.path);
+      if (changed === undefined || changed.has(test.id)) {
+        text[linkAt] = (text[linkAt] ?? "").replace(link.url, now.link);
+        refreshed.push(test.id);
+      }
+    } else if (gone !== undefined) {
+      text[linkAt] = (text[linkAt] ?? "").replace(link.url, retiredNote(gone));
+      retired.push(test.id);
+    }
+  }
+  return { text: text.join("\n"), refreshed, retired };
 }
 
 function update(
@@ -145,44 +226,54 @@ function update(
     change: "unchanged",
     content: existing,
     added: [],
+    refreshed: [],
+    retired: [],
   };
+  const found = input.reader(existing);
   const present = readTests(input.reader, existing);
   const missing = testsOf(capability).filter((test) => !present.has(test.id));
-  if (missing.length === 0) {
-    return unchanged;
-  }
-
-  const markers = markerLines(existing);
-  if (markers !== 1) {
-    problems.push(
-      `${path} has ${markers === 0 ? "no" : markers} "${INSERT_MARKER_KEY}" lines. It needs one, where the stubs of new tests go: ${missing.map((test) => test.id).join(", ")}`,
-    );
-    return unchanged;
-  }
-
-  const wanted = new Set(missing.map((test) => test.id));
-  const stubs = generateStubs(input.generator, capability).filter(({ test }) =>
-    wanted.has(test.id),
+  const { text, refreshed, retired } = refreshLines(
+    capability,
+    existing,
+    found,
+    input,
   );
-  const text = stubs
-    .map(({ stub }) => stub + input.generator.separator)
-    .join("");
-  // The start of the marker's line: the stubs go above it, whatever its indent.
-  const at =
-    existing.lastIndexOf("\n", existing.indexOf(INSERT_MARKER_KEY)) + 1;
-  const content = existing.slice(0, at) + text + existing.slice(at);
+  if (missing.length === 0 && refreshed.length === 0 && retired.length === 0) {
+    return unchanged;
+  }
+
+  let content = text;
+  let stubs: GeneratedStub[] = [];
+  if (missing.length > 0) {
+    const markers = markerLines(text);
+    if (markers !== 1) {
+      problems.push(
+        `${path} has ${markers === 0 ? "no" : markers} "${INSERT_MARKER_KEY}" lines. It needs one, where the stubs of new tests go: ${missing.map((test) => test.id).join(", ")}`,
+      );
+      return unchanged;
+    }
+    const wanted = new Set(missing.map((test) => test.id));
+    stubs = generateStubs(input.generator, capability).filter(({ test }) =>
+      wanted.has(test.id),
+    );
+    const added = stubs
+      .map(({ stub }) => stub + input.generator.separator)
+      .join("");
+    // The start of the marker's line: the stubs go above it, whatever its
+    // indent.
+    const at = text.lastIndexOf("\n", text.indexOf(INSERT_MARKER_KEY)) + 1;
+    content = text.slice(0, at) + added + text.slice(at);
+  }
 
   verify(content, stubs, input.reader, problems);
-  // The tests that were there are the owner's. Adding stubs must not change
-  // how any of them reads.
+  // The tests that were there are the owner's. A sync must not change how any
+  // of them reads.
   const after = readTests(input.reader, content);
   for (const [id, tests] of present) {
-    const states = (found: readonly FoundTest[] = []): string =>
-      found.map((test) => test.state).join(",");
+    const states = (list: readonly FoundTest[] = []): string =>
+      list.map((test) => test.state).join(",");
     if (states(after.get(id)) !== states(tests)) {
-      problems.push(
-        `Adding stubs to ${path} changes how the reader sees ${id}`,
-      );
+      problems.push(`Syncing ${path} changes how the reader sees ${id}`);
     }
   }
   return {
@@ -191,11 +282,13 @@ function update(
     change: "updated",
     content,
     added: stubs.map(({ test }) => test.id),
+    refreshed,
+    retired,
   };
 }
 
 /** The test file of a capability, or `undefined` when the path is unusable. */
-function filePath(
+export function filePath(
   capability: SpecCapability,
   folder: string,
   generator: SpecTestGenerator,
@@ -247,8 +340,10 @@ function checkNames(
  *
  * - No file yet: the whole file, as the generator writes it.
  * - A file: a stub for each id the reader does not find in it, above the
- *   insertion marker. No other line changes, so the bodies stay as their
- *   owner wrote them.
+ *   insertion marker. The link of a test whose scenario changed since the
+ *   commit the link names moves to the current commit. The link of a test
+ *   whose id is retired becomes a line that says so. No other line changes,
+ *   so the bodies stay as their owner wrote them.
  *
  * @throws SyncError when the generator or the reader breaks its contract, or
  *   a file that needs new stubs has no insertion marker.

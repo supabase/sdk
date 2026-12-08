@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import type { CheckFinding, CheckResult, TestState } from "./check";
 import { type Config, parseConfig } from "./config";
 import { SyncError } from "./errors";
-import { runSync } from "./run";
+import { runCheck, runSync } from "./run";
 import { readCheckout, type SpecCheckout } from "./spec";
 import type { SyncedFile } from "./sync";
 
@@ -15,19 +17,33 @@ export interface Output {
 const DEFAULT_CONFIG = "spec-tests.config.mjs";
 
 const USAGE = `Usage: spec-tests sync [--config <file>]
+       spec-tests check [--config <file>] [--json] [--baseline <file>]
 
 Keeps the spec tests of an SDK in line with the capability specs of
 supabase/sdk: the tests of the scenarios in their "## Tests" sections.
 
 sync writes one test file for each capability that the SDK implements and
 whose spec has tests, with one stub for each test. In a file that is there
-already, it adds a stub for each new test and changes no other line.
+already, it adds a stub for each new test, moves the link of a test whose
+scenario was reworded, marks a test whose id is retired, and changes no other
+line.
+
+check compares the tests with the specs and writes nothing. Something broken
+in the test files fails it: an id the spec does not know, an id twice, a test
+without its link. A test file that is only behind the spec is reported and
+does not fail it: sync brings it up to date. With --baseline, which names the
+--json output of a check of the base branch, a finding that the baseline does
+not have fails too: the change under review caused it. --json prints one row
+per required test, with its state.
 
 What a test file and a stub look like is the SDK's own generator. Which tests
 a file holds is the SDK's own reader. The config names both. The specs are
 read from the checkout of supabase/sdk that this package is part of.
 
 The config defaults to ./${DEFAULT_CONFIG}.
+
+Exit codes: 0, 1 when a sync cannot be done or a check fails, 2 when the
+command line is not known or a check cannot run.
 `;
 
 const plural = (count: number, noun: string): string =>
@@ -47,10 +63,25 @@ export function formatSync(
         `Created ${name(file)} with ${plural(file.added.length, "stub")}`,
       );
     } else if (file.change === "updated") {
-      lines.push(
-        `Added ${plural(file.added.length, "stub")} to ${name(file)}:`,
-        ...file.added.map((id) => `  ${id}`),
-      );
+      const groups: [readonly string[], string][] = [
+        [
+          file.added,
+          `Added ${plural(file.added.length, "stub")} to ${name(file)}:`,
+        ],
+        [
+          file.refreshed,
+          `Moved the link of ${plural(file.refreshed.length, "test")} in ${name(file)} to the current spec. The text of each scenario changed under the same id, which only a wording fix or a clarification may do. Check that each body still fits:`,
+        ],
+        [
+          file.retired,
+          `Marked ${plural(file.retired.length, "retired test")} in ${name(file)}. Delete each one:`,
+        ],
+      ];
+      for (const [ids, headline] of groups) {
+        if (ids.length > 0) {
+          lines.push(headline, ...ids.map((id) => `  ${id}`));
+        }
+      }
     }
   }
   const unchanged = files.filter((file) => file.change === "unchanged").length;
@@ -62,9 +93,88 @@ export function formatSync(
   return `${lines.join("\n")}\n`;
 }
 
+/** What `check --json` prints. A later check takes it as its baseline. */
+export interface CheckReport extends CheckResult {
+  /** The commit of supabase/sdk the specs were read at. */
+  readonly commit: string;
+  /** How many of `findings` fail the check. */
+  readonly failed: number;
+}
+
+const STATES: readonly [TestState, string][] = [
+  ["implemented", "implemented"],
+  ["not_implemented", "not implemented"],
+  ["pending", "pending"],
+  ["not_applicable", "not applicable"],
+  ["missing", "missing"],
+];
+
+/** What tells two findings apart, in a path that two checkouts share. */
+const findingKey = (finding: CheckFinding): string =>
+  `${finding.code} ${finding.id ?? finding.file}`;
+
+/**
+ * The findings that fail a check: every broken one, and each one that is
+ * behind the spec and that the baseline does not have.
+ */
+export function failingFindings(
+  findings: readonly CheckFinding[],
+  baseline?: readonly CheckFinding[],
+): CheckFinding[] {
+  const known = baseline && new Set(baseline.map(findingKey));
+  return findings.filter(
+    (finding) =>
+      finding.kind === "broken" ||
+      (known !== undefined && !known.has(findingKey(finding))),
+  );
+}
+
+/** What a check found, for a person. */
+export function formatCheck(
+  report: CheckReport,
+  withBaseline: boolean,
+): string {
+  const count = (state: TestState): number =>
+    report.tests.filter((test) => test.state === state).length;
+  const lines = [
+    `Read the specs of supabase/sdk at ${report.commit}`,
+    `${plural(report.tests.length, "spec test")}: ${STATES.map(([state, label]) => `${count(state)} ${label}`).join(", ")}`,
+  ];
+  const list = (kind: CheckFinding["kind"], headline: string): void => {
+    const findings = report.findings.filter((finding) => finding.kind === kind);
+    if (findings.length > 0) {
+      lines.push(
+        "",
+        headline,
+        ...findings.map(
+          ({ file, line, message }) =>
+            `  ${line === undefined ? file : `${file}:${line}`}: ${message}`,
+        ),
+      );
+    }
+  };
+  list("broken", "Broken:");
+  list("behind", "Behind the spec. A sync brings these up to date:");
+  lines.push(
+    "",
+    report.failed === 0
+      ? "The spec tests pass the check"
+      : withBaseline
+        ? `The check fails: ${plural(report.failed, "finding")}, broken or not in the baseline`
+        : `The check fails: ${plural(report.failed, "broken finding")}`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
 type Command =
   | { readonly name: "help" }
-  | { readonly name: "sync"; readonly config: string };
+  | { readonly name: "sync"; readonly config: string }
+  | {
+      readonly name: "check";
+      readonly config: string;
+      readonly json: boolean;
+      readonly baseline?: string;
+    };
 
 function parseCommand(args: readonly string[]): Command | undefined {
   let parsed;
@@ -74,6 +184,8 @@ function parseCommand(args: readonly string[]): Command | undefined {
       allowPositionals: true,
       options: {
         config: { type: "string" },
+        json: { type: "boolean" },
+        baseline: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -84,9 +196,40 @@ function parseCommand(args: readonly string[]): Command | undefined {
   if (values.help) {
     return { name: "help" };
   }
-  return positionals.length === 1 && positionals[0] === "sync"
-    ? { name: "sync", config: values.config ?? DEFAULT_CONFIG }
+  const config = values.config ?? DEFAULT_CONFIG;
+  const [name, ...extra] = positionals;
+  if (extra.length > 0) {
+    return undefined;
+  }
+  if (name === "check") {
+    return {
+      name,
+      config,
+      json: values.json ?? false,
+      ...(values.baseline === undefined ? {} : { baseline: values.baseline }),
+    };
+  }
+  // A sync reports in words and has nothing to compare with.
+  return name === "sync" && !values.json && values.baseline === undefined
+    ? { name, config }
     : undefined;
+}
+
+/** The findings of an earlier `check --json`, from its file. */
+function readBaseline(path: string): CheckFinding[] {
+  try {
+    const report = JSON.parse(
+      readFileSync(path, "utf8"),
+    ) as Partial<CheckReport>;
+    if (Array.isArray(report.findings)) {
+      return report.findings;
+    }
+  } catch {
+    // Reported below, with the file that is no JSON.
+  }
+  throw new SyncError(
+    `The baseline ${path} is not the --json output of a check`,
+  );
 }
 
 async function loadConfig(path: string): Promise<Config> {
@@ -133,6 +276,35 @@ export async function main(
   try {
     const config = await loadConfig(path);
     const specs = checkout();
+    if (command.name === "check") {
+      const baseline =
+        command.baseline === undefined
+          ? undefined
+          : readBaseline(resolve(cwd, command.baseline));
+      const result = runCheck(config, dirname(path), specs);
+      // Paths from the working directory, so that the report of one checkout
+      // can be the baseline of another.
+      const findings = result.findings.map((finding) => ({
+        ...finding,
+        file: relative(cwd, finding.file),
+      }));
+      const report: CheckReport = {
+        commit: specs.commit,
+        failed: failingFindings(findings, baseline).length,
+        tests: result.tests.map((test) =>
+          test.file === undefined
+            ? test
+            : { ...test, file: relative(cwd, test.file) },
+        ),
+        findings,
+      };
+      output.stdout(
+        command.json
+          ? `${JSON.stringify(report, null, 2)}\n`
+          : formatCheck(report, baseline !== undefined),
+      );
+      return report.failed === 0 ? 0 : 1;
+    }
     if (specs.dirty) {
       output.stderr(
         `spec-tests: warning: the spec files in ${specs.root} differ from commit ${specs.commit}. The links in the test files name that commit, so their lines can be off. Commit the specs, then sync again.\n`,
@@ -148,6 +320,7 @@ export async function main(
       throw error;
     }
     output.stderr(`spec-tests: ${error.message}\n`);
-    return 1;
+    // A check that cannot run is not a check that failed.
+    return command.name === "check" ? 2 : 1;
   }
 }
