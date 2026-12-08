@@ -25,7 +25,8 @@ const SCHEMA = /* SQL */ `
     name text not null,
     bio text,
     handle non_empty_text,
-    payload jsonb not null
+    payload jsonb not null,
+    created_at timestamptz not null
   );
   create type private.mood as enum ('happy');
   create function private.to_mood(text) returns private.mood
@@ -50,6 +51,9 @@ const SCHEMA = /* SQL */ `
       name::non_empty_text as name_domain,
       bio::varchar as bio_varchar,
       payload::int as payload_int,
+      created_at::time as created_time,
+      created_at::timetz as created_timetz,
+      created_at::timestamp::time as created_local_time,
       name::private.mood as mood,
       coalesce(bio, name) as bio_or_name,
       coalesce(bio, '') as bio_or_empty,
@@ -150,6 +154,9 @@ describe.each(["14", "15", "17", "18"])(
         name_domain: false,
         bio_varchar: true,
         payload_int: true,
+        created_time: true,
+        created_timetz: true,
+        created_local_time: true,
         mood: true,
         bio_or_name: false,
         bio_or_empty: false,

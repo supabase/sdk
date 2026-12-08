@@ -38,10 +38,15 @@ const COERCE_IMPLICIT_CAST = "2";
 const FIRST_NORMAL_OBJECT_ID = 16384;
 
 /**
- * The built-in casts from `jsonb` to scalar types, which turn a JSON `null`
- * into `NULL` from PostgreSQL 18 on.
+ * The built-in casts that can turn a non-null value into `NULL`: those from
+ * `timestamp` and `timestamptz` to `time` and `timetz` for an infinite
+ * timestamp, and those from `jsonb` to scalar types for a JSON `null` from
+ * PostgreSQL 18 on.
  */
-const JSONB_SCALAR_CASTS = new Set([
+const NULL_RETURNING_CASTS = new Set([
+  "1316",
+  "1388",
+  "2019",
   "2580",
   "3449",
   "3450",
@@ -351,7 +356,7 @@ function isNullPreservingCast(expression: NodeTreeNode): boolean {
       funcformat === COERCE_IMPLICIT_CAST) &&
     typeof funcid === "string" &&
     Number(funcid) < FIRST_NORMAL_OBJECT_ID &&
-    !JSONB_SCALAR_CASTS.has(funcid)
+    !NULL_RETURNING_CASTS.has(funcid)
   );
 }
 

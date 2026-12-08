@@ -154,8 +154,9 @@ under `GROUPING SETS`/`ROLLUP`/`CUBE`:
 - A cast of a value that is not nullable, including the casts PostgreSQL adds to
   match types, such as the one on the `0` above. A cast through a function an
   extension or a user defines does not count, since that function can return
-  `NULL`, and neither does a cast from `jsonb`, which turns a JSON `null` into
-  `NULL` from PostgreSQL 18 on.
+  `NULL`. Neither does a cast from `timestamp` or `timestamptz` to `time` or
+  `timetz`, which turns an infinite timestamp into `NULL`, or a cast from
+  `jsonb`, which turns a JSON `null` into `NULL` from PostgreSQL 18 on.
 
 This works the same on every supported PostgreSQL version. Every other
 expression stays nullable, such as a function call or an operator, even one that
