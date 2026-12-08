@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { findLanguage, languages } from "../src/index.ts";
 
 describe("languages", () => {
-  test("lists the three bundled generators, swift and dart, then json", () => {
+  test("lists the three bundled generators, swift, dart and csharp, then json", () => {
     expect(languages.map((language) => language.name)).toEqual([
       "typescript",
       "go",
       "python",
       "swift",
       "dart",
+      "csharp",
       "json",
     ]);
   });
@@ -18,7 +19,7 @@ describe("languages", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  test("marks the bundled generators and json in-process and swift and dart out-of-process", () => {
+  test("marks the bundled generators and json in-process and swift, dart and csharp out-of-process", () => {
     expect(
       Object.fromEntries(
         languages.map((language) => [language.name, language.inProcess]),
@@ -29,6 +30,7 @@ describe("languages", () => {
       python: true,
       swift: false,
       dart: false,
+      csharp: false,
       json: true,
     });
   });
@@ -66,6 +68,14 @@ describe("languages", () => {
     expect(findLanguage("go")?.options).toEqual([]);
     expect(findLanguage("python")?.options).toEqual([]);
     expect(findLanguage("dart")?.options).toEqual([]);
+    expect(userOptions("csharp")).toEqual([
+      {
+        name: "csharp-namespace",
+        audience: "user",
+        kind: "string",
+        help: "Namespace of the generated C# types. Default: <RootNamespace>.Database of the one .csproj in the current directory.",
+      },
+    ]);
     expect(findLanguage("json")?.options).toEqual([]);
   });
 

@@ -65,6 +65,7 @@ not.
 | `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
 | `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
 | `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
+| `csharp`     | out-of-process | `dotnet tool run supabase-typegen` in the project       | `--csharp-namespace <namespace>`                                                   |
 | `json`       | in-process     | `serializeGeneratorMetadata`, experimental              |                                                                                    |
 
 `json` outputs the sorted `GeneratorMetadata` document itself, the same one
