@@ -22,9 +22,12 @@ that yields a value:
    top-level client, the provider returns the current session's access token
    (under Third-Party Auth, the result of the caller's token callback), or the
    project API key when there is no token, so the header follows sign-in,
-   refresh, and sign-out with no action from the caller. For a standalone
-   functions client, the provider is whatever the caller passed at construction,
-   and a provider that yields no token falls through to the next source.
+   refresh, and sign-out with no action from the caller. The exception is a
+   publishable (`sb_publishable_`) or secret (`sb_secret_`) key: it is not a
+   JWT, and a function that verifies the JWT rejects it, so the provider yields
+   no token instead and resolution falls through. For a standalone functions
+   client, the provider is whatever the caller passed at construction, and a
+   provider that yields no token falls through to the next source.
 3. **Construction-time header.** An `Authorization` header passed when the
    functions client is built.
 
