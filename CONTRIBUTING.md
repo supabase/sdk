@@ -198,16 +198,16 @@ bun install
 Without bun, `npm install` works the same way: the hook runs `oxfmt` with Node
 when Node is available, and with bun otherwise.
 
-This also turns on the pre-commit hook in [`.githooks/`](./.githooks/pre-commit)
-by setting `core.hooksPath`. From then on, every commit formats its staged files
-and stages the result. A file you only partly staged is checked rather than
-rewritten, so changes you left out of the commit stay unstaged. To skip the hook
-once, use `git commit --no-verify`.
+The pre-commit hook in [`.githooks/`](./.githooks/pre-commit) performs in place
+formatting and can be added to your local repository clone with:
 
-The hook never blocks a commit because of your setup. If `oxfmt` is not
-installed, or neither Node nor bun is on the `PATH`, it prints a warning and
-commits without formatting, and the `Format` check on CI catches anything left
-unformatted.
+```bash
+git config core.hooksPath .githooks
+```
+
+If `oxfmt` is not installed, or neither Node nor bun is on the `PATH`, the hook
+prints a warning and commits without formatting, and the `Format` check on CI
+catches anything left unformatted.
 
 This matters for worktrees: `core.hooksPath` lives in the repository's shared
 git config, so the hook is on in every worktree, but each worktree needs its own

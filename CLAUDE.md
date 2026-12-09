@@ -47,13 +47,16 @@ hosted project. "Supabase project" in `README.md` has the conventions.
 
 ## Commands
 
-Formatting runs from the repo root, but also runs as a pre-commit hook:
+Formatting runs from the repo root:
 
 ```bash
-bun install                     # Install oxfmt and turn on the pre-commit hook
+bun install                     # Install oxfmt
 bun run format                  # Format the whole repo in place
 bun run format:check            # What CI runs
 ```
+
+A pre-commit hook that runs in place formatting is available in
+[`.githooks/`](.githooks/) if you prefer a `git`-linked local workflow.
 
 The capability-matrix scripts live under `packages/capability-matrix/`. Run them
 from that directory:

@@ -1,7 +1,6 @@
 #!/bin/sh
 # Formats staged files with oxfmt, using the repo-wide .oxfmtrc.json.
-# Turned on by `bun install` or `npm install` at the repo root (the `prepare`
-# script sets core.hooksPath), or by hand with `git config core.hooksPath .githooks`.
+# Enabled with `git config core.hooksPath .githooks`.
 # Skip it once with `git commit --no-verify`.
 set -eu
 
