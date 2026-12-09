@@ -53,6 +53,17 @@ row sets the column, the rules of [Insert Rows](../mutate/insert.md) for missing
 columns decide what the row gets. For a column without a `DEFAULT`, a
 `BEFORE INSERT` trigger sees `NULL` either way, so it fills the column.
 
+**Leaving a column out of an upsert.** A single-row upsert that leaves a column
+out does not change that column on a colliding row. A bulk upsert with
+`resolution=merge-duplicates` names the union of its rows' keys, and a colliding
+row is updated with the value its insert would get for each named column. So
+when one row sets a column and another row leaves it out, the second row's
+stored value is replaced by its `DEFAULT`, by `NULL`, or by what a
+`BEFORE INSERT` trigger sets, since PostgreSQL applies `BEFORE INSERT` triggers
+before it resolves the conflict. This holds for every optional column, not only
+one marked `@hasDefault`. To keep a stored value, send the column in every row
+or upsert those rows in a separate request.
+
 When the app does set a column marked `@hasDefault`, the SDK sends the value as
 it sends any other column. A trigger that treats a sent value as an override
 receives it unchanged.
