@@ -25,6 +25,12 @@ The result is the app's statement of the current user.
   timeout, is a failure and not "no user". The SDK keeps the stored token and
   its planned refresh unchanged.
 
+Calls can overlap. The result of the call that started last is the only one that
+counts. When a call returns after a later call started, the SDK discards its
+result, whether it is a string, `null`, or a failure. The SDK does not make a
+later call wait for an earlier one. So an earlier string never replaces the
+effect of a later `null`.
+
 ```mermaid
 stateDiagram-v2
     [*] --> NoToken
