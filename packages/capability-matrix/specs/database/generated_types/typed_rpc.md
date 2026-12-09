@@ -76,7 +76,7 @@ calls:
 - an overload set that PostgREST cannot resolve from the argument names alone
 - a function that takes a row type as an argument
 - a function with an unnamed parameter, unless it is the only parameter and its
-  type is `json` or `jsonb`
+  type is `json`, `jsonb`, or `text`
 
 The generator tells the user which function it left out and why. It does not
 drop one silently.
