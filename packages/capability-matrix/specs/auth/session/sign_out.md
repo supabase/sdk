@@ -339,6 +339,10 @@ Feature: auth.session.sign_out
   #   test until a later step releases it.
   # - A step that names a sign-out reason applies to SDKs that implement Sign-Out
   #   Reason (auth.session.sign_out_reason).
+  # - "The session inactivity timeout" and "the refresh token reuse interval" are
+  #   settings of the Auth server. A scenario that names one runs on a local stack
+  #   that has that setting. A session is inactive for as long as no token refresh
+  #   is sent for it.
 
   # The request
 
@@ -663,22 +667,97 @@ Feature: auth.session.sign_out
     And no session is stored on the first device
     And the sign-out event is emitted once on the first device, with the session-expired reason
 
-  # Refresh answers and failures a default local stack cannot produce
+  # A refresh the server rejects, on a local stack with a setting that differs
+  # from the default. The first step of each scenario names the setting.
+  # The server answers 400 session_expired.
 
-  @mock
-  Scenario Template: Local sign-out succeeds when the refresh answers <answer>
-    Given a signed-in user
+  @id:local_refresh_session_expired
+  Scenario: Local sign-out succeeds when its refresh finds the session timed out
+    Given the Auth server has a session inactivity timeout
+    And a signed-in user
+    And the session has been inactive for longer than the timeout
     And the stored access token has expired
-    And the server answers the token refresh with <answer>
     When the app signs out with scope "local"
     Then the call succeeds
     And no logout request is sent
     And no session is stored
 
-    Examples:
-      | id                              | answer                |
-      | local_refresh_session_not_found | 400 session_not_found |
-      | local_refresh_session_expired   | 400 session_expired   |
+  @id:global_refresh_session_expired
+  Scenario: Global sign-out removes the session when its refresh finds the session timed out
+    Given the Auth server has a session inactivity timeout
+    And a signed-in user
+    And the session has been inactive for longer than the timeout
+    And the stored access token has expired
+    When the app signs out with scope "global"
+    Then the call fails with the refresh error 400 session_expired
+    And no logout request is sent
+    And no session is stored
+    And the sign-out event is emitted once, with the user-initiated reason
+
+  @id:others_refresh_session_expired
+  Scenario: Sign-out of the other sessions removes the session when its refresh finds it timed out
+    Given the Auth server has a session inactivity timeout
+    And a signed-in user
+    And the session has been inactive for longer than the timeout
+    And the stored access token has expired
+    When the app signs out with scope "others"
+    Then the call fails with the refresh error 400 session_expired
+    And no logout request is sent
+    And no session is stored
+    And the sign-out event is emitted once, with the session-expired reason
+
+  # The server answers 400 refresh_token_already_used. It accepts the refresh
+  # token that came just before the current one again, so the stored refresh
+  # token has to be two refreshes old.
+
+  @id:local_refresh_token_already_used
+  Scenario: Local sign-out stays signed out when its refresh token was already used
+    Given the refresh token reuse interval is 0 seconds
+    And a signed-in user
+    And a second client has refreshed the session twice, starting from the stored refresh token
+    And the stored access token has expired
+    When the app signs out with scope "local"
+    Then the call fails with the refresh error 400 refresh_token_already_used
+    And no logout request is sent
+    And no session is stored
+
+  @id:global_refresh_token_already_used
+  Scenario: Global sign-out removes the session when its refresh token was already used
+    Given the refresh token reuse interval is 0 seconds
+    And a signed-in user
+    And a second client has refreshed the session twice, starting from the stored refresh token
+    And the stored access token has expired
+    When the app signs out with scope "global"
+    Then the call fails with the refresh error 400 refresh_token_already_used
+    And no logout request is sent
+    And no session is stored
+    And the sign-out event is emitted once, with the user-initiated reason
+
+  @id:others_refresh_token_already_used
+  Scenario: Sign-out of the other sessions removes the session when its refresh token was already used
+    Given the refresh token reuse interval is 0 seconds
+    And a signed-in user
+    And a second client has refreshed the session twice, starting from the stored refresh token
+    And the stored access token has expired
+    When the app signs out with scope "others"
+    Then the call fails with the refresh error 400 refresh_token_already_used
+    And no logout request is sent
+    And no session is stored
+    And the sign-out event is emitted once, with the session-expired reason
+
+  # Refresh answers and failures a local stack cannot produce. A local stack
+  # applies no rate limit to a token refresh, whatever its settings, so it never
+  # answers 429.
+
+  @id:local_refresh_session_not_found @mock
+  Scenario: Local sign-out succeeds when the refresh answers 400 session_not_found
+    Given a signed-in user
+    And the stored access token has expired
+    And the server answers the token refresh with 400 session_not_found
+    When the app signs out with scope "local"
+    Then the call succeeds
+    And no logout request is sent
+    And no session is stored
 
   @mock
   Scenario Template: Local sign-out stays signed out when the refresh fails with <failure>
@@ -691,11 +770,10 @@ Feature: auth.session.sign_out
     And no session is stored
 
     Examples:
-      | id                               | failure                        |
-      | local_refresh_token_already_used | 400 refresh_token_already_used |
-      | local_refresh_429                | 429                            |
-      | local_refresh_500                | 500                            |
-      | local_refresh_network_failure    | a network failure              |
+      | id                            | failure           |
+      | local_refresh_429             | 429               |
+      | local_refresh_500             | 500               |
+      | local_refresh_network_failure | a network failure |
 
   @mock
   Scenario Template: Global sign-out removes the session on refresh answer <answer>
@@ -709,11 +787,9 @@ Feature: auth.session.sign_out
     And the sign-out event is emitted once, with the user-initiated reason
 
     Examples:
-      | id                                | answer                         |
-      | global_refresh_session_not_found  | 400 session_not_found          |
-      | global_refresh_session_expired    | 400 session_expired            |
-      | global_refresh_token_already_used | 400 refresh_token_already_used |
-      | global_refresh_429                | 429                            |
+      | id                               | answer                |
+      | global_refresh_session_not_found | 400 session_not_found |
+      | global_refresh_429               | 429                   |
 
   @mock
   Scenario Template: Sign-out of the other sessions removes the session on refresh answer <answer>
@@ -727,11 +803,9 @@ Feature: auth.session.sign_out
     And the sign-out event is emitted once, with the session-expired reason
 
     Examples:
-      | id                                | answer                         |
-      | others_refresh_session_not_found  | 400 session_not_found          |
-      | others_refresh_session_expired    | 400 session_expired            |
-      | others_refresh_token_already_used | 400 refresh_token_already_used |
-      | others_refresh_429                | 429                            |
+      | id                               | answer                |
+      | others_refresh_session_not_found | 400 session_not_found |
+      | others_refresh_429               | 429                   |
 
   @mock
   Scenario Template: Sign-out with scope <scope> keeps the session if the refresh fails with <failure>
