@@ -8,9 +8,13 @@ on:
         type: string
         default: sdk-compliance.yaml
       base-branch:
-        description: Branch to open the pull request against
+        description: Branch to sync, and to open the pull request against
         type: string
         default: main
+      spec-tests-project:
+        description: Folder of the calling repo's spec test project on the base branch, for example tools/spec-tests. It holds spec-tests.config.mjs and links @supabase/spec-test-sync from a checkout of supabase/sdk next to the repo. When set, the run also syncs the spec tests, in the same pull request. Empty leaves the tests alone
+        type: string
+        default: ""
     secrets:
       client-id:
         description: GitHub App client ID used to open the pull request
@@ -34,13 +38,27 @@ jobs:
           ref: ${{ inputs.base-branch }}
           persist-credentials: false
 
+      # The sync of the spec tests reads a scenario at the commit that the link
+      # of its test names, so it needs the history. The ids need one commit.
       - name: Checkout capability spec
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: supabase/sdk
           ref: ${{ job.workflow_sha }}
           path: _sdk-spec
+          fetch-depth: ${{ inputs.spec-tests-project == '' && '1' || '0' }}
           persist-credentials: false
+
+      # The pull request holds every change the steps below make in the SDK
+      # repo, so what the run itself puts there must not count as one.
+      - name: Hide the run's own files from git
+        env:
+          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
+        run: |
+          echo "/_sdk-spec/" >> .git/info/exclude
+          if [ -n "$SPEC_TESTS_PROJECT" ]; then
+            echo "/${SPEC_TESTS_PROJECT%/}/node_modules/" >> .git/info/exclude
+          fi
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -58,7 +76,51 @@ jobs:
         run: |
           bun run sync-compliance -- \
             "$GITHUB_WORKSPACE/$COMPLIANCE_FILE" \
-            --new-ids-output "$GITHUB_WORKSPACE/new_ids.txt"
+            --new-ids-output "$RUNNER_TEMP/new_ids.txt"
+
+      # The SDK's project runs on Node: its config, its generator and its
+      # reader are the SDK's own code.
+      - name: Setup Node
+        if: inputs.spec-tests-project != ''
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Build spec-test-sync
+        if: inputs.spec-tests-project != ''
+        working-directory: _sdk-spec/packages/spec-test-sync
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      # The project links the package from ../sdk, a checkout of supabase/sdk
+      # next to the SDK repo. The checkout action cannot write there, so a link
+      # leads from there to the checkout above. The package reads the specs of
+      # the checkout it is part of, and the links it writes name that commit.
+      - name: Install the spec test project
+        if: inputs.spec-tests-project != ''
+        env:
+          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+        run: |
+          if [ ! -f "${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs" ]; then
+            echo "::error::There is no spec test project at $SPEC_TESTS_PROJECT on the branch $BASE_BRANCH: ${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs is missing."
+            exit 1
+          fi
+          ln -sfn "$GITHUB_WORKSPACE/_sdk-spec" "$(dirname "$GITHUB_WORKSPACE")/sdk"
+          npm install --prefix "$SPEC_TESTS_PROJECT" --no-package-lock --no-audit --no-fund
+
+      # Run from the root of the SDK repo, so the report names the test files
+      # as git does.
+      - name: Sync spec tests
+        if: inputs.spec-tests-project != ''
+        env:
+          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
+        run: |
+          set -o pipefail
+          "${SPEC_TESTS_PROJECT%/}/node_modules/.bin/spec-tests" sync \
+            --config "${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs" \
+            | tee "$RUNNER_TEMP/spec_tests.txt"
 
       - name: Generate token
         id: app-token
@@ -73,9 +135,50 @@ jobs:
           COMPLIANCE_FILE: ${{ inputs.compliance-file }}
           BASE_BRANCH: ${{ inputs.base-branch }}
         run: |
-          if git diff --quiet -- "$COMPLIANCE_FILE"; then
-            echo "No new capability IDs; nothing to do."
+          git add --all
+          if git diff --cached --quiet; then
+            echo "No new capability IDs and no change to the spec tests; nothing to do."
             exit 0
+          fi
+
+          ids=false
+          tests=false
+          git diff --cached --quiet -- "$COMPLIANCE_FILE" || ids=true
+          git diff --cached --quiet -- . ":(exclude)$COMPLIANCE_FILE" || tests=true
+          if [ "$ids" = true ] && [ "$tests" = true ]; then
+            title="chore: sync new capability IDs and spec tests from canonical spec"
+          elif [ "$tests" = true ]; then
+            title="chore: sync spec tests from canonical spec"
+          else
+            title="chore: sync new capability IDs from canonical spec"
+          fi
+
+          body="$RUNNER_TEMP/pull_request_body.md"
+          : > "$body"
+          if [ "$ids" = true ]; then
+            {
+              echo 'New capability IDs from https://github.com/supabase/sdk were added as `not_implemented`.'
+              echo
+              echo 'Triage each one: set the real status and add symbols/notes before merging.'
+              echo
+              while IFS= read -r feature_id; do
+                if [ -n "$feature_id" ]; then
+                  echo "- \`${feature_id}\`"
+                fi
+              done < "$RUNNER_TEMP/new_ids.txt"
+              echo
+            } >> "$body"
+          fi
+          if [ "$tests" = true ]; then
+            {
+              echo 'The spec tests were brought in line with the specs of https://github.com/supabase/sdk.'
+              echo
+              echo 'A new stub is marked not implemented, so it is skipped when the tests run. Write its body in a later pull request: the next run replaces this branch.'
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/spec_tests.txt"
+              echo '```'
+            } >> "$body"
           fi
 
           branch="chore/sync-compliance-matrix"
@@ -84,21 +187,20 @@ jobs:
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch origin "$branch:refs/remotes/origin/$branch" || true
           git checkout -b "$branch"
-          git add "$COMPLIANCE_FILE"
-          git commit -m "chore: sync new capability IDs from canonical spec"
+          git commit -m "$title"
           git push --force-with-lease origin "$branch"
 
-          body="$(printf 'New capability IDs from https://github.com/supabase/sdk were added as `not_implemented`.\n\nTriage each one: set the real status and add symbols/notes before merging.\n\n')"
-          while IFS= read -r feature_id; do
-            [ -n "$feature_id" ] && body="${body}- \`${feature_id}\`"$'\n'
-          done < new_ids.txt
-
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
-            echo "Pull request already open for $branch; pushed the update."
+          # The branch holds one fresh commit, so a pull request that is open
+          # gets the title and the description of this run.
+          number="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')"
+          if [ -n "$number" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/pulls/${number}" \
+              -f title="$title" -F body=@"$body" --silent
+            echo "Pull request #${number} already open for $branch; pushed the update."
           else
             gh pr create \
               --base "$BASE_BRANCH" \
               --head "$branch" \
-              --title "chore: sync new capability IDs from canonical spec" \
-              --body "$body"
+              --title "$title" \
+              --body-file "$body"
           fi

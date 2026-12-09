@@ -195,6 +195,17 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   symbols. Pull requests can read caches only from their own ref and the base
   branch, so a push to the default branch in additions mode (`warm-cache`)
   extracts once and saves them; pull requests only restore the build cache
+- `sync-sdk-compliance.yml`: a **reusable workflow** that SDK repos run on a
+  schedule. It adds the capability ids that an SDK's `sdk-compliance.yaml`
+  lacks, as `not_implemented`, and opens a pull request. With the
+  `spec-tests-project` input it also builds `spec-test-sync` in the `_sdk-spec`
+  checkout (at `job.workflow_sha`, with full history), links that checkout as
+  the `../sdk` the SDK's project expects, installs the project with npm and runs
+  `spec-tests sync` from the root of the SDK repo, so ids and test changes share
+  one pull request. The project is read from the base branch, so the run fails
+  when it is not there. The job commits every change in the SDK repo
+  (`git add --all`), so anything the run itself writes there must be in
+  `.git/info/exclude`
 - `postgrest-typegen-validate.yml`: type check, lint, build and tests for
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types

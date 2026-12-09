@@ -191,6 +191,36 @@ and the findings. Paths are relative to the working directory.
 Exit codes of both commands: 0, 1 when a sync cannot be done or a check fails, 2
 when the command line is not known or a check cannot run.
 
+## In CI
+
+The reusable workflow
+[`sync-sdk-compliance.yml`](../../.github/workflows/sync-sdk-compliance.yml)
+adds new capability ids to an SDK's compliance file and opens a pull request. It
+also runs `sync` when its caller names the SDK's project:
+
+```yaml
+jobs:
+  sync:
+    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@<commit>
+    with:
+      spec-tests-project: tools/spec-tests
+```
+
+- The run builds this package at the commit the caller pins the workflow at, and
+  reads the specs of that commit. So the pin of the workflow is the pin of the
+  specs.
+- It makes that checkout the `../sdk` that the project links, installs the
+  project with npm, and runs
+  `spec-tests sync --config <project>/spec-tests.config.mjs` from the root of
+  the SDK repo.
+- New capability ids and test changes go into one pull request. Its description
+  holds the report of the sync.
+- Every run replaces the branch of that pull request with one fresh commit. So
+  an owner writes the bodies in later pull requests, not on that branch.
+- The run syncs the files of the base branch, `main` unless the caller passes
+  `base-branch`. So the project has to be on that branch: a run fails when it is
+  not.
+
 ## The test file
 
 Sync and check know three kinds of lines in a test file, in any language:
