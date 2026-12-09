@@ -29,8 +29,8 @@
     "history:backfill": "bun src/history/backfill-cli.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
     "@cucumber/gherkin": "^43.0.0",
+    "@supabase/supabase-js": "^2.120.0",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "ignore": "^7.0.17",

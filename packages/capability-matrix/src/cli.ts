@@ -147,11 +147,9 @@ async function main(): Promise<void> {
 
   if (result.report) {
     console.log(JSON.stringify(result.report, null, 2));
-    if (result.findings.length > 0) {
-      for (const f of result.findings) {
-        const tag = f.level === "error" ? "ERROR" : "WARN ";
-        process.stderr.write(`${tag} ${locate(f)}: ${f.message}\n`);
-      }
+    for (const f of result.findings) {
+      const tag = f.level === "error" ? "ERROR" : "WARN ";
+      process.stderr.write(`${tag} ${locate(f)}: ${f.message}\n`);
     }
     return;
   }
