@@ -111,11 +111,11 @@ sequenceDiagram
 | Set a session from an access token and a refresh token                                                                                     | `SIGNED_IN`, once, even when setting it refreshed the session                 |
 | A refresh, scheduled or on demand, that succeeds                                                                                           | `TOKEN_REFRESHED`                                                             |
 | A refresh that fails without a rejection of the refresh token                                                                              | none                                                                          |
-| A refresh rejected with a code under [Errors](#errors), while the held access token is still valid                                         | none                                                                          |
-| A refresh rejected with a code under [Errors](#errors), while the held access token is expired                                             | `SIGNED_OUT`                                                                  |
+| A refresh rejected with a code under [Errors](#errors), while the held access token has more than 30 s left                                | none                                                                          |
+| A refresh rejected with a code under [Errors](#errors), while the held access token has 30 s or less left                                  | `SIGNED_OUT`                                                                  |
 | Update the user                                                                                                                            | `USER_UPDATED`                                                                |
 | Link an identity with an ID token                                                                                                          | `USER_UPDATED`                                                                |
-| Unlink an identity                                                                                                                         | `USER_UPDATED`, with the identity removed from the held session's user        |
+| Unlink an identity                                                                                                                         | none                                                                          |
 | Verify an MFA challenge or an MFA recovery code                                                                                            | `MFA_CHALLENGE_VERIFIED`                                                      |
 | Sign out with scope `global` or `local`                                                                                                    | `SIGNED_OUT`                                                                  |
 | Sign out with scope `others`                                                                                                               | none                                                                          |
@@ -127,32 +127,25 @@ A PKCE redirect carries only a `code`, not a `type`. So when the SDK starts a
 PKCE flow, it stores the flow's purpose with its code verifier, and the exchange
 reads that purpose to choose the event.
 
-The `200` answer to `DELETE /user/identities/{identity_id}` carries no user, so
-the SDK removes the identity whose `identity_id` matches from the held session's
-user. When no remaining identity uses that identity's provider, the SDK also
-removes the provider from the user's `app_metadata.providers`. Then it persists
-the session and emits `USER_UPDATED`. It does this only when the held session's
-user is the identity's `user_id`; otherwise it emits nothing.
-
 ```mermaid
 flowchart TD
     R[Refresh rejected with a code under Errors] --> I{Did it run during initialization?}
     I -- yes --> I1[INITIAL_SESSION with no session, no SIGNED_OUT]
-    I -- no --> T{Is the held access token expired?}
+    I -- no --> T{Does the held access token have 30 s or less left?}
     T -- yes --> S[SIGNED_OUT with a sign-out reason]
     T -- no --> N[No event, the session stays]
 ```
 
 ## Errors
 
-- `refresh_token_not_found`, `refresh_token_already_used`, `session_expired`,
-  `session_not_found`, `user_banned`, and an OAuth `invalid_grant` on
-  `POST /token?grant_type=refresh_token`: the server rejected the refresh token.
-  The SDK applies the refresh rows of the table above.
+- A rejected refresh, as [Refresh Session](refresh_session.md#rejected-refresh)
+  defines it: the SDK applies the refresh rows of the table above. That file
+  owns the list of codes.
 - `session_not_found` (`403`) on any call the SDK authorized with the held
-  session's access token: the SDK removes that session and emits `SIGNED_OUT`,
-  but only while it still holds the session the call used. A session signed in
-  after the call went out stays.
+  session's access token, other than `POST /logout`: the SDK removes that
+  session and emits `SIGNED_OUT`, but only while it still holds the session the
+  call used. A session signed in after the call went out stays.
+  [Sign Out](sign_out.md) defines the answers to `POST /logout`.
 
 ## Related
 

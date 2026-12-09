@@ -18,21 +18,13 @@ handler.
 The reason takes one of the following values:
 
 - **user-initiated** — the application explicitly called sign-out.
-- **session-expired** — the refresh token was rejected (invalid or expired) and
-  the stored session was removed without the user asking to sign out.
+- **session-expired** — the server rejected the refresh token, or answered
+  `session_not_found` to a call authorized with the held session's access token,
+  and the stored session was removed without the user asking to sign out. The
+  server's codes do not tell an expired session from a revoked one, so this one
+  reason covers both.
 - **session-missing** — a previously stored session could not be recovered
   because it was absent or missing required data.
-
-An SDK may split session-expired in two, as long as both stay distinguishable
-from user-initiated and session-missing:
-
-- **session-expired** — the server answered `refresh_token_not_found`,
-  `session_expired`, or an OAuth `invalid_grant` on refresh.
-- **session-revoked** — the server answered `refresh_token_already_used`,
-  `user_banned`, or `session_not_found` (on refresh, or on any call the SDK
-  authorized with the held session's access token).
-
-An SDK that does not split them reports session-expired for all six answers.
 
 A reason exists only on a `SIGNED_OUT` event. A refresh rejected during
 initialization emits no `SIGNED_OUT`, and neither does one rejected while the
