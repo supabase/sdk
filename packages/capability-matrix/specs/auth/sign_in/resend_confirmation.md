@@ -18,8 +18,8 @@ and reads `redirect_to` from the query string or a request header, never from
 the JSON body
 ([`getRedirectTo`](https://github.com/supabase/auth/blob/a7e97d665b9ea03853edb66d014bcde323f7894b/internal/utilities/request.go#L142-L153)).
 
-<!-- Delete the paragraph above once supabase/auth#NNNN corrects the entry:
-     https://github.com/supabase/auth/issues/NNNN -->
+<!-- Delete the paragraph above once supabase/auth#3003 corrects the entry:
+     https://github.com/supabase/auth/pull/3003 -->
 
 ## Behavior
 

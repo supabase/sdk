@@ -25,8 +25,8 @@ and answers the first confirmation of a secure email change with
 `{"msg": ..., "code": "200"}`
 ([`verifyPost`](https://github.com/supabase/auth/blob/a7e97d665b9ea03853edb66d014bcde323f7894b/internal/api/verify.go#L293-L298)).
 
-<!-- Delete the paragraph above once supabase/auth#NNNN corrects the entry:
-     https://github.com/supabase/auth/issues/NNNN -->
+<!-- Delete the paragraph above once supabase/auth#3003 corrects the entry:
+     https://github.com/supabase/auth/pull/3003 -->
 
 ## Behavior
 

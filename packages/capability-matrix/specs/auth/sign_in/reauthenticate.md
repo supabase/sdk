@@ -15,8 +15,8 @@ The OpenAPI entry documents `POST`. The server routes only `GET`
 ([routes](https://github.com/supabase/auth/blob/a7e97d665b9ea03853edb66d014bcde323f7894b/internal/api/api.go#L277-L279)),
 so the SDK sends `GET`, with no body.
 
-<!-- Delete the paragraph above once supabase/auth#NNNN corrects the entry:
-     https://github.com/supabase/auth/issues/NNNN -->
+<!-- Delete the paragraph above once supabase/auth#3003 corrects the entry:
+     https://github.com/supabase/auth/pull/3003 -->
 
 ## Prerequisites
 
