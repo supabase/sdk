@@ -52,8 +52,9 @@ SDK does not define an event that no row of
   until storage is read.
 - After `INITIAL_SESSION`, each change the client applies produces exactly one
   event, in the order the client applied the changes. The SDK persists the new
-  state before it delivers the event, so an app that reads the client's current
-  session while handling an event reads the state that event describes.
+  state before it delivers the event. A later change can apply before the app
+  handles an event, so the app uses the session the event carries, not the
+  client's current session.
 - The session carried by an event is the one the client holds after the change.
   `SIGNED_OUT` carries no session.
 - The SDK never delivers an error through a subscription. A failure that ends

@@ -28,7 +28,7 @@ The reason takes one of the following values:
 
 A reason exists only on a `SIGNED_OUT` event. A refresh rejected during
 initialization emits no `SIGNED_OUT`, and neither does one rejected while the
-held access token is still valid, so neither carries a reason. See
+held access token has more than 30 s left, so neither carries a reason. See
 [Subscribe to Auth Events](subscribe_auth_events.md).
 
 A sign-out can itself run into a rejected refresh. The reason then follows what
