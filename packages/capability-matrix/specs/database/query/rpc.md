@@ -14,13 +14,15 @@ Spec:
 
 A call is sent as `POST`, with the arguments as the JSON body, unless the caller
 asks for a read-only call on that call. The SDK never switches a call to `GET`
-on its own: not from the volatility the function declares, not from the shape of
-its arguments, and not to make the call retryable. Generated function calls
-(`database.generated_types.typed_rpc`) follow the same rule, whatever volatility
-the generated types record for the function.
+on its own: not from the volatility the function declares, not because every
+argument can reach the function as a query parameter, and not to make the call
+retryable. Generated function calls (`database.generated_types.typed_rpc`)
+follow the same rule, whatever volatility the generated types record for the
+function. The SDK does switch a read-only call to `POST` on its own when any
+argument cannot reach the function as a query parameter, as listed below.
 
-The SDK leaves the method to the caller because a `GET` changes what the call
-observes and where its arguments travel:
+The SDK leaves the choice of `GET` to the caller because a `GET` changes what
+the call observes and where its arguments travel:
 
 - PostgREST runs a `GET` in a read-only transaction whatever the function's
   volatility
@@ -81,10 +83,9 @@ option sends, when any argument cannot reach the function as a query parameter:
 
 Argument values are runtime data, so a value that cannot travel as a query
 parameter changes the method rather than failing the call. A call sent as `POST`
-this way is not retried. The read-only option selects the request method and
-does not prevent the function from writing: over `POST`, PostgREST runs the call
-in a read-only transaction only when the function is declared `STABLE` or
-`IMMUTABLE`
+this way is not retried. The read-only option asks for a `GET` and does not
+prevent the function from writing: over `POST`, PostgREST runs the call in a
+read-only transaction only when the function is declared `STABLE` or `IMMUTABLE`
 ([Access Mode on Functions](https://docs.postgrest.org/en/latest/references/transactions.html#access-mode-on-functions)).
 
 ## Errors

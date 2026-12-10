@@ -48,7 +48,8 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@supabase/postgrest-typegen": "0.9.0"
+    "@supabase/postgrest-typegen": "0.9.0",
+    "smol-toml": "^1.9.1"
   },
   "devDependencies": {
     "@tsconfig/bun": "^1.0.11",
@@ -58,7 +59,7 @@
     "@types/node": "^26.3.0",
     "knip": "^6.32.3",
     "oxfmt": "0.66.0",
-    "oxlint": "1.95.0",
+    "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },

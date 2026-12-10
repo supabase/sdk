@@ -314,7 +314,7 @@ type PublicTodosViewSelect struct {
 }
 
 type PublicUserTodosSummaryViewSelect struct {
-  TodoCount   *int64     `json:"todo_count"`
+  TodoCount   int64      `json:"todo_count"`
   TodoDetails []*string  `json:"todo_details"`
   UserId      int64      `json:"user_id"`
   UserName    *string    `json:"user_name"`

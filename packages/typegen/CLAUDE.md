@@ -40,6 +40,12 @@ lives in supabase-js.
 - `src/languages/dart.ts` -- the first out-of-process entry:
   `dart run supabase_typegen --output -`. No `--schema` flag: the document on
   stdin already holds the schemas the consumer introspected.
+- `src/languages/csharp.ts` -- `dotnet tool run supabase-typegen`, the
+  `Supabase.Typegen` local tool from supabase-csharp, pinned by the project's
+  tool manifest. `--csharp-namespace` becomes the tool's `--namespace`, passed
+  after `--`; without it the tool reads `<RootNamespace>.Database` from the
+  project in `cwd`. A tool missing from the manifest is `ToolNotInstalledError`,
+  exit `65` is `MetadataRejectedError`.
 - `src/languages/swift.ts` -- `supabase-typegen --access-control <level>`, built
   from source (SDK-3043) at a supabase-swift commit picked in this order
   (SDK-3045): the `swift-typegen-source` option (a local checkout starting with
@@ -65,15 +71,23 @@ lives in supabase-js.
   (`$VIRTUAL_ENV`, else the nearest `.venv` in `cwd` or a parent, else `python3`
   on PATH; `Scripts\python.exe` and `python` on Windows) reads the
   `importlib.metadata` versions of `supabase`, `postgrest` and
-  `supabase_typegen`. With `supabase_typegen` and no supabase-py 2 it runs
+  `supabase_typegen`. When neither supabase-py package is installed, the major
+  comes from the nearest `pyproject.toml` in `cwd` or a parent that declares one
+  (parsed with `smol-toml`, which the CLI already bundles; invalid files are
+  skipped): the lowest release its `supabase` (else `postgrest`) dependency
+  allows in the PEP 621 dependencies or optional dependencies, a PEP 735
+  dependency group or a Poetry dependency table (`declaredRequirement` and
+  `lowestMajor`, pure and tested directly). Markers are not evaluated, so
+  declarations whose majors disagree leave the major unknown. supabase-py 2 gets
+  the bundled `generatePython`. With `supabase_typegen` installed it runs
   `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
-  is a rejected document); with `supabase` (else `postgrest`) 3.x but no
-  `supabase_typegen` it throws `ToolNotInstalledError` with
-  `uv add --dev supabase_typegen`; otherwise, and on a host without `spawn`, it
-  calls the bundled `generatePython`, logging a notice when no supabase-py or no
-  interpreter was found. `createPython` takes the platform, the notice `log` and
-  the file check so tests stay hermetic. `generatePython` stays bundled until
-  supabase-py v2 support ends.
+  is a rejected document). supabase-py 3 without `supabase_typegen` throws
+  `ToolNotInstalledError` with `uv add --dev supabase_typegen`, and an unknown
+  supabase-py throws `ToolNotInstalledError` for `supabase-py`, since guessing
+  v2 would silently write the wrong types into a v3 project. A host without
+  `spawn` always gets `generatePython`. `createPython` takes the platform, the
+  file check and the file reader so tests stay hermetic. `generatePython` stays
+  bundled until supabase-py v2 support ends.
 - `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
   sorted metadata, so generators outside the registry can read the document
   through a pipe. The only entry with `experimental: true`: its output may
@@ -142,7 +156,7 @@ language's output equals the direct generator call on sorted input (the
 byte-identity acceptance criterion, without Docker). `test/dart.test.ts` and
 `test/swift.test.ts` cover the handoff and every error classification with the
 fake host from `test/helpers.ts`; `test/python.test.ts` covers every routing
-case with it, plus interpreter resolution through a fake file check.
-`test/swift.test.ts` also runs the source build through `createNodeHost` against
-fake `git` and `swift` shell scripts on PATH; `test/node-host.test.ts` runs a
-fake `dart` shell script on PATH.
+case with it, plus interpreter and `pyproject.toml` resolution through a fake
+file check and reader. `test/swift.test.ts` also runs the source build through
+`createNodeHost` against fake `git` and `swift` shell scripts on PATH;
+`test/node-host.test.ts` runs a fake `dart` shell script on PATH.
