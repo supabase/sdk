@@ -40,6 +40,12 @@ lives in supabase-js.
 - `src/languages/dart.ts` -- the first out-of-process entry:
   `dart run supabase_typegen --output -`. No `--schema` flag: the document on
   stdin already holds the schemas the consumer introspected.
+- `src/languages/csharp.ts` -- `dotnet tool run supabase-typegen`, the
+  `Supabase.Typegen` local tool from supabase-csharp, pinned by the project's
+  tool manifest. `--csharp-namespace` becomes the tool's `--namespace`, passed
+  after `--`; without it the tool reads `<RootNamespace>.Database` from the
+  project in `cwd`. A tool missing from the manifest is `ToolNotInstalledError`,
+  exit `65` is `MetadataRejectedError`.
 - `src/languages/swift.ts` -- `supabase-typegen --access-control <level>`, built
   from source (SDK-3043) at a supabase-swift commit picked in this order
   (SDK-3045): the `swift-typegen-source` option (a local checkout starting with

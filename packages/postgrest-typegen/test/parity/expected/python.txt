@@ -284,7 +284,7 @@ class PublicTodosView(BaseModel):
     user_id: int = Field(alias="user-id")
 
 class PublicUserTodosSummaryView(BaseModel):
-    todo_count: Optional[int] = Field(alias="todo_count")
+    todo_count: int = Field(alias="todo_count")
     todo_details: Optional[List[str]] = Field(alias="todo_details")
     user_id: int = Field(alias="user_id")
     user_name: Optional[str] = Field(alias="user_name")

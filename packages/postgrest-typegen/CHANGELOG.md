@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.9.0...postgrest-typegen/v0.10.0) (2026-12-10)
+
+
+### Features
+
+* **postgrest-typegen:** infer non-null count, coalesce, constants and casts ([#417](https://github.com/supabase/sdk/issues/417)) ([cbef0e3](https://github.com/supabase/sdk/commit/cbef0e3ec3bf0228d5514154d9dbac8f93f49130))
+
 ## [0.9.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.8.1...postgrest-typegen/v0.9.0) (2026-12-02)
 
 

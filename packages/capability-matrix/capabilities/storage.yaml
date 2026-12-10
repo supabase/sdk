@@ -276,7 +276,7 @@ features:
     group: file_buckets
   - id: storage.configuration.auto_retry
     name: Automatic Retry
-    description: Automatically retry a failed storage request, with control over how many attempts are made before the error surfaces to the caller.
+    description: Automatically retry a failed read-only storage request on transient failures; the caller can switch retries on or off per client.
     group: configuration
   - id: storage.file_buckets.download_specific_version
     name: Download Specific File Version
