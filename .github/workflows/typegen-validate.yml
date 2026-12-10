@@ -32,3 +32,68 @@ jobs:
       - run: bun run knip
       - run: bun run build
       - run: bun run test
+
+  cli:
+    name: Supabase CLI checks
+    if: >-
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'release-please--branches--') &&
+      endsWith(github.head_ref, '--components--typegen')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cli
+    env:
+      HUSKY: "0"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sdk
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: supabase/cli
+          ref: develop
+          path: cli
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: cli/.bun-version
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: cli/.node-version
+      - name: Setup pnpm
+        run: npm install --global "pnpm@$(jq -r .devEngines.packageManager.version package.json)"
+      - name: Pack typegen
+        id: pack
+        working-directory: sdk/packages/typegen
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          tarball="$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)"
+          echo "tarball=$RUNNER_TEMP/$tarball" >> "$GITHUB_OUTPUT"
+          echo "postgrest-typegen=$(jq -r '.dependencies["@supabase/postgrest-typegen"]' package.json)" >> "$GITHUB_OUTPUT"
+      - name: Install the packed typegen in the CLI
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          POSTGREST_TYPEGEN: ${{ steps.pack.outputs.postgrest-typegen }}
+        run: |
+          sed -i "/^minimumReleaseAgeExclude:$/a\  - \"@supabase/postgrest-typegen@${POSTGREST_TYPEGEN}\"" pnpm-workspace.yaml
+          pnpm --filter supabase add --save-exact "@supabase/typegen@file:${TARBALL}"
+      - name: Type check
+        working-directory: cli/apps/cli
+        run: pnpm run types:check
+      - name: Lint
+        run: pnpm exec oxlint --config .oxlintrc.json apps/cli/src/commands/gen/types
+      - name: Unit and integration tests
+        working-directory: cli/apps/cli
+        run: bun --bun vitest run --project unit --project integration src/commands/gen/types
+      - name: Build
+        run: pnpm exec turbo run supabase#build
+      - name: End-to-end test
+        working-directory: cli/apps/cli
+        run: bun --bun vitest run --project e2e src/commands/gen/types/types.e2e.test.ts

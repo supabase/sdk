@@ -148,6 +148,10 @@ pinned postgrest-typegen source must also pass stricter flags such as
 `noUncheckedIndexedAccess`. A pin bump that fails this check must wait for a
 postgrest-typegen fix.
 
+Release pull requests also run `Supabase CLI checks` in `typegen-validate.yml`,
+which installs the packed package into supabase/cli `develop` and runs the CLI's
+type check, lint, build and `gen types` tests against it.
+
 ## Tests
 
 `test/fixtures.ts` holds a deliberately unsorted `GeneratorMetadata` validated
