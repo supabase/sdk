@@ -9,7 +9,7 @@ const namespaceOption = {
   name: CSHARP_NAMESPACE,
   audience: "user",
   kind: "string",
-  help: "Namespace of the generated C# types. Default: <RootNamespace>.Database of the one .csproj in the current directory.",
+  help: "Namespace of the generated C# types. Default: `<RootNamespace>.Database` of the one .csproj in the current directory.",
 } satisfies StringOptionSpec;
 
 /**

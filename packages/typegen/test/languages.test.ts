@@ -14,6 +14,13 @@ describe("languages", () => {
     ]);
   });
 
+  test("option help keeps angle brackets inside code spans", () => {
+    const help = languages.flatMap((language) =>
+      language.options.map((option) => option.help.replaceAll(/`[^`]*`/g, "")),
+    );
+    expect(help.filter((text) => /[<>]/.test(text))).toEqual([]);
+  });
+
   test("names are unique", () => {
     const names = languages.map((language) => language.name);
     expect(new Set(names).size).toBe(names.length);
@@ -73,7 +80,7 @@ describe("languages", () => {
         name: "csharp-namespace",
         audience: "user",
         kind: "string",
-        help: "Namespace of the generated C# types. Default: <RootNamespace>.Database of the one .csproj in the current directory.",
+        help: "Namespace of the generated C# types. Default: `<RootNamespace>.Database` of the one .csproj in the current directory.",
       },
     ]);
     expect(findLanguage("json")?.options).toEqual([]);
