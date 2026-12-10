@@ -103,4 +103,4 @@ it.
 - [Per-Request Access Token](access_token.md): a re-send after a `401` may share
   this attempt limit
 - [Automatic Retry](../../storage/configuration/auto_retry.md): the Storage
-  counterpart, with its own statuses and a configurable attempt count
+  counterpart, with its own statuses and delays
