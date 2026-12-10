@@ -26,9 +26,15 @@ a new socket to the same endpoint. When that socket fails to open, or closes
 before it opens, the client schedules the next attempt with the attempt number
 plus 1.
 
-The client never stops on its own. There is no maximum attempt count. Reconnect
-attempts continue until a socket opens or the app calls
-`realtime.client.disconnect`.
+When the server refuses the WebSocket upgrade with HTTP status 401, 403, or 404,
+the client reports the error and schedules no reconnect, since the same request
+gets the same answer. The next connect, such as from a channel subscribing,
+tries again. A platform that does not expose the status of a refused upgrade,
+such as a browser, reconnects as after any other failure.
+
+The client does not stop on its own for any other reason. There is no maximum
+attempt count. Reconnect attempts continue until a socket opens, the upgrade is
+refused as above, or the app calls `realtime.client.disconnect`.
 
 The client keeps at most one scheduled reconnect. A new schedule cancels the one
 that is waiting.
@@ -38,6 +44,8 @@ stateDiagram-v2
     [*] --> Connecting: connect
     Connecting --> Open: socket opens, attempt = 0
     Connecting --> Waiting: socket fails to open, attempt + 1
+    Connecting --> Refused: upgrade refused with 401, 403 or 404
+    Refused --> Connecting: connect
     Open --> Waiting: close the app did not ask for, attempt + 1
     Waiting --> Connecting: delay for attempt ends
     Connecting --> Closed: disconnect
@@ -71,7 +79,8 @@ Everything else in this file stays the same.
 ### Channels after a reconnect
 
 When a socket opens, the client rejoins each errored channel at once, without a
-rejoin delay (see [Subscribe](../channel/subscribe.md)).
+rejoin delay. An ended channel is not rejoined (see
+[Subscribe](../channel/subscribe.md)).
 
 ## Related
 
@@ -81,8 +90,8 @@ rejoin delay (see [Subscribe](../channel/subscribe.md)).
   the caller replace the delay curve
 - [Subscribe](../channel/subscribe.md): how channels rejoin after a failed join
   or a reconnect
-- Disconnect (`realtime.client.disconnect`): the only close that does not
-  reconnect
+- Disconnect (`realtime.client.disconnect`): the only close the app asks for,
+  which never reconnects
 - Dynamic Access Token Callback
   (`realtime.configuration.access_token_callback`): supplies the token the
   reconnected socket uses
