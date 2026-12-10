@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/supabase/sdk/compare/typegen/v0.6.0...typegen/v0.6.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **typegen:** put &lt;RootNamespace&gt; in a code span in the csharp-namespace help ([#443](https://github.com/supabase/sdk/issues/443)) ([12ded53](https://github.com/supabase/sdk/commit/12ded530ad8933fe9cf66323dae4e99d26d8e681))
+
 ## [0.6.0](https://github.com/supabase/sdk/compare/typegen/v0.5.0...typegen/v0.6.0) (2026-12-10)
 
 
