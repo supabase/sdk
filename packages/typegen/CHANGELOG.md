@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0](https://github.com/supabase/sdk/compare/typegen/v0.5.0...typegen/v0.6.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **typegen:** read the supabase-py version from pyproject.toml and fail when it is unknown ([#416](https://github.com/supabase/sdk/issues/416))
+
+### Features
+
+* **typegen:** add a csharp language that runs supabase-typegen ([#428](https://github.com/supabase/sdk/issues/428)) ([1dff5ce](https://github.com/supabase/sdk/commit/1dff5cedd26ba489abc3716d2d4884d69232c8b2))
+
+
+### Bug Fixes
+
+* **typegen:** bump @supabase/postgrest-typegen to 0.10.0 ([f6b1589](https://github.com/supabase/sdk/commit/f6b1589f2ba0d88242b39cb93911be1090d5e4cd))
+* **typegen:** read the supabase-py version from pyproject.toml and fail when it is unknown ([#416](https://github.com/supabase/sdk/issues/416)) ([cba26c9](https://github.com/supabase/sdk/commit/cba26c98118b59b500907734aca8676267fb0638))
+
 ## [0.5.0](https://github.com/supabase/sdk/compare/typegen/v0.4.0...typegen/v0.5.0) (2026-12-02)
 
 

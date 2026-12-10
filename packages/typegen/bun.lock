@@ -5,7 +5,7 @@
     "": {
       "name": "@supabase/typegen",
       "dependencies": {
-        "@supabase/postgrest-typegen": "0.9.0",
+        "@supabase/postgrest-typegen": "0.10.0",
         "smol-toml": "^1.9.1",
       },
       "devDependencies": {
@@ -209,7 +209,7 @@
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
-    "@supabase/postgrest-typegen": ["@supabase/postgrest-typegen@0.9.0", "", { "dependencies": { "arktype": "2.2.10" }, "peerDependencies": { "oxfmt": ">=0.66.0 <0.82.0" }, "optionalPeers": ["oxfmt"] }, "sha512-CQZhsDBY2AbSOn6vQwRDZJh9lc0ZfQmeN8HYZGbe/rjKS1wB9OKC/qPwHw+LCGW+gT/wG7LyzRrfsntDov3tLw=="],
+    "@supabase/postgrest-typegen": ["@supabase/postgrest-typegen@0.10.0", "", { "dependencies": { "arktype": "2.2.10" }, "peerDependencies": { "oxfmt": ">=0.66.0 <0.82.0" }, "optionalPeers": ["oxfmt"] }, "sha512-LIW3yFZdWCGn81CAlS6vwjEGNG/EnkoHs11Dia5JHJKo1hlrJro8vGkBinC1Ln4RYPTXl9HH7NsoZXxSTvAYTQ=="],
 
     "@tsconfig/bun": ["@tsconfig/bun@1.0.12", "", {}, "sha512-/7sosWfGyWpPtJGwQtTcq8piOWZF8Xjy57lx//8MGBdn5a03Q6qcDTcZ9Zo3Qv3Ui764mp1HZiMlL+RYU6WarA=="],
 
