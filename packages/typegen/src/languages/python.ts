@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 import { generatePython } from "@supabase/postgrest-typegen";
 import { parse, TomlError } from "smol-toml";
@@ -18,6 +18,16 @@ const SUPABASE_PY = ["supabase", "postgrest"] as const;
 const PROBED = [...SUPABASE_PY, PACKAGE] as const;
 const PROBE = `import sys; sys.path[:] = [p for p in sys.path if p]; import importlib.metadata as m, json; print(json.dumps({n: next((d.version for d in m.distributions(name=n)), None) for n in ${JSON.stringify(PROBED)}}))`;
 const PYPROJECT = "pyproject.toml";
+const PROJECT_FILES = new Set([
+  PYPROJECT,
+  "uv.lock",
+  "poetry.lock",
+  "Pipfile",
+  "setup.cfg",
+  "setup.py",
+  "requirements",
+]);
+const REQUIREMENTS = /^requirements.*\.txt$/;
 /** A PEP 508 requirement: the name, optional extras, then the version specifier up to its markers or URL. */
 const PEP_508 =
   /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*\(?([^;@)]*)/;
@@ -48,6 +58,10 @@ export interface PythonDependencies {
   readonly isFile: (path: string) => Promise<boolean>;
   /** The contents of a text file, `undefined` when it cannot be read. */
   readonly readFile: (path: string) => Promise<string | undefined>;
+  /** The names of the entries in a directory, empty when it cannot be read. */
+  readonly listDirectory: (path: string) => Promise<readonly string[]>;
+  /** Notices the user should see on stderr. */
+  readonly log: (message: string) => void;
 }
 
 const isFile = async (path: string): Promise<boolean> => {
@@ -63,6 +77,14 @@ const readText = async (path: string): Promise<string | undefined> => {
     return await readFile(path, "utf8");
   } catch {
     return undefined;
+  }
+};
+
+const listDirectory = async (path: string): Promise<readonly string[]> => {
+  try {
+    return await readdir(path);
+  } catch {
+    return [];
   }
 };
 
@@ -84,6 +106,12 @@ function* ancestors(path: Path, start: string): Generator<string> {
   }
 }
 
+interface Interpreter {
+  readonly command: string;
+  /** `false` for the interpreter on PATH, which says nothing about a project. */
+  readonly ofProject: boolean;
+}
+
 /**
  * The interpreter of the project in `host.cwd`: the active virtual
  * environment, else the nearest `.venv` in `cwd` or a parent, else the
@@ -92,7 +120,7 @@ function* ancestors(path: Path, start: string): Generator<string> {
 async function findInterpreter(
   host: Host,
   { platform, isFile }: PythonDependencies,
-): Promise<string> {
+): Promise<Interpreter> {
   const windows = platform === "win32";
   const path = pathFor(platform);
   const executable = windows
@@ -102,16 +130,32 @@ async function findInterpreter(
   if (virtualEnv) {
     const candidate = path.join(virtualEnv, executable);
     if (await isFile(candidate)) {
-      return candidate;
+      return { command: candidate, ofProject: true };
     }
   }
   for (const directory of ancestors(path, host.cwd)) {
     const candidate = path.join(directory, ".venv", executable);
     if (await isFile(candidate)) {
-      return candidate;
+      return { command: candidate, ofProject: true };
     }
   }
-  return windows ? "python" : "python3";
+  return { command: windows ? "python" : "python3", ofProject: false };
+}
+
+/** Whether `host.cwd` or a parent holds a file that only a Python project has. */
+async function inProject(
+  host: Host,
+  { platform, listDirectory }: PythonDependencies,
+): Promise<boolean> {
+  for (const directory of ancestors(pathFor(platform), host.cwd)) {
+    const names = await listDirectory(directory);
+    if (
+      names.some((name) => PROJECT_FILES.has(name) || REQUIREMENTS.test(name))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const parseInstalled = (stdout: string): Installed | undefined => {
@@ -314,7 +358,8 @@ async function readPyproject(
  * supabase-py 2 gets the bundled v2 generator. With `supabase_typegen`
  * installed it runs `python -m supabase_typegen`, which generates the v3
  * typed API. supabase-py 3 without it, and a project whose supabase-py
- * version is unknown, fail with a hint. A host without `spawn` always gets the
+ * version is unknown, fail with a hint. Outside a Python project the bundled
+ * v2 generator runs with a notice. A host without `spawn` always gets the
  * bundled v2 generator, which is why the entry is in-process.
  */
 export function createPython(
@@ -322,6 +367,8 @@ export function createPython(
     platform: process.platform,
     isFile,
     readFile: readText,
+    listDirectory,
+    log: (message) => process.stderr.write(`${message}\n`),
   },
 ): TypegenLanguage {
   return inProcessLanguage(LANGUAGE, [], async (metadata, _options, host) => {
@@ -329,7 +376,10 @@ export function createPython(
     if (spawn === undefined) {
       return generatePython(metadata);
     }
-    const interpreter = await findInterpreter(host, dependencies);
+    const { command: interpreter, ofProject } = await findInterpreter(
+      host,
+      dependencies,
+    );
     const installed = await probe(interpreter, host, spawn);
     const name = SUPABASE_PY.find(
       (candidate) => installed?.[candidate] !== undefined,
@@ -366,6 +416,12 @@ export function createPython(
             : `it is not installed for \`${interpreter}\``
         }. ${INSTALL_HINT}`,
       });
+    }
+    if (!ofProject && !(await inProject(host, dependencies))) {
+      dependencies.log(
+        `No Python project was found in ${host.cwd} or a parent, so the types target supabase-py 2. For supabase-py 3, run \`uv add --dev ${PACKAGE}\` in the project and generate from there.`,
+      );
+      return generatePython(metadata);
     }
     throw new ToolNotInstalledError({
       language: LANGUAGE,

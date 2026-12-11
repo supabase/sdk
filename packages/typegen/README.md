@@ -207,12 +207,18 @@ declarations whose majors disagree leave the version unknown. Then:
 | 2.x                                               | the bundled `generatePython` (v2 output)                                   |
 | 3.x or unknown, with `supabase_typegen` installed | `python -m supabase_typegen` with the document on stdin (v3 output)        |
 | 3.x without `supabase_typegen`                    | `ToolNotInstalledError` with the hint `uv add --dev supabase_typegen`      |
-| unknown, without `supabase_typegen`               | `ToolNotInstalledError` asking to generate from the Python project         |
+| unknown in a Python project                       | `ToolNotInstalledError` asking to generate from the Python project         |
+| unknown outside a Python project                  | the bundled `generatePython` (v2 output) and a notice on stderr            |
 | any, on a host without `spawn`                    | the bundled `generatePython`, so postgres-meta's hosted route is unchanged |
 
-`supabase` decides over `postgrest`, and an installed version over a declared
-one. Since the entry always works without `spawn`, it stays `inProcess`. Exit
-`65` from `supabase_typegen` is a rejected document.
+A Python project is the active virtual environment, a `.venv` in `cwd` or a
+parent, or a `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock`,
+`Pipfile`, `setup.cfg`, `setup.py` or a `requirements` folder there. `python3`
+on PATH alone is not one, so `npx supabase gen types --lang python` keeps
+working without any Python setup. `supabase` decides over `postgrest`, and an
+installed version over a declared one. Since the entry always works without
+`spawn`, it stays `inProcess`. Exit `65` from `supabase_typegen` is a rejected
+document.
 
 ## Using the registry
 
@@ -330,8 +336,8 @@ Every failure the registry raises extends `TypegenError` and carries the
   out-of-process generator needs is missing in `cwd`. For Dart that is either
   the Dart SDK or the `supabase_typegen` dev dependency of the project. Python
   raises it for a missing `supabase_typegen` in a supabase-py 3 project, and
-  with `tool: "supabase-py"` when the project's supabase-py version cannot be
-  found.
+  with `tool: "supabase-py"` when the supabase-py version of a Python project
+  cannot be found.
 - `ToolFailedError` (`command`, `exitCode`, `stderr`): the tool exited
   unsuccessfully; the message includes its stderr.
 - `MetadataRejectedError` (extends `ToolFailedError`, adds `version`): the tool

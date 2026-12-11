@@ -52,16 +52,21 @@ function setup(
     readonly platform?: string;
     readonly files?: readonly string[];
     readonly texts?: Readonly<Record<string, string>>;
+    readonly directories?: Readonly<Record<string, readonly string[]>>;
     readonly cwd?: string;
     readonly env?: Record<string, string>;
   } = {},
 ) {
   const files = new Set(overrides.files);
   const texts = new Map(Object.entries(overrides.texts ?? {}));
+  const directories = new Map(Object.entries(overrides.directories ?? {}));
+  const logs: string[] = [];
   const python = createPython({
     platform: overrides.platform ?? "linux",
     isFile: async (path) => files.has(path),
     readFile: async (path) => texts.get(path),
+    listDirectory: async (path) => directories.get(path) ?? [],
+    log: (message) => logs.push(message),
   });
   const host = createFakeHost(respond, {
     ...(overrides.cwd ? { cwd: overrides.cwd } : {}),
@@ -69,6 +74,7 @@ function setup(
   });
   return {
     host,
+    logs,
     generate: () => python.generate(unsortedMetadata, {}, host),
   };
 }
@@ -90,6 +96,8 @@ describe("python", () => {
       platform: "linux",
       isFile: async () => true,
       readFile: async () => pyproject("supabase>=3.0.0"),
+      listDirectory: async () => [],
+      log: () => {},
     }).generate(unsortedMetadata, {}, host);
     expect(output).toBe(bundled);
   });
@@ -324,6 +332,7 @@ describe("python", () => {
   test("fails when neither the environment nor pyproject.toml has supabase-py", async () => {
     const { generate } = setup(project({}), {
       texts: { "/projects/app/pyproject.toml": pyproject("httpx>=0.28") },
+      directories: { "/projects/app": ["pyproject.toml"] },
     });
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
@@ -337,6 +346,7 @@ describe("python", () => {
   test("fails when pyproject.toml declares supabase without a version", async () => {
     const { generate } = setup(project({}), {
       texts: { "/projects/app/pyproject.toml": pyproject("supabase") },
+      directories: { "/projects/app": ["pyproject.toml"] },
     });
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
@@ -347,10 +357,70 @@ describe("python", () => {
     );
   });
 
-  test("fails when no interpreter is on PATH and there is no pyproject.toml", async () => {
-    const { host, generate } = setup(() => {
+  test("uses the bundled generator with a notice outside a Python project", async () => {
+    const { host, logs, generate } = setup(project({}));
+    expect(await generate()).toBe(bundled);
+    expect(logs).toEqual([
+      `No Python project was found in ${host.cwd} or a parent, so the types target supabase-py 2. For supabase-py 3, run \`uv add --dev supabase_typegen\` in the project and generate from there.`,
+    ]);
+  });
+
+  test("uses the bundled generator outside a Python project without an interpreter", async () => {
+    const { logs, generate } = setup(() => {
       throw commandNotFound("python3");
     });
+    expect(await generate()).toBe(bundled);
+    expect(logs).toHaveLength(1);
+  });
+
+  test("uses the bundled generator outside a Python project when the probe fails", async () => {
+    const { logs, generate } = setup(() =>
+      result(
+        1,
+        "",
+        "ModuleNotFoundError: No module named 'importlib.metadata'",
+      ),
+    );
+    expect(await generate()).toBe(bundled);
+    expect(logs).toHaveLength(1);
+  });
+
+  test("logs nothing when the version is known", async () => {
+    const { logs, generate } = setup(project({ supabase: "2.34.0" }));
+    expect(await generate()).toBe(bundled);
+    expect(logs).toEqual([]);
+  });
+
+  for (const file of [
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "uv.lock",
+    "poetry.lock",
+    "Pipfile",
+    "setup.cfg",
+    "setup.py",
+    "requirements",
+  ]) {
+    test(`fails in a Python project with ${file} and an unknown version`, async () => {
+      const { logs, generate } = setup(project({}), {
+        cwd: "/projects/app/scripts",
+        directories: { "/projects/app": ["README.md", file] },
+      });
+      const error = await rejection(generate());
+      expect(error).toBeInstanceOf(ToolNotInstalledError);
+      expect((error as ToolNotInstalledError).tool).toBe("supabase-py");
+      expect(logs).toEqual([]);
+    });
+  }
+
+  test("fails in a Python project without an interpreter", async () => {
+    const { host, generate } = setup(
+      () => {
+        throw commandNotFound("python3");
+      },
+      { directories: { "/projects/app": ["requirements.txt"] } },
+    );
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
     expect((error as ToolNotInstalledError).message).toStartWith(
@@ -358,19 +428,32 @@ describe("python", () => {
     );
   });
 
-  test("fails when the probe fails and there is no pyproject.toml", async () => {
-    const { generate } = setup(() =>
-      result(
-        1,
-        "",
-        "ModuleNotFoundError: No module named 'importlib.metadata'",
-      ),
-    );
+  test("fails in a .venv without supabase-py", async () => {
+    const { generate } = setup(project({}), {
+      files: ["/projects/.venv/bin/python"],
+    });
     const error = await rejection(generate());
     expect(error).toBeInstanceOf(ToolNotInstalledError);
     expect((error as ToolNotInstalledError).message).toStartWith(
-      "No Python interpreter",
+      "Neither supabase nor postgrest is installed for `/projects/.venv/bin/python`",
     );
+  });
+
+  test("fails in an active virtual environment without supabase-py", async () => {
+    const { generate } = setup(project({}), {
+      files: ["/envs/app/bin/python"],
+      env: { VIRTUAL_ENV: "/envs/app" },
+    });
+    expect(await rejection(generate())).toBeInstanceOf(ToolNotInstalledError);
+  });
+
+  test("finds a Python project with the Windows path layout", async () => {
+    const { generate } = setup(project({}), {
+      platform: "win32",
+      cwd: "C:\\projects\\app",
+      directories: { "C:\\projects\\app": ["uv.lock"] },
+    });
+    expect(await rejection(generate())).toBeInstanceOf(ToolNotInstalledError);
   });
 
   test("passes an abort through", async () => {
