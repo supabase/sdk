@@ -218,6 +218,26 @@ with `@notNull`. A document produced before the field was added has no
 `is_nullable` on these columns, which reads as `true`. The bundled TypeScript
 generator types these columns as they were typed before.
 
+### Columns a trigger fills (`@hasDefault`)
+
+`introspect()` sets `has_default` on every column. It is `true` when the column
+has a `DEFAULT`, or when a line of its comment holds only `@hasDefault`. The
+catalog does not record which columns a `BEFORE INSERT` trigger sets, so a
+`NOT NULL` column that a trigger fills needs the directive to become optional in
+the insert types:
+
+```sql
+comment on column asset_values.fx_rate is '@hasDefault';
+comment on column asset_values.contribution_brl is
+  E'Computed from the transfer unless sent.\n@hasDefault';
+```
+
+The directive changes only the insert types. It is case-sensitive, and the
+comment is passed through unchanged. A document produced before the field was
+added has no `has_default`. The bundled generators then read
+`default_value !== null`, as they did before. An insert that leaves out a marked
+column that nothing fills fails in the database with `23502`.
+
 ### The contract on its own (`/types`)
 
 `@supabase/postgrest-typegen/types` serves the `GeneratorMetadata` interfaces,
