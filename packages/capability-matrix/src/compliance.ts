@@ -1,3 +1,4 @@
+import { parse } from "yaml";
 import { LANGUAGES, STATUSES } from "./types.js";
 import type { ComplianceMap, Language, LoadedArea, Status } from "./types.js";
 
@@ -205,6 +206,25 @@ export function lenientCompliance(
     else features[id] = value;
   }
   return { map: normalizeCompliance({ ...raw, features }), dropped };
+}
+
+/** Parses a compliance file, or returns why it cannot be read at all. */
+export function parseCompliance(content: string): RawCompliance | string {
+  let doc: unknown;
+  try {
+    doc = parse(content);
+  } catch (e) {
+    return `YAML parse error: ${(e as Error).message.split("\n")[0]}`;
+  }
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) {
+    return "not a YAML mapping";
+  }
+  // An empty `features:` parses as null; validateCompliance reads it as {}.
+  const features = (doc as RawCompliance).features ?? {};
+  if (typeof features !== "object" || Array.isArray(features)) {
+    return "features is not a map";
+  }
+  return { ...(doc as RawCompliance), features };
 }
 
 export function collectFeatureIds(areas: LoadedArea[]): Set<string> {

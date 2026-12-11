@@ -7,6 +7,7 @@ import {
   findMissingFeatureIds,
   findUnknownFeatureIds,
   lenientCompliance,
+  parseCompliance,
   getApiCoverageMode,
   TOP_LEVEL_SUPPORTING,
 } from "../src/compliance";
@@ -632,5 +633,21 @@ describe("lenientCompliance", () => {
       '"auth.a.three": symbols must be an array of strings',
       'unknown feature id "Auth"',
     ]);
+  });
+});
+
+describe("parseCompliance", () => {
+  it("reads an empty features map as {}", () => {
+    expect(parseCompliance("sdk: python\nfeatures:\n")).toEqual({
+      sdk: "python",
+      features: {},
+    });
+  });
+
+  it("rejects files that are not a mapping with a features map", () => {
+    expect(parseCompliance("")).toBe("not a YAML mapping");
+    expect(parseCompliance("[]")).toBe("not a YAML mapping");
+    expect(parseCompliance("features: [a]")).toBe("features is not a map");
+    expect(parseCompliance("features: [")).toStartWith("YAML parse error");
   });
 });

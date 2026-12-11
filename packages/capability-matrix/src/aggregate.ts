@@ -1,10 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { parse } from "yaml";
 import { loadAreas } from "./load.js";
-import { collectFeatureIds, lenientCompliance } from "./compliance.js";
-import type { RawCompliance } from "./compliance.js";
+import {
+  collectFeatureIds,
+  lenientCompliance,
+  parseCompliance,
+} from "./compliance.js";
 import { computeParity } from "./report.js";
 import type { ComplianceFile, ComplianceMap, Language } from "./types.js";
 import { fetchComplianceFile } from "./fetch-compliance.js";
@@ -44,19 +46,9 @@ async function main(): Promise<void> {
       continue;
     }
 
-    let raw: RawCompliance;
-    try {
-      raw = parse(content) as RawCompliance;
-    } catch (e) {
-      console.error(
-        `${language}: YAML parse error in ${slug}: ${(e as Error).message}`,
-      );
-      errorCount++;
-      continue;
-    }
-
-    if (typeof raw !== "object" || raw === null) {
-      console.error(`${language}: ${slug} is not a YAML mapping — skipping`);
+    const raw = parseCompliance(content);
+    if (typeof raw === "string") {
+      console.error(`${language}: ${slug}: ${raw} — skipping`);
       errorCount++;
       continue;
     }
