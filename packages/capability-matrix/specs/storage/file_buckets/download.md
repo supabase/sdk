@@ -53,6 +53,8 @@ download, which returns the status and the `Content-Range` header.
 
 ## Related
 
+- [Access Bucket](./access_bucket.md): how the SDK encodes the bucket ID and the
+  object key in the request path
 - [Download File as Stream](./download_as_stream.md): the range format and the
   error mapping this capability shares, and the download to use when a caller
   handles a 200 to a ranged request

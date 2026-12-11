@@ -31,6 +31,8 @@ Standard file bucket.
 
 ## Related
 
+- [Access Bucket](access_bucket.md): how the SDK encodes the bucket ID in the
+  request path
 - [Update Bucket Lifecycle](update_bucket_lifecycle.md)
 - [Delete Bucket Lifecycle](delete_bucket_lifecycle.md)
 - [Bucket Versioning Status](bucket_versioning_status.md) — noncurrent-version
