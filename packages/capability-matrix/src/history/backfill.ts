@@ -1,9 +1,8 @@
 import { parse } from "yaml";
-import { collectFeatureIds, normalizeCompliance } from "../compliance.js";
+import { collectFeatureIds, lenientCompliance } from "../compliance.js";
 import type { RawCompliance } from "../compliance.js";
 import { computeParity } from "../report.js";
-import { STATUSES } from "../types.js";
-import type { ComplianceMap, Language, LoadedArea, Status } from "../types.js";
+import type { ComplianceMap, Language, LoadedArea } from "../types.js";
 import { dayDate, dayNumber } from "./payload.js";
 import type { DayState } from "./payload.js";
 import { buildDayState } from "./record.js";
@@ -128,29 +127,4 @@ function parseRaw(content: string): RawCompliance | string {
     return "features is not a map";
   }
   return { ...(doc as RawCompliance), features };
-}
-
-/**
- * Normalizes a compliance file, dropping the entries a strict validation
- * would reject the whole file for: unknown feature IDs and unknown statuses.
- */
-export function lenientCompliance(
-  raw: RawCompliance,
-  knownIds: Set<string>,
-): { map: ComplianceMap; dropped: string[] } {
-  const features: RawCompliance["features"] = {};
-  const dropped: string[] = [];
-  for (const [id, value] of Object.entries(raw.features ?? {})) {
-    if (!knownIds.has(id)) {
-      dropped.push(`unknown feature id "${id}"`);
-      continue;
-    }
-    const status = typeof value === "string" ? value : value?.status;
-    if (!STATUSES.includes(status as Status)) {
-      dropped.push(`"${id}" with unknown status "${String(status)}"`);
-      continue;
-    }
-    features[id] = value;
-  }
-  return { map: normalizeCompliance({ ...raw, features }), dropped };
 }

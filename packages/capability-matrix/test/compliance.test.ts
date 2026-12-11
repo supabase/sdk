@@ -5,6 +5,8 @@ import {
   collectFeatureIds,
   buildSymbolIndex,
   findMissingFeatureIds,
+  findUnknownFeatureIds,
+  lenientCompliance,
   getApiCoverageMode,
   TOP_LEVEL_SUPPORTING,
 } from "../src/compliance";
@@ -580,6 +582,23 @@ describe("findMissingFeatureIds", () => {
   });
 });
 
+describe("findUnknownFeatureIds", () => {
+  it("returns declared ids the registry does not have, sorted", () => {
+    const raw = {
+      sdk: "javascript",
+      features: {
+        "storage.zeta.gone": "implemented",
+        "auth.sign_up": "implemented",
+        "storage.alpha.gone": "not_implemented",
+      },
+    };
+    expect(findUnknownFeatureIds(raw, knownIds)).toEqual([
+      "storage.alpha.gone",
+      "storage.zeta.gone",
+    ]);
+  });
+});
+
 describe("collectFeatureIds", () => {
   it("collects all feature ids from loaded areas", () => {
     const loaded = areas(["auth.sign_up", "auth.sign_in_with_password"]);
@@ -587,5 +606,28 @@ describe("collectFeatureIds", () => {
     expect(ids.has("auth.sign_up")).toBe(true);
     expect(ids.has("auth.sign_in_with_password")).toBe(true);
     expect(ids.size).toBe(2);
+  });
+});
+
+describe("lenientCompliance", () => {
+  it("drops unknown feature IDs and statuses instead of rejecting the file", () => {
+    const { map, dropped } = lenientCompliance(
+      {
+        sdk: "kotlin",
+        features: {
+          "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
+          "auth.a.two": "not-implemented",
+          Auth: "implemented",
+        },
+      },
+      new Set(["auth.a.one", "auth.a.two"]),
+    );
+    expect(map).toEqual({
+      "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
+    });
+    expect(dropped).toEqual([
+      '"auth.a.two" with unknown status "not-implemented"',
+      'unknown feature id "Auth"',
+    ]);
   });
 });

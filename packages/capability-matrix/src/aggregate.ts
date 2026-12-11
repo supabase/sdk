@@ -3,11 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { loadAreas } from "./load.js";
-import {
-  validateCompliance,
-  normalizeCompliance,
-  collectFeatureIds,
-} from "./compliance.js";
+import { collectFeatureIds, lenientCompliance } from "./compliance.js";
 import type { RawCompliance } from "./compliance.js";
 import { computeParity } from "./report.js";
 import type { ComplianceFile, ComplianceMap, Language } from "./types.js";
@@ -59,20 +55,12 @@ async function main(): Promise<void> {
       continue;
     }
 
-    const findings = validateCompliance(raw, knownIds);
-    if (findings.length > 0) {
-      for (const f of findings)
-        console.error(`${language} (${slug}): ${f.message}`);
-      console.error(
-        `${language}: skipping ${slug} due to ${findings.length} error(s)`,
-      );
-      errorCount++;
-      continue;
-    }
-
-    result[language] = normalizeCompliance(raw);
+    const { map, dropped } = lenientCompliance(raw, knownIds);
+    for (const reason of dropped)
+      console.log(`::warning::${language} (${slug}): dropped ${reason}`);
+    result[language] = map;
     console.log(
-      `${language}: ${Object.keys(result[language]!).length} features loaded from ${slug}`,
+      `${language}: ${Object.keys(map).length} features loaded from ${slug}`,
     );
   }
 

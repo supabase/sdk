@@ -179,6 +179,31 @@ export function normalizeCompliance(raw: RawCompliance): ComplianceMap {
   return map;
 }
 
+/**
+ * Normalizes a compliance file, dropping the entries a strict validation
+ * would reject the whole file for: unknown feature IDs and unknown statuses.
+ */
+export function lenientCompliance(
+  raw: RawCompliance,
+  knownIds: Set<string>,
+): { map: ComplianceMap; dropped: string[] } {
+  const features: RawCompliance["features"] = {};
+  const dropped: string[] = [];
+  for (const [id, value] of Object.entries(raw.features ?? {})) {
+    if (!knownIds.has(id)) {
+      dropped.push(`unknown feature id "${id}"`);
+      continue;
+    }
+    const status = typeof value === "string" ? value : value?.status;
+    if (!STATUSES.includes(status as Status)) {
+      dropped.push(`"${id}" with unknown status "${String(status)}"`);
+      continue;
+    }
+    features[id] = value;
+  }
+  return { map: normalizeCompliance({ ...raw, features }), dropped };
+}
+
 export function collectFeatureIds(areas: LoadedArea[]): Set<string> {
   const ids = new Set<string>();
   for (const { area } of areas) {
@@ -195,6 +220,15 @@ export function findMissingFeatureIds(
 ): string[] {
   const declared = new Set(Object.keys(raw.features ?? {}));
   return [...knownIds].filter((id) => !declared.has(id)).sort();
+}
+
+export function findUnknownFeatureIds(
+  raw: RawCompliance,
+  knownIds: Set<string>,
+): string[] {
+  return Object.keys(raw.features ?? {})
+    .filter((id) => !knownIds.has(id))
+    .sort();
 }
 
 // Returns a map from SDK symbol name → capability matrix feature ID, covering
