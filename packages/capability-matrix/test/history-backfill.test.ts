@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { lenientCompliance, planBackfill } from "../src/history/backfill";
+import { planBackfill } from "../src/history/backfill";
 import type { RegistryVersion } from "../src/history/backfill";
 import { buildDayState } from "../src/history/record";
 import type { LoadedArea } from "../src/types";
@@ -118,29 +118,6 @@ describe("planBackfill", () => {
       states: [],
       problems: [],
     });
-  });
-});
-
-describe("lenientCompliance", () => {
-  it("drops unknown feature IDs and statuses instead of rejecting the file", () => {
-    const { map, dropped } = lenientCompliance(
-      {
-        sdk: "kotlin",
-        features: {
-          "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
-          "auth.a.two": "not-implemented",
-          Auth: "implemented",
-        },
-      },
-      new Set(["auth.a.one", "auth.a.two"]),
-    );
-    expect(map).toEqual({
-      "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
-    });
-    expect(dropped).toEqual([
-      '"auth.a.two" with unknown status "not-implemented"',
-      'unknown feature id "Auth"',
-    ]);
   });
 });
 

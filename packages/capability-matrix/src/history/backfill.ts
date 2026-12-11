@@ -1,9 +1,11 @@
-import { parse } from "yaml";
-import { collectFeatureIds, normalizeCompliance } from "../compliance.js";
+import {
+  collectFeatureIds,
+  lenientCompliance,
+  parseCompliance,
+} from "../compliance.js";
 import type { RawCompliance } from "../compliance.js";
 import { computeParity } from "../report.js";
-import { STATUSES } from "../types.js";
-import type { ComplianceMap, Language, LoadedArea, Status } from "../types.js";
+import type { ComplianceMap, Language, LoadedArea } from "../types.js";
 import { dayDate, dayNumber } from "./payload.js";
 import type { DayState } from "./payload.js";
 import { buildDayState } from "./record.js";
@@ -74,7 +76,7 @@ export function planBackfill(
         continue;
       }
       if (!parsed.has(version.sha))
-        parsed.set(version.sha, parseRaw(version.content));
+        parsed.set(version.sha, parseCompliance(version.content));
       const raw = parsed.get(version.sha)!;
       if (typeof raw === "string") {
         problems.add(`${where}: ${raw}, previous day carried forward`);
@@ -112,45 +114,4 @@ function lastBy<T extends { date: string }>(
     found = v;
   }
   return found;
-}
-
-function parseRaw(content: string): RawCompliance | string {
-  let doc: unknown;
-  try {
-    doc = parse(content);
-  } catch (e) {
-    return `YAML parse error: ${(e as Error).message.split("\n")[0]}`;
-  }
-  if (typeof doc !== "object" || doc === null) return "not a YAML mapping";
-  // An empty `features:` parses as null; validateCompliance reads it as {}.
-  const features = (doc as RawCompliance).features ?? {};
-  if (typeof features !== "object" || Array.isArray(features)) {
-    return "features is not a map";
-  }
-  return { ...(doc as RawCompliance), features };
-}
-
-/**
- * Normalizes a compliance file, dropping the entries a strict validation
- * would reject the whole file for: unknown feature IDs and unknown statuses.
- */
-export function lenientCompliance(
-  raw: RawCompliance,
-  knownIds: Set<string>,
-): { map: ComplianceMap; dropped: string[] } {
-  const features: RawCompliance["features"] = {};
-  const dropped: string[] = [];
-  for (const [id, value] of Object.entries(raw.features ?? {})) {
-    if (!knownIds.has(id)) {
-      dropped.push(`unknown feature id "${id}"`);
-      continue;
-    }
-    const status = typeof value === "string" ? value : value?.status;
-    if (!STATUSES.includes(status as Status)) {
-      dropped.push(`"${id}" with unknown status "${String(status)}"`);
-      continue;
-    }
-    features[id] = value;
-  }
-  return { map: normalizeCompliance({ ...raw, features }), dropped };
 }
