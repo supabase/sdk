@@ -14,6 +14,7 @@ import { checkDrift } from "../src/drift-check";
 import { checkNewSymbols } from "../src/api-check";
 import type { ParsedSymbol } from "../src/normalize-typedoc";
 import type { LoadedArea } from "../src/types";
+import type { RawCompliance } from "../src/compliance";
 
 function areas(ids: string[]): LoadedArea[] {
   return [
@@ -610,23 +611,25 @@ describe("collectFeatureIds", () => {
 });
 
 describe("lenientCompliance", () => {
-  it("drops unknown feature IDs and statuses instead of rejecting the file", () => {
+  it("drops the entries strict validation rejects instead of the whole file", () => {
     const { map, dropped } = lenientCompliance(
       {
         sdk: "kotlin",
         features: {
           "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
           "auth.a.two": "not-implemented",
+          "auth.a.three": { status: "implemented", symbols: "Auth.three" },
           Auth: "implemented",
         },
-      },
-      new Set(["auth.a.one", "auth.a.two"]),
+      } as unknown as RawCompliance,
+      new Set(["auth.a.one", "auth.a.two", "auth.a.three"]),
     );
     expect(map).toEqual({
       "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
     });
     expect(dropped).toEqual([
-      '"auth.a.two" with unknown status "not-implemented"',
+      '"auth.a.two": unknown status "not-implemented"',
+      '"auth.a.three": symbols must be an array of strings',
       'unknown feature id "Auth"',
     ]);
   });

@@ -97,7 +97,7 @@ jobs:
             done < new_ids.txt
           fi
           if [ -s removed_ids.txt ]; then
-            body="${body}"$'\n'"Removed, since the registry no longer has them:"$'\n\n'
+            body="${body}"$'\n'"Removed, since the registry no longer has them. If one was renamed, move its status, note and symbols to the new ID before merging:"$'\n\n'
             while IFS= read -r feature_id; do
               body="${body}- \`${feature_id}\`"$'\n'
             done < removed_ids.txt

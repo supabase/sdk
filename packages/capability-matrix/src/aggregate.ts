@@ -55,6 +55,12 @@ async function main(): Promise<void> {
       continue;
     }
 
+    if (typeof raw !== "object" || raw === null) {
+      console.error(`${language}: ${slug} is not a YAML mapping — skipping`);
+      errorCount++;
+      continue;
+    }
+
     const { map, dropped } = lenientCompliance(raw, knownIds);
     for (const reason of dropped)
       console.log(`::warning::${language} (${slug}): dropped ${reason}`);

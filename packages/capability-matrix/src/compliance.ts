@@ -82,6 +82,60 @@ function checkNoPublicSymbols(
   }
 }
 
+function validateEntry(
+  id: string,
+  value: RawValue,
+  knownIds: Set<string>,
+): ComplianceFinding[] {
+  const findings: ComplianceFinding[] = [];
+  if (!knownIds.has(id)) {
+    findings.push({ level: "error", message: `unknown feature id "${id}"` });
+    return findings;
+  }
+
+  let status: string;
+  let note: string | undefined;
+
+  if (typeof value === "string") {
+    status = value;
+  } else if (typeof value === "object" && value !== null) {
+    status = value.status ?? "";
+    note = value.note;
+  } else {
+    findings.push({
+      level: "error",
+      message: `"${id}": invalid entry — must be a status string or {status, note} object`,
+    });
+    return findings;
+  }
+
+  if (!STATUSES.includes(status as Status)) {
+    findings.push({
+      level: "error",
+      message: `"${id}": unknown status "${status}"`,
+    });
+  }
+
+  if (status === "partially_implemented" && !note) {
+    findings.push({
+      level: "error",
+      message: `"${id}": partially_implemented requires a note`,
+    });
+  }
+
+  if (typeof value === "object" && value !== null) {
+    checkNoPublicSymbols(id, value, findings);
+    checkSymbolList(value.symbols, "symbols", `"${id}"`, findings);
+    checkSymbolList(
+      value.supporting_symbols,
+      "supporting_symbols",
+      `"${id}"`,
+      findings,
+    );
+  }
+  return findings;
+}
+
 export function validateCompliance(
   raw: RawCompliance,
   knownIds: Set<string>,
@@ -110,51 +164,7 @@ export function validateCompliance(
   );
 
   for (const [id, value] of Object.entries(raw.features ?? {})) {
-    if (!knownIds.has(id)) {
-      findings.push({ level: "error", message: `unknown feature id "${id}"` });
-      continue;
-    }
-
-    let status: string;
-    let note: string | undefined;
-
-    if (typeof value === "string") {
-      status = value;
-    } else if (typeof value === "object" && value !== null) {
-      status = value.status ?? "";
-      note = value.note;
-    } else {
-      findings.push({
-        level: "error",
-        message: `"${id}": invalid entry — must be a status string or {status, note} object`,
-      });
-      continue;
-    }
-
-    if (!STATUSES.includes(status as Status)) {
-      findings.push({
-        level: "error",
-        message: `"${id}": unknown status "${status}"`,
-      });
-    }
-
-    if (status === "partially_implemented" && !note) {
-      findings.push({
-        level: "error",
-        message: `"${id}": partially_implemented requires a note`,
-      });
-    }
-
-    if (typeof value === "object" && value !== null) {
-      checkNoPublicSymbols(id, value, findings);
-      checkSymbolList(value.symbols, "symbols", `"${id}"`, findings);
-      checkSymbolList(
-        value.supporting_symbols,
-        "supporting_symbols",
-        `"${id}"`,
-        findings,
-      );
-    }
+    findings.push(...validateEntry(id, value, knownIds));
   }
 
   return findings;
@@ -181,7 +191,7 @@ export function normalizeCompliance(raw: RawCompliance): ComplianceMap {
 
 /**
  * Normalizes a compliance file, dropping the entries a strict validation
- * would reject the whole file for: unknown feature IDs and unknown statuses.
+ * would reject the whole file for.
  */
 export function lenientCompliance(
   raw: RawCompliance,
@@ -190,16 +200,9 @@ export function lenientCompliance(
   const features: RawCompliance["features"] = {};
   const dropped: string[] = [];
   for (const [id, value] of Object.entries(raw.features ?? {})) {
-    if (!knownIds.has(id)) {
-      dropped.push(`unknown feature id "${id}"`);
-      continue;
-    }
-    const status = typeof value === "string" ? value : value?.status;
-    if (!STATUSES.includes(status as Status)) {
-      dropped.push(`"${id}" with unknown status "${String(status)}"`);
-      continue;
-    }
-    features[id] = value;
+    const findings = validateEntry(id, value, knownIds);
+    if (findings.length > 0) dropped.push(...findings.map((f) => f.message));
+    else features[id] = value;
   }
   return { map: normalizeCompliance({ ...raw, features }), dropped };
 }

@@ -51,31 +51,41 @@ export function syncCompliance(
 type Item = Pair<unknown, unknown>;
 
 function keyOf(pair: Item): string | undefined {
-  return isScalar(pair.key) && typeof pair.key.value === "string"
-    ? pair.key.value
-    : undefined;
+  return isScalar(pair.key) ? String(pair.key.value) : undefined;
+}
+
+function groupOf(id: string): string {
+  return id.slice(0, id.lastIndexOf(".") + 1);
 }
 
 type Commented = { commentBefore?: string | null };
 
 /**
- * A comment above a removed entry usually heads its section, so it moves to
- * the next kept entry unless that entry starts a section of its own.
+ * A comment above a removed entry moves to the next kept entry of the same
+ * group, so a section header survives while its group does.
  */
 function removeIds(items: Item[], ids: Set<string>): void {
-  let pendingComment: string | undefined;
+  let pending: { comment: string; group: string } | undefined;
   const kept: Item[] = [];
   for (const pair of items) {
     const key = pair.key as Commented | null;
     const id = keyOf(pair);
     if (id !== undefined && ids.has(id)) {
-      pendingComment ??= key?.commentBefore ?? undefined;
+      if (!pending && key?.commentBefore) {
+        pending = { comment: key.commentBefore, group: groupOf(id) };
+      }
       continue;
     }
-    if (pendingComment !== undefined && key && !key.commentBefore) {
-      key.commentBefore = pendingComment;
+    if (
+      pending &&
+      key &&
+      !key.commentBefore &&
+      id !== undefined &&
+      groupOf(id) === pending.group
+    ) {
+      key.commentBefore = pending.comment;
     }
-    pendingComment = undefined;
+    pending = undefined;
     kept.push(pair);
   }
   items.splice(0, items.length, ...kept);
@@ -88,8 +98,8 @@ function insertIds(
 ): string[] {
   const byPrefix = new Map<string, string[]>();
   for (const id of ids) {
-    const prefix = id.slice(0, id.lastIndexOf(".") + 1);
-    byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), id]);
+    const group = groupOf(id);
+    byPrefix.set(group, [...(byPrefix.get(group) ?? []), id]);
   }
 
   const insertions: { index: number; ids: string[] }[] = [];

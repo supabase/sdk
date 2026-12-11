@@ -111,6 +111,25 @@ features:
     );
   });
 
+  it("drops the comment of a removed group instead of moving it to another", () => {
+    const text = `sdk: python
+features:
+  auth.sign_in.password: implemented
+  auth.sign_in.otp: implemented
+  storage.buckets.create: implemented
+  storage.buckets.delete: implemented
+  # storage iceberg
+  storage.iceberg.create: implemented
+  functions.invoke.invoke: implemented
+`;
+    expect(syncCompliance(text, known).text).toBe(
+      text.replace(
+        "  # storage iceberg\n  storage.iceberg.create: implemented\n",
+        "",
+      ),
+    );
+  });
+
   it("rejects invalid YAML", () => {
     expect(() => syncCompliance("features: [", known)).toThrow(
       "YAML parse error",
