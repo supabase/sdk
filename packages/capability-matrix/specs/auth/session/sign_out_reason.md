@@ -18,10 +18,18 @@ handler.
 The reason takes one of the following values:
 
 - **user-initiated** — the application explicitly called sign-out.
-- **session-expired** — the refresh token was rejected (invalid or expired) and
-  the stored session was removed without the user asking to sign out.
+- **session-expired** — the server rejected the refresh token, or answered
+  `session_not_found` to a call authorized with the held session's access token,
+  and the stored session was removed without the user asking to sign out. The
+  server's codes do not tell an expired session from a revoked one, so this one
+  reason covers both.
 - **session-missing** — a previously stored session could not be recovered
   because it was absent or missing required data.
+
+A reason exists only on a `SIGNED_OUT` event. A refresh rejected during
+initialization emits no `SIGNED_OUT`, and neither does one rejected while the
+held access token has more than 30 s left, so neither carries a reason. See
+[Subscribe to Auth Events](subscribe_auth_events.md).
 
 A sign-out can itself run into a rejected refresh. The reason then follows what
 the sign-out asked for, as [Sign Out](sign_out.md) defines per scope. It is
