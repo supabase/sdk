@@ -82,12 +82,18 @@ lives in supabase-js.
   the bundled `generatePython`. With `supabase_typegen` installed it runs
   `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
   is a rejected document). supabase-py 3 without `supabase_typegen` throws
-  `ToolNotInstalledError` with `uv add --dev supabase_typegen`, and an unknown
-  supabase-py throws `ToolNotInstalledError` for `supabase-py`, since guessing
-  v2 would silently write the wrong types into a v3 project. A host without
-  `spawn` always gets `generatePython`. `createPython` takes the platform, the
-  file check and the file reader so tests stay hermetic. `generatePython` stays
-  bundled until supabase-py v2 support ends.
+  `ToolNotInstalledError` with `uv add --dev supabase_typegen`. An unknown
+  supabase-py in a Python project throws `ToolNotInstalledError` for
+  `supabase-py`, since guessing v2 would silently write the wrong types into a
+  v3 project. Outside a Python project it gets `generatePython` and a notice on
+  stderr, which keeps `npx supabase gen types --lang python` working without any
+  Python setup. A Python project is a virtual environment that `$VIRTUAL_ENV` or
+  a `.venv` provides, or a `pyproject.toml`, `requirements*.txt`, `uv.lock`,
+  `poetry.lock`, `Pipfile` or `setup.cfg` in `cwd` or a parent; `python3` on
+  PATH alone is not one. A host without `spawn` always gets `generatePython`.
+  `createPython` takes the platform, the file check, the file reader, the
+  directory listing and the notice `log` so tests stay hermetic.
+  `generatePython` stays bundled until supabase-py v2 support ends.
 - `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
   sorted metadata, so generators outside the registry can read the document
   through a pipe. The only entry with `experimental: true`: its output may
