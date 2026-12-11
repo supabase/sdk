@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/supabase/sdk/compare/typegen/v0.6.1...typegen/v0.6.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **typegen:** generate supabase-py 2 types outside a Python project ([#446](https://github.com/supabase/sdk/issues/446)) ([8bf6828](https://github.com/supabase/sdk/commit/8bf68284d0112d9d6b9ed5a54ac968abe6a7df62))
+
 ## [0.6.1](https://github.com/supabase/sdk/compare/typegen/v0.6.0...typegen/v0.6.1) (2026-12-10)
 
 
