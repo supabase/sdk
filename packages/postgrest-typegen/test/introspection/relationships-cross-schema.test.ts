@@ -58,6 +58,8 @@ beforeAll(async () => {
       invoice_id int not null
         constraint payments_invoice_id_fkey references private.invoices (id)
     );
+    create function public.private_projects() returns setof private.projects
+      language sql stable as $$ select * from private.projects $$;
   `);
   metadata = await introspect(pool, { includedSchemas: ["public"] });
 }, 180_000);
@@ -231,5 +233,17 @@ describe("view relationships through a view in an extra search path schema", () 
     expect(await apiRelationships("payments_invoice_id_fkey")).toEqual([
       paymentsToPrivateInvoices,
     ]);
+  });
+});
+
+describe("a function returning rows of a table in another schema", () => {
+  // `public.projects` is a view of the same name: a client that reads `to` in
+  // the function's schema would type the rows as that view.
+  test("SetofOptions keeps the bare name and names the other schema", async () => {
+    const output = await generateTypescript(metadata);
+    const fn = output.slice(output.indexOf("private_projects: {"));
+    expect(fn.slice(0, fn.indexOf("isOneToOne"))).toMatch(
+      /to: "projects"\s+toSchema: "private"/,
+    );
   });
 });

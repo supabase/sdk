@@ -323,7 +323,12 @@ export const generateTypescript = async (
     const setofOptionsInfo = setof_options
       ? `SetofOptions: {
         from: ${JSON.stringify(setof_options.from)}
-        to: ${JSON.stringify(setof_options.to)}
+        to: ${JSON.stringify(setof_options.to)}${
+          setof_options.to_schema === undefined
+            ? ""
+            : `
+        toSchema: ${JSON.stringify(setof_options.to_schema)}`
+        }
         isOneToOne: ${setof_options.is_one_to_one}
         isSetofReturn: ${setof_options.is_setof_return}
       }`
