@@ -99,8 +99,9 @@ special-case either scenario.
 
 ## Related
 
-- [Verify OTP](auth.verify_otp) — required next step when sign-up triggers a
+- [Verify OTP](verify_otp.md) — required next step when sign-up triggers a
   confirmation flow
-- [Resend Confirmation](auth.resend) — resend the confirmation email or OTP
-- [Sign In with Password](auth.sign_in_with_password) — authenticate an
+- [Resend Confirmation](resend_confirmation.md) — resend the confirmation email
+  or OTP
+- Sign In with Password (`auth.sign_in.sign_in_with_password`) — authenticate an
   already-registered account
