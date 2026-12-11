@@ -1,0 +1,504 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterEach, describe, expect, test } from "bun:test";
+import { main, type SpecCheckout } from "../src/index";
+import { EXAMPLE_LANGUAGE_MODULE, EXAMPLE_READER_PROGRAM } from "./language";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const fixtureCheckout =
+  (dirty = false) =>
+  (): SpecCheckout => ({
+    root: join(here, "fixtures", "sdk"),
+    commit: COMMIT,
+    dirty,
+  });
+
+// A config imports the base class from this package. A temporary folder has
+// no node_modules, so this one imports the source by path.
+const BASE_CLASS = pathToFileURL(join(here, "..", "src", "index.ts")).href;
+
+const CONFIG = `import { ExampleGenerator, exampleReader } from "./language.mjs";
+
+export default {
+  compliance: "../../sdk-compliance.yaml",
+  generator: new ExampleGenerator(),
+  reader: exampleReader,
+  output: { auth: "../../tests/spec" },
+};
+`;
+
+const LANGUAGE = `import { SpecTestGenerator } from ${JSON.stringify(BASE_CLASS)};
+${EXAMPLE_LANGUAGE_MODULE}`;
+
+const COMPLIANCE = `sdk: example
+features:
+  auth.session.sign_out:
+    status: implemented
+    symbols:
+      - AuthClient.signOut
+  auth.session.refresh_session: implemented
+  storage.buckets.create_bucket: implemented
+`;
+
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+/** An SDK repository with a test generator project, in a temporary folder. */
+function sdk(files: Record<string, string> = {}): string {
+  const root = mkdtempSync(join(tmpdir(), "spec-test-sync-"));
+  folders.push(root);
+  const all = {
+    "sdk-compliance.yaml": COMPLIANCE,
+    "tools/spec-tests/spec-tests.config.mjs": CONFIG,
+    "tools/spec-tests/language.mjs": LANGUAGE,
+    ...files,
+  };
+  for (const [path, text] of Object.entries(all)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+
+async function run(
+  args: string[],
+  cwd: string,
+  checkout = fixtureCheckout(),
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  let stdout = "";
+  let stderr = "";
+  const code = await main(
+    args,
+    {
+      stdout: (text) => (stdout += text),
+      stderr: (text) => (stderr += text),
+    },
+    cwd,
+    checkout,
+  );
+  return { code, stdout, stderr };
+}
+
+const TEST_FILE = "tests/spec/session/sign_out.test";
+
+describe("spec-tests sync", () => {
+  test("writes the test files of the areas in scope, then changes nothing", async () => {
+    const root = sdk();
+    const project = join(root, "tools/spec-tests");
+
+    const first = await run(["sync"], project);
+
+    expect(first).toEqual({
+      code: 0,
+      stdout: `Read the specs of supabase/sdk at ${COMMIT}\nCreated ../../${TEST_FILE} with 3 stubs\n`,
+      stderr: "",
+    });
+    const written = readFileSync(join(root, TEST_FILE), "utf8");
+    expect(written).toStartWith(
+      `# Spec tests for auth.session.sign_out\n\n# https://github.com/supabase/sdk/blob/${COMMIT}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L11\ntest auth.session.sign_out.local_no_session todo\n`,
+    );
+
+    const second = await run(["sync"], project);
+
+    expect(second.stdout).toBe(
+      `Read the specs of supabase/sdk at ${COMMIT}\n1 test file already up to date\n`,
+    );
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toBe(written);
+  });
+
+  test("adds a stub to a file and names its id", async () => {
+    const root = sdk({
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session\n  ok\n\ntest auth.session.sign_out.local_404\n  ok\n\n# spec-tests-insert: new stubs go above this line\n`,
+    });
+
+    const { code, stdout } = await run(
+      ["sync", "--config", "tools/spec-tests/spec-tests.config.mjs"],
+      root,
+    );
+
+    expect(code).toBe(0);
+    expect(stdout).toBe(
+      `Read the specs of supabase/sdk at ${COMMIT}\nAdded 1 stub to ${TEST_FILE}:\n  auth.session.sign_out.local_500\n`,
+    );
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toEndWith(
+      `  ok\n\n# https://github.com/supabase/sdk/blob/${COMMIT}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L26\ntest auth.session.sign_out.local_500 todo\n  fail\n\n# spec-tests-insert: new stubs go above this line\n`,
+    );
+  });
+
+  test("says so when no capability in scope has spec tests", async () => {
+    const root = sdk({
+      "sdk-compliance.yaml":
+        "sdk: example\nfeatures:\n  auth.session.sign_out: not_implemented\n",
+    });
+    const { code, stdout } = await run(
+      ["sync"],
+      join(root, "tools/spec-tests"),
+    );
+    expect(code).toBe(0);
+    expect(stdout).toEndWith("No capability in scope has spec tests\n");
+  });
+
+  test("warns when the spec files differ from the commit", async () => {
+    const root = sdk();
+    const { code, stderr } = await run(
+      ["sync"],
+      join(root, "tools/spec-tests"),
+      fixtureCheckout(true),
+    );
+    expect(code).toBe(0);
+    expect(stderr).toStartWith("spec-tests: warning: the spec files in ");
+  });
+
+  test("reports what the person running it can fix, and writes nothing", async () => {
+    const root = sdk({
+      [TEST_FILE]: "test auth.session.sign_out.local_no_session\n  ok\n",
+    });
+    const { code, stdout, stderr } = await run(
+      ["sync"],
+      join(root, "tools/spec-tests"),
+    );
+    expect(code).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toStartWith(
+      "spec-tests: The spec tests cannot be synced\n  - ",
+    );
+    expect(stderr).toContain('has no "spec-tests-insert:" lines');
+  });
+
+  test.each([
+    [
+      "an invalid config",
+      { "tools/spec-tests/spec-tests.config.mjs": "export default {};\n" },
+      "spec-tests: The config is invalid\n",
+    ],
+    [
+      "a generator that is not one",
+      {
+        "tools/spec-tests/language.mjs":
+          "export const ExampleGenerator = Object;\nexport const exampleReader = () => [];\n",
+      },
+      "spec-tests: The config is invalid\n  - generator has no path, ",
+    ],
+    [
+      "a compliance file that is not YAML",
+      { "sdk-compliance.yaml": "features: [\n" },
+      "spec-tests: Cannot read the compliance file ",
+    ],
+  ])("fails for %s", async (_, files, message) => {
+    const root = sdk(files);
+    const { code, stderr } = await run(
+      ["sync"],
+      join(root, "tools/spec-tests"),
+    );
+    expect(code).toBe(1);
+    expect(stderr).toStartWith(message);
+  });
+
+  test("fails when the config file is missing", async () => {
+    const root = sdk();
+    const { code, stderr } = await run(["sync"], root);
+    expect(code).toBe(1);
+    expect(stderr).toStartWith("spec-tests: Cannot load the config ");
+  });
+});
+
+describe("spec-tests check", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  test("passes a synced SDK and counts its tests by state", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+
+    const { code, stdout, stderr } = await run(["check"], project(root));
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(stdout).toBe(
+      `Read the specs of supabase/sdk at ${COMMIT}\n3 spec tests: 0 implemented, 3 not implemented, 0 pending, 0 not applicable, 0 missing\n\nThe spec tests pass the check\n`,
+    );
+  });
+
+  test("writes nothing", async () => {
+    const root = sdk();
+    const { code, stdout } = await run(["check"], project(root));
+    expect(code).toBe(0);
+    expect(stdout).toContain(
+      "0 not implemented, 0 pending, 0 not applicable, 3 missing",
+    );
+    expect(stdout).toContain(
+      `Behind the spec. A sync brings these up to date:\n  ../../tests/spec/session/sign_out.test: auth.session.sign_out has no test file\n`,
+    );
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+
+  test("fails on a broken file, with the line", async () => {
+    const root = sdk({
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session todo\n  fail\n`,
+    });
+    const { code, stdout } = await run(["check"], project(root));
+    expect(code).toBe(1);
+    expect(stdout).toContain(
+      `Broken:\n  ../../${TEST_FILE}:1: auth.session.sign_out.local_no_session has no link above it\n`,
+    );
+    expect(stdout).toEndWith("The check fails: 1 broken finding\n");
+  });
+
+  test("prints one row per test and the findings as JSON", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+    const { code, stdout } = await run(["check", "--json"], project(root));
+    expect(code).toBe(0);
+    const report = JSON.parse(stdout);
+    expect(report).toMatchObject({ commit: COMMIT, failed: 0, findings: [] });
+    expect(report.tests).toEqual([
+      {
+        id: "auth.session.sign_out.local_no_session",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 4,
+      },
+      {
+        id: "auth.session.sign_out.local_404",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 8,
+      },
+      {
+        id: "auth.session.sign_out.local_500",
+        capabilityId: "auth.session.sign_out",
+        state: "not_implemented",
+        file: `../../${TEST_FILE}`,
+        line: 12,
+      },
+    ]);
+  });
+
+  test("with a baseline, fails on what the baseline does not have", async () => {
+    const root = sdk();
+    await run(["sync"], project(root));
+    const synced = readFileSync(join(root, TEST_FILE), "utf8");
+
+    // The base branch lacks one test already.
+    const withoutLast = synced.replace(
+      /# \S+L26\ntest \S+ todo\n {2}fail\n\n/,
+      "",
+    );
+    writeFileSync(join(root, TEST_FILE), withoutLast);
+    const base = await run(["check", "--json"], project(root));
+    expect(base.code).toBe(0);
+    writeFileSync(join(root, "base.json"), base.stdout);
+    const baseline = ["--baseline", "../../base.json"];
+
+    // Nothing more is missing: the change under review did not cause it.
+    const same = await run(["check", ...baseline], project(root));
+    expect(same.code).toBe(0);
+    expect(same.stdout).toContain(
+      "auth.session.sign_out.local_500 has no test",
+    );
+
+    // The change deletes a second test.
+    writeFileSync(
+      join(root, TEST_FILE),
+      withoutLast.replace(/# \S+L25\ntest \S+ todo\n {2}fail\n\n/, ""),
+    );
+    const worse = await run(["check", ...baseline], project(root));
+    expect(worse.code).toBe(1);
+    expect(worse.stdout).toEndWith(
+      "The check fails: 1 finding, broken or not in the baseline\n",
+    );
+    // Without the baseline it is only reported.
+    expect((await run(["check"], project(root))).code).toBe(0);
+  });
+
+  test("exits with 2 when it cannot run", async () => {
+    const root = sdk();
+    const missing = await run(
+      ["check", "--baseline", "none.json"],
+      project(root),
+    );
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toStartWith("spec-tests: The baseline ");
+
+    const broken = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": "export default {};\n",
+    });
+    expect((await run(["check"], project(broken))).code).toBe(2);
+  });
+});
+
+describe("spec-tests, with a reader that is a program", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  /** An SDK whose config runs the reader program, with `args` before the paths. */
+  const sdkWithProgram = (
+    args: string[] = [],
+    files: Record<string, string> = {},
+  ): string =>
+    sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "reader: exampleReader",
+        `reader: { command: ${JSON.stringify([process.execPath, "reader.mjs", ...args])} }`,
+      ),
+      "tools/spec-tests/reader.mjs": EXAMPLE_READER_PROGRAM,
+      ...files,
+    });
+
+  /** The paths the program got, one list for each time it ran. */
+  const runsOf = (root: string): string[][] =>
+    readFileSync(join(project(root), "reader.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as string[]);
+
+  test("syncs and checks like one that is a function", async () => {
+    const root = sdkWithProgram();
+
+    const first = await run(["sync"], project(root));
+    const second = await run(["sync"], project(root));
+    const checked = await run(["check"], project(root));
+
+    expect(first).toEqual({
+      code: 0,
+      stdout: `Read the specs of supabase/sdk at ${COMMIT}\nCreated ../../${TEST_FILE} with 3 stubs\n`,
+      stderr: "",
+    });
+    expect(second.stdout).toEndWith("1 test file already up to date\n");
+    expect(checked.code).toBe(0);
+    expect(checked.stdout).toContain(
+      "3 spec tests: 0 implemented, 3 not implemented, 0 pending, 0 not applicable, 0 missing",
+    );
+  });
+
+  test("gets the files that exist by their paths, all in one run", async () => {
+    const root = sdkWithProgram();
+    const config = join(project(root), "spec-tests.config.mjs");
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replace(
+        "output: {",
+        'output: { storage: "../../tests/spec",',
+      ),
+    );
+    await run(["sync"], project(root));
+    rmSync(join(project(root), "reader.log"));
+
+    const { code, stdout } = await run(["check"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toContain("0 implemented, 4 not implemented");
+    const runs = runsOf(root);
+    expect(runs).toHaveLength(1);
+    expect([...(runs[0] ?? [])].sort()).toEqual([
+      join(root, "tests/spec/buckets/create_bucket.test"),
+      join(root, TEST_FILE),
+    ]);
+  });
+
+  test("gets a result that is not written yet as a copy with the name of the file", async () => {
+    const root = sdkWithProgram([], {
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session\n  ok\n\ntest auth.session.sign_out.local_404\n  ok\n\n# spec-tests-insert: new stubs go above this line\n`,
+    });
+
+    const { code, stdout } = await run(["sync"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toContain(`Added 1 stub to ../../${TEST_FILE}`);
+    const [existing, result, ...more] = runsOf(root);
+    expect(existing).toContain(join(root, TEST_FILE));
+    expect(more).toEqual([]);
+    const copy = result?.[0] ?? "";
+    expect(result).toHaveLength(1);
+    expect(copy).not.toBe(join(root, TEST_FILE));
+    expect(copy).toEndWith("sign_out.test");
+    // The copy is gone when the run is over.
+    expect(existsSync(copy)).toBe(false);
+  });
+
+  test("fails with what the program wrote to its standard error", async () => {
+    const root = sdkWithProgram(["--fail"], { [TEST_FILE]: "test a.b.c.d\n" });
+
+    const { code, stdout, stderr } = await run(["sync"], project(root));
+
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toStartWith("spec-tests: The reader `");
+    expect(stderr).toEndWith(
+      " reader.mjs --fail` failed with exit code 3\n  - sign_out.test does not parse\n  -   line 3: no such marker\n",
+    );
+  });
+
+  test("fails when the program cannot be run", async () => {
+    const root = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "reader: exampleReader",
+        `reader: { command: ["no-such-reader-program"] }`,
+      ),
+      [TEST_FILE]: "test a.b.c.d\n",
+    });
+
+    const { code, stderr } = await run(["check"], project(root));
+
+    expect(code).toBe(2);
+    expect(stderr).toStartWith(
+      "spec-tests: Cannot run the reader `no-such-reader-program`: ",
+    );
+  });
+
+  test.each([
+    ["--text", "must print JSON, and did not\n"],
+    [
+      "--forget",
+      "printed what its contract does not allow\n  - FILE is missing\n",
+    ],
+    [
+      "--wrong",
+      "printed what its contract does not allow\n  - Test 1 of FILE, a.b.c.d, needs a state: implemented, not_implemented, not_applicable, pending\n  - Test 2 of FILE, a.b.c.e, needs the line of its id, counted from 1\n  - other.test is not a file it was asked to read\n",
+    ],
+  ])("fails when the program prints what %s prints", async (mode, message) => {
+    const root = sdkWithProgram([mode], { [TEST_FILE]: "test a.b.c.d\n" });
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toEndWith(
+      ` reader.mjs ${mode}\` ${message.replaceAll("FILE", join(root, TEST_FILE))}`,
+    );
+  });
+});
+
+describe("spec-tests, the command line", () => {
+  test("prints the usage for --help", async () => {
+    const { code, stdout } = await run(["--help"], here);
+    expect(code).toBe(0);
+    expect(stdout).toStartWith("Usage: spec-tests sync");
+  });
+
+  test.each([
+    [[]],
+    [["generate"]],
+    [["sync", "extra"]],
+    [["sync", "--force"]],
+    [["sync", "--json"]],
+    [["sync", "--baseline", "base.json"]],
+    [["check", "extra"]],
+  ])("rejects %p with the usage and exit code 2", async (args) => {
+    const { code, stdout, stderr } = await run(args, here);
+    expect(code).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toStartWith("Usage: spec-tests sync");
+  });
+});

@@ -1,0 +1,120 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import {
+  normalizeCompliance,
+  type RawCompliance,
+} from "@supabase/capability-matrix-validator/src/compliance";
+import { parse } from "yaml";
+import { check, type CheckResult } from "./check";
+import type { Config } from "./config";
+import { SyncError } from "./errors";
+import { loadSpecs, type SpecCheckout } from "./spec";
+import { sync, type SyncedFile, type SyncInput, testFiles } from "./sync";
+import { type TestFileReader, testFileReader } from "./test-file-reader";
+
+/** The capability statuses of the SDK, by capability id. */
+function loadStatuses(path: string): Record<string, string> {
+  let raw: unknown;
+  try {
+    raw = parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new SyncError(`Cannot read the compliance file ${path}: ${reason}`);
+  }
+  if (typeof raw !== "object" || raw === null) {
+    throw new SyncError(`The compliance file ${path} is not a YAML map`);
+  }
+  const statuses: Record<string, string> = {};
+  for (const [id, entry] of Object.entries(
+    normalizeCompliance(raw as RawCompliance),
+  )) {
+    statuses[id] = entry.status;
+  }
+  return statuses;
+}
+
+/**
+ * Reads everything `sync` and `check` work on. Nothing is written here. The
+ * test files that exist are read ahead, in one go.
+ */
+function readInput(
+  config: Config,
+  directory: string,
+  checkout: SpecCheckout,
+  reader: TestFileReader,
+): SyncInput {
+  const output: Record<string, string> = {};
+  for (const [area, folder] of Object.entries(config.output)) {
+    output[area] = resolve(directory, folder);
+  }
+  const specs = loadSpecs(checkout);
+  const input: SyncInput = {
+    capabilities: specs.capabilities,
+    statuses: loadStatuses(resolve(directory, config.compliance)),
+    output,
+    generator: config.generator,
+    reader: reader.read,
+    read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
+    commit: checkout.commit,
+    changedSince: specs.changedSince,
+    retired: specs.retired,
+  };
+  reader.readAhead(testFiles(input).filter((path) => existsSync(path)));
+  return input;
+}
+
+/**
+ * Runs `work` with the reader of the config, and removes what the reader
+ * left behind afterwards.
+ */
+function withReader<Result>(
+  config: Config,
+  directory: string,
+  work: (reader: TestFileReader) => Result,
+): Result {
+  const reader = testFileReader(config.reader, directory);
+  try {
+    return work(reader);
+  } finally {
+    reader.close();
+  }
+}
+
+/**
+ * Syncs the spec tests of an SDK with the specs of `checkout`, and writes the
+ * test files that changed. Everything that touches the file system happens
+ * here; `sync` itself is pure, and so is the SDK's generator. So is a reader
+ * that is a function. A reader that is a program is run from here.
+ * `directory` is what the paths in the config are relative to: the folder of
+ * the config file.
+ */
+export function runSync(
+  config: Config,
+  directory: string,
+  checkout: SpecCheckout,
+): SyncedFile[] {
+  const files = withReader(config, directory, (reader) =>
+    sync(readInput(config, directory, checkout, reader)),
+  );
+  for (const file of files) {
+    if (file.change !== "unchanged") {
+      mkdirSync(dirname(file.path), { recursive: true });
+      writeFileSync(file.path, file.content);
+    }
+  }
+  return files;
+}
+
+/**
+ * Compares the spec tests of an SDK with the specs of `checkout`. It reads
+ * what `runSync` reads and writes nothing.
+ */
+export function runCheck(
+  config: Config,
+  directory: string,
+  checkout: SpecCheckout,
+): CheckResult {
+  return withReader(config, directory, (reader) =>
+    check(readInput(config, directory, checkout, reader)),
+  );
+}

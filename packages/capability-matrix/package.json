@@ -7,6 +7,7 @@
   "scripts": {
     "validate": "bun src/cli.ts validate",
     "validate:online": "bun src/cli.ts validate --online",
+    "check-spec-test-ids": "bun src/spec-tests-diff-cli.ts",
     "validate-compliance": "bun src/compliance-cli.ts",
     "sync-compliance": "bun src/sync-compliance-cli.ts",
     "normalize-typedoc": "bun src/normalize-typedoc-cli.ts",
@@ -28,6 +29,7 @@
     "history:backfill": "bun src/history/backfill-cli.ts"
   },
   "dependencies": {
+    "@cucumber/gherkin": "^43.0.0",
     "@supabase/supabase-js": "^2.120.0",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",

@@ -136,3 +136,49 @@ Spec:
 
 - [Feature Name](../<group_namespace>/<method_stem>.md): why it is related
 - Feature Name (`area.group.method`): why it is related
+
+## Tests
+
+<!-- Optional for now. Always the last section, with one fenced gherkin block. Each
+     scenario is one test that every SDK implements. `bun run validate` checks the block,
+     and "Adding tests to a spec file" in CONTRIBUTING.md has the rules. In short:
+
+     - The Feature line is this file's feature id.
+     - A scenario has a name, steps, and one `@id:<slug>` tag. The slug is [a-z0-9_]+ and
+       unique in this file. An id never changes and is never reused: a change to what a
+       test sets up, does or asserts is a new scenario with a new id. A wording fix keeps
+       the id.
+     - A scenario runs against a local Supabase stack. Tag it `@mock` only when no
+       sequence of public or admin API calls on a local stack produces the server answer.
+       Server config is not a reason: a Given names the setting instead.
+     - A scenario restates a sentence or a table row of the prose above. The prose
+       defines, the scenario tests. Same voice as the prose: no SDK named, and precise
+       enough that two implementers write the same test.
+     - A Given states everything the scenario needs that a default local stack lacks:
+       tables with their columns, constraints and policies, and config settings.
+     - Background, data tables and doc strings are fine. Rule, tags other than these
+       two, and free text under a keyword line are not. A `#` comment line holds a note
+       for other authors.
+     - Tests that share every step can be one Scenario Template: each Examples row is
+       one test. The first column is `id` and holds the row's slug, and the Scenario
+       Template has no `@id:` tag. Every <placeholder> is a column, and every other
+       column is used.
+
+     Remove this section if the feature has no scenarios yet. -->
+
+```gherkin
+Feature: area.group.method
+
+  @id:slug_for_this_test
+  Scenario: What this test shows, in a few words
+    Given the state before the call
+    When the app makes the call
+    Then the answer the app gets
+    And what the SDK changed or left alone
+
+  @id:slug_for_a_mocked_test @mock
+  Scenario: An answer a local stack cannot produce
+    Given the server answers the request with 500
+    When the app makes the call
+    Then the call fails with the server's error
+```

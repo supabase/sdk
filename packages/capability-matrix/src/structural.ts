@@ -43,8 +43,14 @@ export function checkStructural(loaded: LoadedArea[]): Finding[] {
   return findings;
 }
 
-export function checkSpecs(specsDir: string, knownIds: Set<string>): Finding[] {
-  const findings: Finding[] = [];
+export interface SpecFile {
+  /** The feature id the path gives: `area.namespace.method`. */
+  id: string;
+  file: string;
+}
+
+export function listSpecFiles(specsDir: string): SpecFile[] {
+  const specs: SpecFile[] = [];
   try {
     // Expected layout: specs/<area>/<namespace>/<method>.md → id area.namespace.method
     for (const areaEntry of readdirSync(specsDir, { withFileTypes: true })) {
@@ -55,19 +61,27 @@ export function checkSpecs(specsDir: string, knownIds: Set<string>): Finding[] {
         const nsDir = join(areaDir, nsEntry.name);
         for (const file of readdirSync(nsDir)) {
           if (!file.endsWith(".md")) continue;
-          const id = `${areaEntry.name}.${nsEntry.name}.${file.slice(0, -3)}`;
-          if (!knownIds.has(id)) {
-            findings.push({
-              level: "error",
-              file: join(nsDir, file),
-              message: `spec has no matching feature id "${id}" in any capabilities YAML`,
-            });
-          }
+          specs.push({
+            id: `${areaEntry.name}.${nsEntry.name}.${file.slice(0, -3)}`,
+            file: join(nsDir, file),
+          });
         }
       }
     }
   } catch {
     /* specs dir absent */
   }
-  return findings;
+  // The file system decides the order of a directory listing, and a locale
+  // decides `localeCompare`. Compare code units so every machine agrees.
+  return specs.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+}
+
+export function checkSpecs(specsDir: string, knownIds: Set<string>): Finding[] {
+  return listSpecFiles(specsDir)
+    .filter(({ id }) => !knownIds.has(id))
+    .map(({ id, file }) => ({
+      level: "error",
+      file,
+      message: `spec has no matching feature id "${id}" in any capabilities YAML`,
+    }));
 }

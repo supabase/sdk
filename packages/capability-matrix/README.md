@@ -47,8 +47,12 @@ CI workflows live at the repository root under `.github/` (see [CI](#ci)).
    `specs/TEMPLATE.md`, and "Adding a spec file" in the repository's
    `CONTRIBUTING.md`). The validator enforces that every spec file has a
    matching feature ID.
-4. Validate locally and open a PR. CI runs structural checks (including spec
-   file validation) on every PR.
+4. Optionally end the spec file with a `## Tests` section: Gherkin scenarios
+   that every SDK implements as tests (see "Adding tests to a spec file" in the
+   repository's `CONTRIBUTING.md`). The validator checks every section that
+   exists.
+5. Validate locally and open a PR. CI runs structural checks (including spec
+   file and spec test validation) on every PR.
 
 The full schema lives in `schema/capability-matrix.schema.json`.
 
@@ -187,7 +191,9 @@ bun install
 
 bun test                           # test suite for the validator
 bun run typecheck                  # tsc --noEmit
-bun run validate                   # schema + structural checks (no network)
+bun run validate                   # schema, structural and spec test checks (no network)
+bun run validate --require-tests   # + every spec file needs a "## Tests" section
+bun run check-spec-test-ids <dir>  # compare the test ids with the specs directory of a base checkout
 bun run validate:online            # + reference checks against GitHub (needs GITHUB_TOKEN)
 bun run report                     # parity report as JSON (overall, per-area, per-language)
 bun run validate-compliance <file> # validate a sdk-compliance.yaml against the canonical spec

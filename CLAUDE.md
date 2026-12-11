@@ -34,6 +34,17 @@ and no monorepo build tooling on top:
   `dart run supabase_typegen`). The CLI dispatches through it, so adding a
   language is a pull request here plus a CLI dependency bump. See its own
   `CLAUDE.md`.
+- `packages/spec-test-sync/`: keeps the spec tests of an SDK in line with the
+  `## Tests` sections of the capability specs. It decides which tests an SDK
+  lacks, and creates and edits its test files. Generating is part of that sync,
+  so the package also holds `SpecTestGenerator`, a visitor over the entries of a
+  spec. What a test looks like in a language is not here: each SDK repo holds
+  its own generator, a class that extends that base class and only returns text,
+  and its own reader, which finds the tests in a file: a function in JavaScript,
+  or a program in the SDK's language that gets file paths and prints JSON. It
+  links the parser and the compliance loader from capability-matrix (`link:`),
+  so run `bun install` there first, and its build bundles them into `dist/` for
+  Node. See its `README.md`.
 
 Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
@@ -65,7 +76,8 @@ bun test                        # Run full test suite
 bun run typecheck               # TypeScript check (strict, noEmit)
 bun run format-and-lint         # oxfmt --check + oxlint
 bun run knip                    # Unused files, exports, and dependencies
-bun run validate                # Schema + structural checks (offline)
+bun run validate                # Schema, structural and spec test checks (offline)
+bun run validate --require-tests  # + every spec file needs a "## Tests" section
 bun run validate:online         # + reference checks against GitHub (needs GITHUB_TOKEN)
 bun run report                  # Generate JSON parity report
 bun run validate-compliance <file>  # Validate a single SDK compliance file
@@ -103,7 +115,13 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `area.group_namespace.feature`.
 - `specs/` — Optional Markdown specs for individual features, at
   `specs/{area}/{group}/{method}.md`. A spec is additive: it covers only what
-  the SDK layer adds on top of the service's API spec, never the wire itself.
+  the SDK layer adds on top of the service's API spec, never the wire itself. A
+  spec can end with a `## Tests` section: one fenced `gherkin` block whose
+  scenarios are the tests every SDK implements, each with a stable `@id:<slug>`
+  tag. A scenario template (`Scenario Template`, which Gherkin also calls
+  `Scenario Outline`) is one test per `Examples` row, with the slug in the row's
+  `id` cell. The section is optional until `validate` runs with
+  `--require-tests`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -124,6 +142,22 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `api-check.ts` / `check-api-symbols.ts` — blocking public API coverage logic +
   CLI; `additions` mode diffs a PR against its base, while `full` mode
   statically audits one checkout
+- `spec-tests/`: the test checker that `bun run validate` runs on every spec
+  file. `markdown.ts` finds the `## Tests` section and its `gherkin` block,
+  `gherkin.ts` wraps the `@cucumber/gherkin` parser, `parse.ts` applies the
+  rules and returns the test model of `model.ts` or the problems with their
+  lines, and `check.ts` turns those into findings and counts. The model holds
+  one test per id: `parse.ts` turns each `Examples` row of a scenario template
+  into a test with the row's values filled in. Docs and messages say "scenario
+  template"; the code keeps the parser's name for it, outline. The rules are in
+  "Adding tests to a spec file" in `CONTRIBUTING.md`; change both together.
+  `retired.ts` reads `specs/retired-tests.yaml`, the test ids that are never
+  used again, and `validate` fails a spec that uses one. `compare.ts` says
+  whether a test reads the same in two versions of a spec. `diff.ts` and
+  `src/spec-tests-diff-cli.ts` (`bun run check-spec-test-ids <base specs>`)
+  compare the test ids of a pull request with its base: a removed id needs an
+  entry in the retired list, and a test that gained or lost `@mock` needs a new
+  id. `spec-test-sync` uses `retired.ts` and `compare.ts` too
 
 ### CI Workflows
 
@@ -162,6 +196,19 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   symbols. Pull requests can read caches only from their own ref and the base
   branch, so a push to the default branch in additions mode (`warm-cache`)
   extracts once and saves them; pull requests only restore the build cache
+- `sync-sdk-compliance.yml`: a **reusable workflow** that SDK repos run on a
+  schedule. It adds the capability ids that an SDK's `sdk-compliance.yaml`
+  lacks, as `not_implemented`, and opens a pull request. With the
+  `spec-tests-project` input it also builds `spec-test-sync` in the `_sdk-spec`
+  checkout (at `job.workflow_sha`, with full history), links that checkout as
+  the `../sdk` the SDK's project expects, installs the project with npm and runs
+  `spec-tests sync` from the root of the SDK repo, so ids and test changes share
+  one pull request. The project is read from the base branch, so the run fails
+  when it is not there. Before it installs the project it uses the SDK's own
+  action at `.github/actions/spec-tests-setup`, when the SDK has one: that is
+  where an SDK whose reader is a program installs the toolchain the program
+  needs. The job commits every change in the SDK repo (`git add --all`), so
+  anything the run itself writes there must be in `.git/info/exclude`
 - `postgrest-typegen-validate.yml`: type check, lint, build and tests for
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
@@ -287,6 +334,8 @@ fails and prompts the author to register it.
    spec, written as a contract that names no SDK and is precise enough that two
    implementers would build the same thing. See "Adding a spec file" in
    `CONTRIBUTING.md` for the three tests every sentence passes before a PR.
+5. Optionally end the spec with a `## Tests` section, following "Adding tests to
+   a spec file" in `CONTRIBUTING.md`. `bun run validate` checks it.
 
 ## Commit Style
 
