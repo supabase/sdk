@@ -18,7 +18,9 @@ their code. What that code looks like is the one thing it does not know.
 - **In each SDK, its generator:** a class that extends `SpecTestGenerator` and
   says what a test file and a stub look like in the SDK's language. It only
   returns text.
-- **In each SDK, its reader:** which spec tests the text of a test file holds.
+- **In each SDK, its reader:** which spec tests a test file holds. A function in
+  JavaScript, or a program in any language, such as one that uses the parser of
+  the SDK's own language.
 
 This package holds no code for any language.
 
@@ -31,7 +33,7 @@ tools/spec-tests/
   package.json             links this package from a checkout of supabase/sdk
   spec-tests.config.mjs    paths, the generator and the reader
   generator.mjs            the SDK's generator
-  reader.mjs               the SDK's reader
+  reader.mjs               the SDK's reader, when it is a function
 ```
 
 `package.json`:
@@ -84,7 +86,7 @@ export default defineConfig({
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `compliance` | The SDK's `sdk-compliance.yaml`                                                                                  |
 | `generator`  | The SDK's generator: an instance of a class that extends `SpecTestGenerator`                                     |
-| `reader`     | The SDK's reader: a function from the text of a test file to the tests it holds                                  |
+| `reader`     | The SDK's reader: a function from the text of a test file to the tests it holds, or `{ command }` for a program  |
 | `output`     | Capability area to the folder of its test files. An area left out is out of scope: the SDK has no spec tests yet |
 
 A key that is not known is an error.
@@ -220,6 +222,12 @@ jobs:
 - The run syncs the files of the base branch, `main` unless the caller passes
   `base-branch`. So the project has to be on that branch: a run fails when it is
   not.
+- A reader that is a program needs its toolchain on the runner. The run has Node
+  and Bun and nothing else. An SDK that needs more holds an action at
+  `.github/actions/spec-tests-setup/action.yml`, on the base branch. When that
+  file is there, the run uses the action before it installs the project. The
+  action installs the toolchain. What the program depends on comes with the
+  install of the project, or from the action.
 
 ## The test file
 
@@ -335,11 +343,9 @@ interface SpecTest {
 
 ## The reader
 
-A function from the text of one test file to the spec tests in it:
+The reader says which spec tests a test file holds:
 
 ```ts
-type SpecTestReader = (text: string) => FoundTest[];
-
 interface FoundTest {
   id: string; // the qualified id in the native id marker
   state: "implemented" | "not_implemented" | "not_applicable" | "pending";
@@ -354,6 +360,77 @@ interface FoundTest {
   in it.
 - Sync sees the tests of an SDK only through the reader. A test it misses does
   not exist for sync, which then adds a second stub for it.
+
+It comes in two forms. An SDK picks one in its config.
+
+### A function
+
+A function in JavaScript, from the text of one test file to the tests in it:
+
+```ts
+type SpecTestReader = (text: string) => FoundTest[];
+```
+
+```js
+import { readSpecTests } from "./reader.mjs";
+
+export default defineConfig({
+  reader: readSpecTests,
+});
+```
+
+### A program
+
+A program in any language, for an SDK that reads its test files with the parser
+of its own language: the Dart analyzer, Python's `ast`, SwiftSyntax.
+
+```js
+export default defineConfig({
+  reader: { command: ["dart", "run", "bin/read_spec_tests.dart"] },
+});
+```
+
+Sync runs the command in the folder of the config file, with no shell, and adds
+the paths of the test files to read as further arguments:
+
+```bash
+dart run bin/read_spec_tests.dart /repo/test/spec/session/sign_out_test.dart /repo/test/spec/…
+```
+
+The program reads each file and prints one JSON document to its standard output,
+with one entry for each path it got, and each test as a `FoundTest`:
+
+```json
+{
+  "files": [
+    {
+      "path": "/repo/test/spec/session/sign_out_test.dart",
+      "tests": [
+        {
+          "id": "auth.session.sign_out.local_no_session",
+          "state": "not_implemented",
+          "line": 14
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **The paths:** absolute, and as many as there are test files. All the test
+  files that exist go to one run of the program, so a program that is slow to
+  start is slow once.
+- **A file that is not written yet:** sync reads its result back before it
+  writes it. The program then gets the path of a copy in a temporary folder,
+  with the name of the test file. So it must read a file as text, and must not
+  depend on where the file is.
+- **`path` in the output:** the path as the program got it.
+- **A failure:** the program exits with 0 when it has read every file. Any other
+  exit code fails the run, and what the program wrote to its standard error is
+  shown as the reason. A file that does not parse is such a failure: a test the
+  program leaves out does not exist for sync.
+- **What it needs:** the run needs the program and what it depends on. See
+  [In CI](#in-ci) for the weekly workflow.
 
 ## Development
 

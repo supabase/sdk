@@ -1,7 +1,7 @@
 import { placeTests } from "./lines";
 import { testsOf } from "./model";
 import type { FoundTest } from "./reader";
-import { filePath, NEEDS_TESTS, type SyncInput } from "./sync";
+import { filePath, type SyncInput, testFolder } from "./sync";
 import { SyncError } from "./errors";
 
 /** The state of a required test in an SDK. `missing`: no test has its id. */
@@ -69,17 +69,12 @@ export function check(input: SyncInput): CheckResult {
   const problems: string[] = [];
 
   for (const capability of input.capabilities) {
-    const folder = input.output[capability.area];
-    const status = input.statuses[capability.id];
-    const required = testsOf(capability);
-    if (
-      folder === undefined ||
-      status === undefined ||
-      !NEEDS_TESTS.has(status) ||
-      required.length === 0
-    ) {
+    const folder = testFolder(capability, input);
+    if (folder === undefined) {
       continue;
     }
+    const status = input.statuses[capability.id];
+    const required = testsOf(capability);
     const file = filePath(capability, folder, input.generator, problems);
     if (file === undefined) {
       continue;
@@ -103,7 +98,7 @@ export function check(input: SyncInput): CheckResult {
     }
 
     const lines = text.split("\n");
-    const { placed, orphans } = placeTests(lines, input.reader(text));
+    const { placed, orphans } = placeTests(lines, input.reader(text, file));
     const current = new Map(required.map((test) => [test.id, test]));
     const seen = new Map<string, FoundTest>();
     const add = (

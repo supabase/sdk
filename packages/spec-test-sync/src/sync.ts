@@ -8,7 +8,7 @@ import {
   RETIRED_MARKER_KEY,
 } from "./lines";
 import { type SpecCapability, type SpecTest, testsOf } from "./model";
-import type { FoundTest, SpecTestReader } from "./reader";
+import type { FoundTest, ReadTests } from "./reader";
 import {
   type GeneratedStub,
   generateFile,
@@ -17,7 +17,7 @@ import {
 } from "./walk";
 
 /** The statuses of a capability that need every id of its spec in the SDK. */
-export const NEEDS_TESTS: ReadonlySet<string> = new Set([
+const NEEDS_TESTS: ReadonlySet<string> = new Set([
   "implemented",
   "partially_implemented",
 ]);
@@ -50,8 +50,8 @@ export interface SyncInput {
   readonly output: Readonly<Record<string, string>>;
   /** What a test file and a stub look like in the SDK. */
   readonly generator: SpecTestGenerator;
-  /** Which tests the text of a test file of the SDK holds. */
-  readonly reader: SpecTestReader;
+  /** Which tests a test file of the SDK holds. */
+  readonly reader: ReadTests;
   /** The text of a test file, or `undefined` when there is none. */
   readonly read: (path: string) => string | undefined;
   /** The full SHA of the supabase/sdk commit the specs were read at. */
@@ -86,13 +86,14 @@ const lines = (text: string): string[] => text.split("\n");
 const markerLines = (text: string): number =>
   lines(text).filter((line) => line.includes(INSERT_MARKER_KEY)).length;
 
-/** The tests a reader finds in `text`, by id. */
+/** The tests a reader finds in `text`, the text of the file at `path`, by id. */
 function readTests(
-  reader: SpecTestReader,
+  reader: ReadTests,
   text: string,
+  path: string,
 ): Map<string, FoundTest[]> {
   const found = new Map<string, FoundTest[]>();
-  for (const test of reader(text)) {
+  for (const test of reader(text, path)) {
     found.set(test.id, [...(found.get(test.id) ?? []), test]);
   }
   return found;
@@ -107,10 +108,11 @@ function readTests(
 function verify(
   content: string,
   added: readonly GeneratedStub[],
-  reader: SpecTestReader,
+  reader: ReadTests,
+  path: string,
   problems: string[],
 ): void {
-  const found = readTests(reader, content);
+  const found = readTests(reader, content, path);
   for (const { test, stub } of added) {
     if (!stub.endsWith("\n")) {
       problems.push(`The stub of ${test.id} must end with a line break`);
@@ -153,7 +155,7 @@ function create(
       `The test file of ${capability.id} must hold the insertion marker on one line`,
     );
   }
-  verify(content, stubs, input.reader, problems);
+  verify(content, stubs, input.reader, path, problems);
   return {
     path,
     capabilityId: capability.id,
@@ -229,8 +231,8 @@ function update(
     refreshed: [],
     retired: [],
   };
-  const found = input.reader(existing);
-  const present = readTests(input.reader, existing);
+  const found = input.reader(existing, path);
+  const present = readTests(input.reader, existing, path);
   const missing = testsOf(capability).filter((test) => !present.has(test.id));
   const { text, refreshed, retired } = refreshLines(
     capability,
@@ -265,10 +267,10 @@ function update(
     content = text.slice(0, at) + added + text.slice(at);
   }
 
-  verify(content, stubs, input.reader, problems);
+  verify(content, stubs, input.reader, path, problems);
   // The tests that were there are the owner's. A sync must not change how any
   // of them reads.
-  const after = readTests(input.reader, content);
+  const after = readTests(input.reader, content, path);
   for (const [id, tests] of present) {
     const states = (list: readonly FoundTest[] = []): string =>
       list.map((test) => test.state).join(",");
@@ -308,6 +310,47 @@ export function filePath(
     return undefined;
   }
   return join(folder, relative);
+}
+
+/**
+ * The folder of the test file of `capability`, or `undefined` when it needs
+ * no spec tests: its area is out of scope, the SDK does not implement it, or
+ * its spec has no tests.
+ */
+export function testFolder(
+  capability: SpecCapability,
+  input: Pick<SyncInput, "output" | "statuses">,
+): string | undefined {
+  const folder = input.output[capability.area];
+  const status = input.statuses[capability.id];
+  return folder !== undefined &&
+    status !== undefined &&
+    NEEDS_TESTS.has(status) &&
+    testsOf(capability).length > 0
+    ? folder
+    : undefined;
+}
+
+/**
+ * The test files that sync and check work on, whether they exist or not. A
+ * capability whose path the generator gets wrong is left out here: sync and
+ * check report it.
+ */
+export function testFiles(
+  input: Pick<SyncInput, "capabilities" | "generator" | "output" | "statuses">,
+): string[] {
+  const paths = new Set<string>();
+  for (const capability of input.capabilities) {
+    const folder = testFolder(capability, input);
+    const path =
+      folder === undefined
+        ? undefined
+        : filePath(capability, folder, input.generator, []);
+    if (path !== undefined) {
+      paths.add(path);
+    }
+  }
+  return [...paths];
 }
 
 /** Finds the tests of a capability that the generator gives one name. */
@@ -354,15 +397,9 @@ export function sync(input: SyncInput): SyncedFile[] {
   const owners = new Map<string, string>();
 
   for (const capability of input.capabilities) {
-    const { id, area } = capability;
-    const folder = input.output[area];
-    const status = input.statuses[id];
-    if (
-      folder === undefined ||
-      status === undefined ||
-      !NEEDS_TESTS.has(status) ||
-      testsOf(capability).length === 0
-    ) {
+    const { id } = capability;
+    const folder = testFolder(capability, input);
+    if (folder === undefined) {
       continue;
     }
 

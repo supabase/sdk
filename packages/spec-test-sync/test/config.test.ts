@@ -49,10 +49,36 @@ describe("parseConfig", () => {
       "outputs is not a known option",
       "compliance must be a path",
       "generator must be an instance of a class that extends SpecTestGenerator",
-      "reader must be a function",
+      "reader must be a function, or an object with the command of a program",
       "output.Auth is not the name of a capability area",
       "output.storage must be a path",
     ]);
+  });
+
+  test("accepts a reader that is a program", () => {
+    const withProgram = {
+      ...config,
+      reader: { command: ["dart", "run", "bin/read_spec_tests.dart"] },
+    };
+    expect(parseConfig(withProgram)).toBe(withProgram);
+  });
+
+  test.each([
+    [{}],
+    [{ command: [] }],
+    [{ command: "dart run bin/read_spec_tests.dart" }],
+    [{ command: ["dart", ""] }],
+    [{ command: ["dart", 1] }],
+  ])("rejects the reader %p, which names no program", (reader) => {
+    expect(problemsOf({ ...config, reader })).toEqual([
+      "reader.command must list the program and its arguments, each as text",
+    ]);
+  });
+
+  test("rejects a reader with an option that is not known", () => {
+    expect(
+      problemsOf({ ...config, reader: { command: ["dart"], shell: true } }),
+    ).toEqual(["reader.shell is not a known option"]);
   });
 
   test("rejects a generator that does not extend the base class", () => {

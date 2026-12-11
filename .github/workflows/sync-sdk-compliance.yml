@@ -93,6 +93,13 @@ jobs:
           bun install --frozen-lockfile
           bun run build
 
+      # A reader that is a program needs the toolchain of its language. The SDK
+      # says how to install it, in an action of its own at this path. It runs
+      # before the project is installed, so the install can use the toolchain.
+      - name: Set up the SDK's reader
+        if: inputs.spec-tests-project != '' && hashFiles('.github/actions/spec-tests-setup/action.yml') != ''
+        uses: ./.github/actions/spec-tests-setup
+
       # The project links the package from ../sdk, a checkout of supabase/sdk
       # next to the SDK repo. The checkout action cannot write there, so a link
       # leads from there to the checkout above. The package reads the specs of

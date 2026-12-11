@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import { main, type SpecCheckout } from "../src/index";
-import { EXAMPLE_LANGUAGE_MODULE } from "./language";
+import { EXAMPLE_LANGUAGE_MODULE, EXAMPLE_READER_PROGRAM } from "./language";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -338,6 +338,145 @@ describe("spec-tests check", () => {
       "tools/spec-tests/spec-tests.config.mjs": "export default {};\n",
     });
     expect((await run(["check"], project(broken))).code).toBe(2);
+  });
+});
+
+describe("spec-tests, with a reader that is a program", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  /** An SDK whose config runs the reader program, with `args` before the paths. */
+  const sdkWithProgram = (
+    args: string[] = [],
+    files: Record<string, string> = {},
+  ): string =>
+    sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "reader: exampleReader",
+        `reader: { command: ${JSON.stringify([process.execPath, "reader.mjs", ...args])} }`,
+      ),
+      "tools/spec-tests/reader.mjs": EXAMPLE_READER_PROGRAM,
+      ...files,
+    });
+
+  /** The paths the program got, one list for each time it ran. */
+  const runsOf = (root: string): string[][] =>
+    readFileSync(join(project(root), "reader.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as string[]);
+
+  test("syncs and checks like one that is a function", async () => {
+    const root = sdkWithProgram();
+
+    const first = await run(["sync"], project(root));
+    const second = await run(["sync"], project(root));
+    const checked = await run(["check"], project(root));
+
+    expect(first).toEqual({
+      code: 0,
+      stdout: `Read the specs of supabase/sdk at ${COMMIT}\nCreated ../../${TEST_FILE} with 3 stubs\n`,
+      stderr: "",
+    });
+    expect(second.stdout).toEndWith("1 test file already up to date\n");
+    expect(checked.code).toBe(0);
+    expect(checked.stdout).toContain(
+      "3 spec tests: 0 implemented, 3 not implemented, 0 pending, 0 not applicable, 0 missing",
+    );
+  });
+
+  test("gets the files that exist by their paths, all in one run", async () => {
+    const root = sdkWithProgram();
+    const config = join(project(root), "spec-tests.config.mjs");
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replace(
+        "output: {",
+        'output: { storage: "../../tests/spec",',
+      ),
+    );
+    await run(["sync"], project(root));
+    rmSync(join(project(root), "reader.log"));
+
+    const { code, stdout } = await run(["check"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toContain("0 implemented, 4 not implemented");
+    const runs = runsOf(root);
+    expect(runs).toHaveLength(1);
+    expect([...(runs[0] ?? [])].sort()).toEqual([
+      join(root, "tests/spec/buckets/create_bucket.test"),
+      join(root, TEST_FILE),
+    ]);
+  });
+
+  test("gets a result that is not written yet as a copy with the name of the file", async () => {
+    const root = sdkWithProgram([], {
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session\n  ok\n\ntest auth.session.sign_out.local_404\n  ok\n\n# spec-tests-insert: new stubs go above this line\n`,
+    });
+
+    const { code, stdout } = await run(["sync"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toContain(`Added 1 stub to ../../${TEST_FILE}`);
+    const [existing, result, ...more] = runsOf(root);
+    expect(existing).toContain(join(root, TEST_FILE));
+    expect(more).toEqual([]);
+    const copy = result?.[0] ?? "";
+    expect(result).toHaveLength(1);
+    expect(copy).not.toBe(join(root, TEST_FILE));
+    expect(copy).toEndWith("sign_out.test");
+    // The copy is gone when the run is over.
+    expect(existsSync(copy)).toBe(false);
+  });
+
+  test("fails with what the program wrote to its standard error", async () => {
+    const root = sdkWithProgram(["--fail"], { [TEST_FILE]: "test a.b.c.d\n" });
+
+    const { code, stdout, stderr } = await run(["sync"], project(root));
+
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toStartWith("spec-tests: The reader `");
+    expect(stderr).toEndWith(
+      " reader.mjs --fail` failed with exit code 3\n  - sign_out.test does not parse\n  -   line 3: no such marker\n",
+    );
+  });
+
+  test("fails when the program cannot be run", async () => {
+    const root = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "reader: exampleReader",
+        `reader: { command: ["no-such-reader-program"] }`,
+      ),
+      [TEST_FILE]: "test a.b.c.d\n",
+    });
+
+    const { code, stderr } = await run(["check"], project(root));
+
+    expect(code).toBe(2);
+    expect(stderr).toStartWith(
+      "spec-tests: Cannot run the reader `no-such-reader-program`: ",
+    );
+  });
+
+  test.each([
+    ["--text", "must print JSON, and did not\n"],
+    [
+      "--forget",
+      "printed what its contract does not allow\n  - FILE is missing\n",
+    ],
+    [
+      "--wrong",
+      "printed what its contract does not allow\n  - Test 1 of FILE, a.b.c.d, needs a state: implemented, not_implemented, not_applicable, pending\n  - Test 2 of FILE, a.b.c.e, needs the line of its id, counted from 1\n  - other.test is not a file it was asked to read\n",
+    ],
+  ])("fails when the program prints what %s prints", async (mode, message) => {
+    const root = sdkWithProgram([mode], { [TEST_FILE]: "test a.b.c.d\n" });
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toEndWith(
+      ` reader.mjs ${mode}\` ${message.replaceAll("FILE", join(root, TEST_FILE))}`,
+    );
   });
 });
 

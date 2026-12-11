@@ -25,7 +25,12 @@ export {
   type SpecTest,
   testsOf,
 } from "./model";
-export type { FoundTest, SpecTestReader } from "./reader";
+export type {
+  CommandReader,
+  FoundTest,
+  ReadTests,
+  SpecTestReader,
+} from "./reader";
 export { runCheck, runSync } from "./run";
 export {
   type LoadedSpecs,

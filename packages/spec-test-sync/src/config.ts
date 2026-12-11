@@ -1,6 +1,6 @@
 import { SyncError } from "./errors";
 import type { SpecTestGenerator } from "./generator";
-import type { SpecTestReader } from "./reader";
+import type { CommandReader, SpecTestReader } from "./reader";
 
 /**
  * What an SDK repository tells sync. Paths are relative to the config file.
@@ -15,8 +15,11 @@ export interface Config {
   readonly compliance: string;
   /** The SDK's generator: what a test file and a stub look like. */
   readonly generator: SpecTestGenerator;
-  /** The SDK's reader: which tests the text of a test file holds. */
-  readonly reader: SpecTestReader;
+  /**
+   * The SDK's reader: which tests a test file holds. A function from the text
+   * of the file to its tests, or a program that reads the file.
+   */
+  readonly reader: SpecTestReader | CommandReader;
   /**
    * Capability area to the folder its test files go in: `auth`, `storage`.
    * An area left out is out of scope: the SDK has no spec tests for it.
@@ -48,6 +51,32 @@ const GENERATOR_METHODS = [
   "visitExample",
   "testName",
 ];
+
+/** What is wrong with the `reader` of a config. */
+function readerProblems(reader: unknown): string[] {
+  if (typeof reader === "function") {
+    return [];
+  }
+  if (!isRecord(reader)) {
+    return [
+      "reader must be a function, or an object with the command of a program",
+    ];
+  }
+  const problems = Object.keys(reader)
+    .filter((key) => key !== "command")
+    .map((key) => `reader.${key} is not a known option`);
+  const command = reader.command;
+  if (
+    !Array.isArray(command) ||
+    command.length === 0 ||
+    !command.every(isPath)
+  ) {
+    problems.push(
+      "reader.command must list the program and its arguments, each as text",
+    );
+  }
+  return problems;
+}
 
 /**
  * Checks what a config file exports. A key that is not known is a problem: it
@@ -90,9 +119,7 @@ export function parseConfig(value: unknown): Config {
     problems.push("generator.separator must be a string");
   }
 
-  if (typeof value.reader !== "function") {
-    problems.push("reader must be a function");
-  }
+  problems.push(...readerProblems(value.reader));
 
   const output = value.output;
   if (!isRecord(output)) {

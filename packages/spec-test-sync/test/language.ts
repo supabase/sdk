@@ -79,3 +79,47 @@ export const exampleReader = (text) =>
     return [{ id: match[1], state, line: at + 1 }];
   });
 `;
+
+/**
+ * The source of the reader as a program, for a config with a reader that is
+ * a command. It reads the files whose paths it gets and prints what it found.
+ * An argument that starts with `--` makes it break its contract in one way.
+ * It adds the paths of each run to `reader.log`, next to itself.
+ */
+export const EXAMPLE_READER_PROGRAM = `
+import { appendFileSync, readFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const mode = args.find((arg) => arg.startsWith("--"));
+const paths = args.filter((arg) => !arg.startsWith("--"));
+appendFileSync(new URL("./reader.log", import.meta.url), JSON.stringify(paths) + "\\n");
+
+const read = (path) =>
+  readFileSync(path, "utf8").split("\\n").flatMap((line, at) => {
+    const match = /^test (\\S+)(?: (todo|skip) ?(.*))?$/.exec(line);
+    if (match === null) return [];
+    const state =
+      match[2] === "todo"
+        ? "not_implemented"
+        : match[2] === "skip"
+          ? "not_applicable"
+          : "implemented";
+    return [{ id: match[1], state, line: at + 1 }];
+  });
+
+if (mode === "--fail") {
+  console.error("sign_out.test does not parse\\n  line 3: no such marker\\n");
+  process.exit(3);
+}
+const files = paths.map((path) => ({ path, tests: read(path) }));
+if (mode === "--text") {
+  console.log(files.length + " files read");
+} else if (mode === "--forget") {
+  console.log(JSON.stringify({ files: [] }));
+} else if (mode === "--wrong") {
+  const tests = [{ id: "a.b.c.d", state: "done", line: 1 }, { id: "a.b.c.e", state: "pending", line: 0 }];
+  console.log(JSON.stringify({ files: [{ path: paths[0], tests }, { path: "other.test", tests: [] }] }));
+} else {
+  console.log(JSON.stringify({ files }));
+}
+`;

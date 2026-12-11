@@ -31,3 +31,34 @@ export interface FoundTest {
  * tests out.
  */
 export type SpecTestReader = (text: string) => FoundTest[];
+
+/**
+ * A reader that is a program, for an SDK that reads its test files with the
+ * parser of its own language.
+ *
+ * Sync runs `command` in the folder of the config file, with no shell, and
+ * adds the paths of the test files to read as further arguments. The program
+ * reads each file and prints one JSON document to its standard output, with
+ * one entry for each path, and each test as a `FoundTest`:
+ *
+ * ```json
+ * { "files": [{ "path": "<the path as given>", "tests": [] }] }
+ * ```
+ *
+ * It exits with 0. Any other exit code fails the run, with what the program
+ * wrote to its standard error as the reason.
+ *
+ * A path can name a copy of a test file in a temporary folder, with the name
+ * of that file: sync reads its result back before it writes it. So the
+ * program must not depend on where a file is.
+ */
+export interface CommandReader {
+  /** The program, and the arguments that go before the paths. */
+  readonly command: readonly string[];
+}
+
+/**
+ * How sync and check read the spec tests of a test file. `text` is the text
+ * of the file at `path`, which may not be written yet.
+ */
+export type ReadTests = (text: string, path: string) => FoundTest[];

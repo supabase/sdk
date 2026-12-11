@@ -40,10 +40,11 @@ and no monorepo build tooling on top:
   so the package also holds `SpecTestGenerator`, a visitor over the entries of a
   spec. What a test looks like in a language is not here: each SDK repo holds
   its own generator, a class that extends that base class and only returns text,
-  and its own reader, which finds the tests in a file. It links the parser and
-  the compliance loader from capability-matrix (`link:`), so run `bun install`
-  there first, and its build bundles them into `dist/` for Node. See its
-  `README.md`.
+  and its own reader, which finds the tests in a file: a function in JavaScript,
+  or a program in the SDK's language that gets file paths and prints JSON. It
+  links the parser and the compliance loader from capability-matrix (`link:`),
+  so run `bun install` there first, and its build bundles them into `dist/` for
+  Node. See its `README.md`.
 
 Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
@@ -203,9 +204,11 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   the `../sdk` the SDK's project expects, installs the project with npm and runs
   `spec-tests sync` from the root of the SDK repo, so ids and test changes share
   one pull request. The project is read from the base branch, so the run fails
-  when it is not there. The job commits every change in the SDK repo
-  (`git add --all`), so anything the run itself writes there must be in
-  `.git/info/exclude`
+  when it is not there. Before it installs the project it uses the SDK's own
+  action at `.github/actions/spec-tests-setup`, when the SDK has one: that is
+  where an SDK whose reader is a program installs the toolchain the program
+  needs. The job commits every change in the SDK repo (`git add --all`), so
+  anything the run itself writes there must be in `.git/info/exclude`
 - `postgrest-typegen-validate.yml`: type check, lint, build and tests for
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
