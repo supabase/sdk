@@ -89,11 +89,12 @@ lives in supabase-js.
   stderr, which keeps `npx supabase gen types --lang python` working without any
   Python setup. A Python project is a virtual environment that `$VIRTUAL_ENV` or
   a `.venv` provides, or a `pyproject.toml`, `requirements*.txt`, `uv.lock`,
-  `poetry.lock`, `Pipfile` or `setup.cfg` in `cwd` or a parent; `python3` on
-  PATH alone is not one. A host without `spawn` always gets `generatePython`.
-  `createPython` takes the platform, the file check, the file reader, the
-  directory listing and the notice `log` so tests stay hermetic.
-  `generatePython` stays bundled until supabase-py v2 support ends.
+  `poetry.lock`, `Pipfile`, `setup.cfg`, `setup.py` or a `requirements` folder
+  in `cwd` or a parent; `python3` on PATH alone is not one. A host without
+  `spawn` always gets `generatePython`. `createPython` takes the platform, the
+  file check, the file reader, the directory listing and the notice `log` so
+  tests stay hermetic. `generatePython` stays bundled until supabase-py v2
+  support ends.
 - `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
   sorted metadata, so generators outside the registry can read the document
   through a pipe. The only entry with `experimental: true`: its output may

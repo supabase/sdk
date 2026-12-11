@@ -24,6 +24,8 @@ const PROJECT_FILES = new Set([
   "poetry.lock",
   "Pipfile",
   "setup.cfg",
+  "setup.py",
+  "requirements",
 ]);
 const REQUIREMENTS = /^requirements.*\.txt$/;
 /** A PEP 508 requirement: the name, optional extras, then the version specifier up to its markers or URL. */

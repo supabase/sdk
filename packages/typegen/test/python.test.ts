@@ -399,6 +399,8 @@ describe("python", () => {
     "poetry.lock",
     "Pipfile",
     "setup.cfg",
+    "setup.py",
+    "requirements",
   ]) {
     test(`fails in a Python project with ${file} and an unknown version`, async () => {
       const { logs, generate } = setup(project({}), {

@@ -213,11 +213,12 @@ declarations whose majors disagree leave the version unknown. Then:
 
 A Python project is the active virtual environment, a `.venv` in `cwd` or a
 parent, or a `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock`,
-`Pipfile` or `setup.cfg` there. `python3` on PATH alone is not one, so
-`npx supabase gen types --lang python` keeps working without any Python setup.
-`supabase` decides over `postgrest`, and an installed version over a declared
-one. Since the entry always works without `spawn`, it stays `inProcess`. Exit
-`65` from `supabase_typegen` is a rejected document.
+`Pipfile`, `setup.cfg`, `setup.py` or a `requirements` folder there. `python3`
+on PATH alone is not one, so `npx supabase gen types --lang python` keeps
+working without any Python setup. `supabase` decides over `postgrest`, and an
+installed version over a declared one. Since the entry always works without
+`spawn`, it stays `inProcess`. Exit `65` from `supabase_typegen` is a rejected
+document.
 
 ## Using the registry
 
