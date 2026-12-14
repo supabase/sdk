@@ -21,7 +21,7 @@ on:
 
 jobs:
   sync:
-    name: Sync new capability IDs
+    name: Sync capability IDs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -51,14 +51,15 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: _sdk-spec/packages/capability-matrix
 
-      - name: Insert new capability IDs
+      - name: Sync capability IDs
         working-directory: _sdk-spec/packages/capability-matrix
         env:
           COMPLIANCE_FILE: ${{ inputs.compliance-file }}
         run: |
           bun run sync-compliance -- \
             "$GITHUB_WORKSPACE/$COMPLIANCE_FILE" \
-            --new-ids-output "$GITHUB_WORKSPACE/new_ids.txt"
+            --new-ids-output "$GITHUB_WORKSPACE/new_ids.txt" \
+            --removed-ids-output "$GITHUB_WORKSPACE/removed_ids.txt"
 
       - name: Generate token
         id: app-token
@@ -74,7 +75,7 @@ jobs:
           BASE_BRANCH: ${{ inputs.base-branch }}
         run: |
           if git diff --quiet -- "$COMPLIANCE_FILE"; then
-            echo "No new capability IDs; nothing to do."
+            echo "Already in sync with the canonical spec; nothing to do."
             exit 0
           fi
 
@@ -85,13 +86,22 @@ jobs:
           git fetch origin "$branch:refs/remotes/origin/$branch" || true
           git checkout -b "$branch"
           git add "$COMPLIANCE_FILE"
-          git commit -m "chore: sync new capability IDs from canonical spec"
+          git commit -m "chore: sync capability IDs from canonical spec"
           git push --force-with-lease origin "$branch"
 
-          body="$(printf 'New capability IDs from https://github.com/supabase/sdk were added as `not_implemented`.\n\nTriage each one: set the real status and add symbols/notes before merging.\n\n')"
-          while IFS= read -r feature_id; do
-            [ -n "$feature_id" ] && body="${body}- \`${feature_id}\`"$'\n'
-          done < new_ids.txt
+          body="Syncs \`$COMPLIANCE_FILE\` with the capability IDs in https://github.com/supabase/sdk."$'\n'
+          if [ -s new_ids.txt ]; then
+            body="${body}"$'\n'"Added as \`not_implemented\`. Triage each one: set the real status and add symbols/notes before merging."$'\n\n'
+            while IFS= read -r feature_id; do
+              body="${body}- \`${feature_id}\`"$'\n'
+            done < new_ids.txt
+          fi
+          if [ -s removed_ids.txt ]; then
+            body="${body}"$'\n'"Removed, since the registry no longer has them. If one was renamed, move its status, note and symbols to the new ID before merging:"$'\n\n'
+            while IFS= read -r feature_id; do
+              body="${body}- \`${feature_id}\`"$'\n'
+            done < removed_ids.txt
+          fi
 
           if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
             echo "Pull request already open for $branch; pushed the update."
@@ -99,6 +109,6 @@ jobs:
             gh pr create \
               --base "$BASE_BRANCH" \
               --head "$branch" \
-              --title "chore: sync new capability IDs from canonical spec" \
+              --title "chore: sync capability IDs from canonical spec" \
               --body "$body"
           fi

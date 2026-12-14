@@ -76,7 +76,8 @@ features:
 ```
 
 The file is **sparse** — only list features that differ from `not_implemented`.
-Unknown feature IDs and invalid status values fail CI.
+Unknown feature IDs and invalid status values fail CI. The matrix site leaves
+such an entry out, and the sync workflow removes IDs the registry no longer has.
 
 The optional `symbols` field maps a compliance entry to the public API symbols
 in your SDK. CI uses this to detect when a PR adds a new public symbol that is

@@ -5,6 +5,9 @@ import {
   collectFeatureIds,
   buildSymbolIndex,
   findMissingFeatureIds,
+  findUnknownFeatureIds,
+  lenientCompliance,
+  parseCompliance,
   getApiCoverageMode,
   TOP_LEVEL_SUPPORTING,
 } from "../src/compliance";
@@ -12,6 +15,7 @@ import { checkDrift } from "../src/drift-check";
 import { checkNewSymbols } from "../src/api-check";
 import type { ParsedSymbol } from "../src/normalize-typedoc";
 import type { LoadedArea } from "../src/types";
+import type { RawCompliance } from "../src/compliance";
 
 function areas(ids: string[]): LoadedArea[] {
   return [
@@ -580,6 +584,23 @@ describe("findMissingFeatureIds", () => {
   });
 });
 
+describe("findUnknownFeatureIds", () => {
+  it("returns declared ids the registry does not have, sorted", () => {
+    const raw = {
+      sdk: "javascript",
+      features: {
+        "storage.zeta.gone": "implemented",
+        "auth.sign_up": "implemented",
+        "storage.alpha.gone": "not_implemented",
+      },
+    };
+    expect(findUnknownFeatureIds(raw, knownIds)).toEqual([
+      "storage.alpha.gone",
+      "storage.zeta.gone",
+    ]);
+  });
+});
+
 describe("collectFeatureIds", () => {
   it("collects all feature ids from loaded areas", () => {
     const loaded = areas(["auth.sign_up", "auth.sign_in_with_password"]);
@@ -587,5 +608,46 @@ describe("collectFeatureIds", () => {
     expect(ids.has("auth.sign_up")).toBe(true);
     expect(ids.has("auth.sign_in_with_password")).toBe(true);
     expect(ids.size).toBe(2);
+  });
+});
+
+describe("lenientCompliance", () => {
+  it("drops the entries strict validation rejects instead of the whole file", () => {
+    const { map, dropped } = lenientCompliance(
+      {
+        sdk: "kotlin",
+        features: {
+          "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
+          "auth.a.two": "not-implemented",
+          "auth.a.three": { status: "implemented", symbols: "Auth.three" },
+          Auth: "implemented",
+        },
+      } as unknown as RawCompliance,
+      new Set(["auth.a.one", "auth.a.two", "auth.a.three"]),
+    );
+    expect(map).toEqual({
+      "auth.a.one": { status: "implemented", symbols: ["Auth.one"] },
+    });
+    expect(dropped).toEqual([
+      '"auth.a.two": unknown status "not-implemented"',
+      '"auth.a.three": symbols must be an array of strings',
+      'unknown feature id "Auth"',
+    ]);
+  });
+});
+
+describe("parseCompliance", () => {
+  it("reads an empty features map as {}", () => {
+    expect(parseCompliance("sdk: python\nfeatures:\n")).toEqual({
+      sdk: "python",
+      features: {},
+    });
+  });
+
+  it("rejects files that are not a mapping with a features map", () => {
+    expect(parseCompliance("")).toBe("not a YAML mapping");
+    expect(parseCompliance("[]")).toBe("not a YAML mapping");
+    expect(parseCompliance("features: [a]")).toBe("features is not a map");
+    expect(parseCompliance("features: [")).toStartWith("YAML parse error");
   });
 });
