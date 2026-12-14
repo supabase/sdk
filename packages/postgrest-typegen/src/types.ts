@@ -39,6 +39,18 @@ export type PostgresColumn = {
   enums: string[];
   check: string | null;
   comment: string | null;
+  /**
+   * `true` when an insert may leave the column out because the database fills
+   * it: the column has a `DEFAULT` (`default_value` is not `null`), or a line
+   * of its comment is `@hasDefault`, for a column that a `BEFORE INSERT`
+   * trigger fills. On a view column it reflects only that column's own
+   * `DEFAULT` and directive: whether a writable view's insert type leaves its
+   * other columns out is the generator's call (the bundled TypeScript
+   * generator makes every view `Insert` field optional). Absent from
+   * documents produced before it was added; a consumer then reads
+   * `default_value !== null`.
+   */
+  has_default?: boolean;
 };
 
 export type PostgresForeignTable = {

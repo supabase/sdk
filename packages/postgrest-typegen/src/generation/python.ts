@@ -194,7 +194,7 @@ class PythonContext {
         not_required ||
           col.is_nullable ||
           col.is_identity ||
-          col.default_value !== null,
+          (col.has_default ?? col.default_value !== null),
       );
     });
   }

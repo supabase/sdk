@@ -574,7 +574,8 @@ export type Database = {
                           is_optional:
                             column.is_nullable ||
                             column.is_identity ||
-                            column.default_value !== null,
+                            (column.has_default ??
+                              column.default_value !== null),
                         },
                         typeContext,
                       );

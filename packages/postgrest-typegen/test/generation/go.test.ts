@@ -315,3 +315,20 @@ describe("go typegen pgTypeToGoType array fallback", () => {
     expect(result).toMatch(/Tags\s+\[]string\b/);
   });
 });
+
+describe("go typegen: has_default", () => {
+  test("a column marked has_default is a pointer in Insert only", () => {
+    const result = generateGo(
+      buildMetadata({
+        tables: [baseTable()],
+        columns: [
+          baseColumn({ name: "filled", format: "int4", has_default: true }),
+        ],
+      }),
+    );
+    expect(result).toContain('Filled int32 `json:"filled"`');
+    expect(result).toMatch(
+      /PublicTicketsInsert struct \{\n\s+Filled \*int32 `json:"filled"`/,
+    );
+  });
+});

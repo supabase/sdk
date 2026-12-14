@@ -2479,3 +2479,18 @@ describe("oxfmt loading", () => {
     }
   });
 });
+
+describe("typescript typegen: has_default", () => {
+  test("a column marked has_default is optional in Insert only", async () => {
+    const result = await generateTypescript(
+      buildMetadata({
+        tables: [baseTable()],
+        columns: [
+          baseColumn({ name: "filled", format: "int4", has_default: true }),
+        ],
+      }),
+    );
+    expect(result).toMatch(/Row: \{\n\s+filled: number\n/);
+    expect(result).toMatch(/Insert: \{\n\s+filled\?: number\n/);
+  });
+});

@@ -31,6 +31,7 @@ export const postgresColumnSchema = type({
   enums: "string[]",
   check: "string | null",
   comment: "string | null",
+  "has_default?": "boolean",
 });
 
 export const postgresForeignTableSchema = type({
