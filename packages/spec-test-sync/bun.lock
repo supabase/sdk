@@ -3,10 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@supabase/test-generator",
-      "dependencies": {
-        "yaml": "2.9.1",
-      },
+      "name": "@supabase/sdk-spec-test-sync",
       "devDependencies": {
         "@supabase/capability-matrix-validator": "link:../capability-matrix",
         "@types/bun": "1.4.5",
@@ -16,6 +13,7 @@
         "oxlint": "1.95.0",
         "oxlint-tsgolint": "7.0.2009",
         "typescript": "7.0.2",
+        "yaml": "2.9.1",
       },
     },
   },

@@ -5,12 +5,12 @@ import {
   type RawCompliance,
 } from "@supabase/capability-matrix-validator/src/compliance";
 import { parse } from "yaml";
-import { check, type CheckResult } from "./check";
-import type { Config } from "./config";
-import { SyncError } from "./errors";
-import { loadSpecs, type SpecCheckout } from "./spec";
-import { sync, type SyncedFile, type SyncInput, testFiles } from "./sync";
-import { type TestFileReader, testFileReader } from "./test-file-reader";
+import { check, type CheckResult } from "./check.ts";
+import type { Config } from "./config.ts";
+import { SyncError } from "./errors.ts";
+import { loadSpecs, type SpecCheckout } from "./spec.ts";
+import { sync, type SyncedFile, type SyncInput, testFiles } from "./sync.ts";
+import { type TestFileReader, testFileReader } from "./test-file-reader.ts";
 
 /** The capability statuses of the SDK, by capability id. */
 function loadStatuses(path: string): Record<string, string> {

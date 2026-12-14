@@ -1,20 +1,20 @@
 import { isAbsolute, join, normalize, sep } from "node:path";
-import { SyncError } from "./errors";
-import type { SpecTestGenerator } from "./generator";
+import { SyncError } from "./errors.ts";
+import type { SpecTestGenerator } from "./generator.ts";
 import {
   INSERT_MARKER,
   INSERT_MARKER_KEY,
   placeTests,
   RETIRED_MARKER_KEY,
-} from "./lines";
-import { type SpecCapability, type SpecTest, testsOf } from "./model";
-import type { FoundTest, ReadTests } from "./reader";
+} from "./lines.ts";
+import { type SpecCapability, type SpecTest, testsOf } from "./model.ts";
+import type { FoundTest, ReadTests } from "./reader.ts";
 import {
   type GeneratedStub,
   generateFile,
   generateStubs,
   GeneratorContractError,
-} from "./walk";
+} from "./walk.ts";
 
 /** The statuses of a capability that need every id of its spec in the SDK. */
 const NEEDS_TESTS: ReadonlySet<string> = new Set([

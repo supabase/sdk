@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import type { CheckFinding, CheckResult, TestState } from "./check";
-import { type Config, parseConfig } from "./config";
-import { SyncError } from "./errors";
-import { runCheck, runSync } from "./run";
-import { readCheckout, type SpecCheckout } from "./spec";
-import type { SyncedFile } from "./sync";
+import type { CheckFinding, CheckResult, TestState } from "./check.ts";
+import { type Config, parseConfig } from "./config.ts";
+import { SyncError } from "./errors.ts";
+import { type OpenedSpecs, type OpenSpecs, openSpecs } from "./reference.ts";
+import { runCheck, runSync } from "./run.ts";
+import type { SpecCheckout } from "./spec.ts";
+import type { SyncedFile } from "./sync.ts";
 
 export interface Output {
   readonly stdout: (text: string) => void;
@@ -16,11 +17,16 @@ export interface Output {
 
 const DEFAULT_CONFIG = "spec-tests.config.mjs";
 
-const USAGE = `Usage: spec-tests sync [--config <file>]
-       spec-tests check [--config <file>] [--json] [--baseline <file>]
+const USAGE = `Usage: spec-tests sync --specs <reference> [--config <file>]
+       spec-tests check --specs <reference> [--config <file>] [--json]
+                        [--baseline <file>]
 
 Keeps the spec tests of an SDK in line with the capability specs of
 supabase/sdk: the tests of the scenarios in their "## Tests" sections.
+
+--specs names the specs to read. A commit, a tag or a branch of supabase/sdk
+is fetched from GitHub with git: a commit by all 40 characters. The folder of
+a checkout of supabase/sdk is read as it is.
 
 sync writes one test file for each capability that the SDK implements and
 whose spec has tests, with one stub for each test. In a file that is there
@@ -37,8 +43,7 @@ not have fails too: the change under review caused it. --json prints one row
 per required test, with its state.
 
 What a test file and a stub look like is the SDK's own generator. Which tests
-a file holds is the SDK's own reader. The config names both. The specs are
-read from the checkout of supabase/sdk that this package is part of.
+a file holds is the SDK's own reader. The config names both.
 
 The config defaults to ./${DEFAULT_CONFIG}.
 
@@ -168,10 +173,13 @@ export function formatCheck(
 
 type Command =
   | { readonly name: "help" }
-  | { readonly name: "sync"; readonly config: string }
+  // A sync or a check that does not say which specs to read.
+  | { readonly name: "no-specs"; readonly command: "sync" | "check" }
+  | { readonly name: "sync"; readonly config: string; readonly specs: string }
   | {
       readonly name: "check";
       readonly config: string;
+      readonly specs: string;
       readonly json: boolean;
       readonly baseline?: string;
     };
@@ -184,6 +192,7 @@ function parseCommand(args: readonly string[]): Command | undefined {
       allowPositionals: true,
       options: {
         config: { type: "string" },
+        specs: { type: "string" },
         json: { type: "boolean" },
         baseline: { type: "string" },
         help: { type: "boolean", short: "h" },
@@ -198,21 +207,26 @@ function parseCommand(args: readonly string[]): Command | undefined {
   }
   const config = values.config ?? DEFAULT_CONFIG;
   const [name, ...extra] = positionals;
-  if (extra.length > 0) {
+  if (extra.length > 0 || (name !== "sync" && name !== "check")) {
     return undefined;
   }
-  if (name === "check") {
-    return {
-      name,
-      config,
-      json: values.json ?? false,
-      ...(values.baseline === undefined ? {} : { baseline: values.baseline }),
-    };
-  }
   // A sync reports in words and has nothing to compare with.
-  return name === "sync" && !values.json && values.baseline === undefined
-    ? { name, config }
-    : undefined;
+  if (name === "sync" && (values.json || values.baseline !== undefined)) {
+    return undefined;
+  }
+  const specs = values.specs;
+  if (specs === undefined || specs === "") {
+    return { name: "no-specs", command: name };
+  }
+  return name === "sync"
+    ? { name, config, specs }
+    : {
+        name,
+        config,
+        specs,
+        json: values.json ?? false,
+        ...(values.baseline === undefined ? {} : { baseline: values.baseline }),
+      };
 }
 
 /** The findings of an earlier `check --json`, from its file. */
@@ -244,23 +258,15 @@ async function loadConfig(path: string): Promise<Config> {
 }
 
 /**
- * The checkout of supabase/sdk this package is part of. The source and the
- * built files are both three folders below its root.
- */
-function ownCheckout(): SpecCheckout {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return readCheckout(resolve(here, "..", "..", ".."));
-}
-
-/**
- * Runs the command line and returns the exit code. `checkout` says where the
- * specs come from. By default that is the checkout this package is part of.
+ * Runs the command line and returns the exit code. `open` opens the specs
+ * that `--specs` names. By default a commit, a tag or a branch is fetched
+ * from supabase/sdk on GitHub.
  */
 export async function main(
   args: readonly string[],
   output: Output,
   cwd: string = process.cwd(),
-  checkout: () => SpecCheckout = ownCheckout,
+  open: OpenSpecs = openSpecs,
 ): Promise<number> {
   const command = parseCommand(args);
   if (command === undefined) {
@@ -271,11 +277,19 @@ export async function main(
     output.stdout(USAGE);
     return 0;
   }
+  if (command.name === "no-specs") {
+    output.stderr(
+      `spec-tests: ${command.command} needs --specs <reference>: a commit, a tag or a branch of supabase/sdk, or the folder of a checkout of it.\n`,
+    );
+    return 2;
+  }
 
   const path = resolve(cwd, command.config);
+  let opened: OpenedSpecs | undefined;
   try {
     const config = await loadConfig(path);
-    const specs = checkout();
+    opened = open(command.specs, cwd);
+    const specs = opened.checkout;
     if (command.name === "check") {
       const baseline =
         command.baseline === undefined
@@ -322,5 +336,7 @@ export async function main(
     output.stderr(`spec-tests: ${error.message}\n`);
     // A check that cannot run is not a check that failed.
     return command.name === "check" ? 2 : 1;
+  } finally {
+    opened?.close();
   }
 }

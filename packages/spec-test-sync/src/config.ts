@@ -1,11 +1,11 @@
-import { SyncError } from "./errors";
-import type { SpecTestGenerator } from "./generator";
-import type { CommandReader, SpecTestReader } from "./reader";
+import { SyncError } from "./errors.ts";
+import type { SpecTestGenerator } from "./generator.ts";
+import type { CommandReader, SpecTestReader } from "./reader.ts";
 
 /**
  * What an SDK repository tells sync. Paths are relative to the config file.
- * The config names no commit of supabase/sdk: the specs come from the
- * checkout this package is part of.
+ * The config names no commit of supabase/sdk: `--specs` tells each run which
+ * specs to read.
  */
 export interface Config {
   /**
@@ -111,7 +111,7 @@ export function parseConfig(value: unknown): Config {
     );
   } else if (missing.length > 0) {
     problems.push(
-      `generator has no ${missing.join(", ")}. It must extend SpecTestGenerator of @supabase/spec-test-sync`,
+      `generator has no ${missing.join(", ")}. It must extend SpecTestGenerator of @supabase/sdk-spec-test-sync`,
     );
   } else if (
     typeof (generator as { separator?: unknown }).separator !== "string"

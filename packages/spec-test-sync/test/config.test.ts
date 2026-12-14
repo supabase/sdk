@@ -88,7 +88,7 @@ describe("parseConfig", () => {
       visitTest: () => "",
     };
     expect(problemsOf({ ...config, generator })).toEqual([
-      "generator has no visitScenario, visitScenarioTemplate, visitExample, testName. It must extend SpecTestGenerator of @supabase/spec-test-sync",
+      "generator has no visitScenario, visitScenarioTemplate, visitExample, testName. It must extend SpecTestGenerator of @supabase/sdk-spec-test-sync",
     ]);
   });
 

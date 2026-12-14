@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,11 +12,13 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   loadSpecs,
+  ownPackage,
   readCheckout,
   type SpecCheckout,
   specLink,
   SyncError,
 } from "../src/index";
+import { type Repository, repository as gitRepository } from "./repository";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -105,9 +107,87 @@ describe("loadSpecs", () => {
     );
   });
 
-  test("fails outside a checkout of supabase/sdk", () => {
+  test("fails for a folder that is not supabase/sdk", () => {
     expect(() => loadSpecs(fixture("missing"))).toThrow(
-      "This package has to run from a checkout of supabase/sdk.",
+      "--specs has to name supabase/sdk: the folder of a checkout, or a commit, tag or branch.",
+    );
+  });
+});
+
+describe("loadSpecs, with specs that do not parse", () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  const NAME = "@supabase/sdk-spec-test-sync";
+  const PROBLEM =
+    "\n  - packages/capability-matrix/specs/auth/session/sign_out.md:10: ";
+
+  /** The invalid fixture, at a commit where this package has `version`. */
+  function invalidCheckout(version?: string, dirty = false): SpecCheckout {
+    const root = mkdtempSync(join(tmpdir(), "spec-test-sync-"));
+    folders.push(root);
+    cpSync(join(here, "fixtures", "invalid-sdk"), root, { recursive: true });
+    if (version !== undefined) {
+      mkdirSync(join(root, "packages/spec-test-sync"), { recursive: true });
+      writeFileSync(
+        join(root, "packages/spec-test-sync/package.json"),
+        JSON.stringify({ name: NAME, version }),
+      );
+    }
+    return { root, commit: COMMIT, dirty };
+  }
+
+  const messageOf = (checkout: SpecCheckout, version: string): string => {
+    try {
+      loadSpecs(checkout, { name: NAME, version });
+    } catch (error) {
+      return error instanceof SyncError ? error.message : String(error);
+    }
+    return "";
+  };
+
+  test("says to update when the commit has a newer version of this package", () => {
+    expect(messageOf(invalidCheckout("0.5.0"), "0.3.1")).toStartWith(
+      `Cannot read the specs of supabase/sdk at ${COMMIT}. This is ${NAME} 0.3.1 and that commit has 0.5.0, so its specs are probably written for a newer parser. Update ${NAME} to 0.5.0 or newer and run again.${PROBLEM}`,
+    );
+  });
+
+  test.each([
+    ["the same version", "0.3.1"],
+    ["an older version", "0.2.9"],
+    ["no version of this package", undefined],
+    ["a version that is not three numbers", "next"],
+  ])("names both causes when the commit has %s", (_, version) => {
+    expect(messageOf(invalidCheckout(version), "0.3.1")).toStartWith(
+      `Cannot read the specs of supabase/sdk at ${COMMIT}. Either a spec is invalid there, or the specs are written for a parser that is newer than ${NAME} 0.3.1 and not released yet. In a checkout of supabase/sdk, \`bun run validate\` in packages/capability-matrix tells which.${PROBLEM}`,
+    );
+  });
+
+  test("compares the versions by their numbers", () => {
+    expect(messageOf(invalidCheckout("0.10.0"), "0.9.3")).toContain(
+      "and that commit has 0.10.0,",
+    );
+    expect(messageOf(invalidCheckout("1.0.0-beta.1"), "0.9.3")).toContain(
+      "and that commit has 1.0.0-beta.1,",
+    );
+  });
+
+  test("says so when the specs are not committed", () => {
+    expect(messageOf(invalidCheckout("0.3.1", true), "0.3.1")).toStartWith(
+      `Cannot read the specs of supabase/sdk at ${COMMIT}, with changes that are not committed. Either `,
+    );
+  });
+
+  test("names the version of this package by default", () => {
+    const self = ownPackage();
+    expect(self.name).toBe(NAME);
+    expect(self.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(() => loadSpecs(invalidCheckout())).toThrow(
+      `${self.name} ${self.version}`,
     );
   });
 });
@@ -124,30 +204,10 @@ describe("loadSpecs, in a git checkout", () => {
   const ID = "auth.session.sign_out";
 
   /** A copy of the fixture as a git repository with one commit. */
-  function repository(): { root: string; git: (...args: string[]) => string } {
-    const root = mkdtempSync(join(tmpdir(), "spec-test-sync-"));
-    folders.push(root);
-    cpSync(join(here, "fixtures", "sdk"), root, { recursive: true });
-    const git = (...args: string[]): string =>
-      execFileSync(
-        "git",
-        [
-          "-C",
-          root,
-          "-c",
-          "user.name=test",
-          "-c",
-          "user.email=test@example.com",
-          "-c",
-          "commit.gpgsign=false",
-          ...args,
-        ],
-        { encoding: "utf8" },
-      ).trim();
-    git("init", "--quiet");
-    git("add", ".");
-    git("commit", "--quiet", "--no-verify", "-m", "first");
-    return { root, git };
+  function repository(): Repository {
+    const made = gitRepository();
+    folders.push(made.root);
+    return made;
   }
 
   /** Rewrites the sign-out spec of a repository. */

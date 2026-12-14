@@ -3,7 +3,7 @@ import type {
   SpecScenario,
   SpecScenarioTemplate,
   SpecTest,
-} from "./model";
+} from "./model.ts";
 
 // The generator half of a sync: what the SDK supplies so that sync can write
 // code in its language. Sync decides which tests are missing and does all the

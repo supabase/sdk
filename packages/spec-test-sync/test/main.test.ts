@@ -7,11 +7,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
-import { main, type SpecCheckout } from "../src/index";
+import {
+  main,
+  type OpenSpecs,
+  openSpecs,
+  type SpecCheckout,
+} from "../src/index";
 import { EXAMPLE_LANGUAGE_MODULE, EXAMPLE_READER_PROGRAM } from "./language";
+import { repository } from "./repository";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -74,10 +80,11 @@ function sdk(files: Record<string, string> = {}): string {
   return root;
 }
 
-async function run(
+/** Runs the command line as it is, with `open` to open the specs it names. */
+async function runWith(
   args: string[],
   cwd: string,
-  checkout = fixtureCheckout(),
+  open?: OpenSpecs,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   let stdout = "";
   let stderr = "";
@@ -88,10 +95,21 @@ async function run(
       stderr: (text) => (stderr += text),
     },
     cwd,
-    checkout,
+    open,
   );
   return { code, stdout, stderr };
 }
+
+/** Runs the command line with the specs of the fixture, at a made-up commit. */
+const run = (
+  args: string[],
+  cwd: string,
+  checkout = fixtureCheckout(),
+): Promise<{ code: number; stdout: string; stderr: string }> =>
+  runWith([...args, "--specs", "fixture"], cwd, () => ({
+    checkout: checkout(),
+    close: () => {},
+  }));
 
 const TEST_FILE = "tests/spec/session/sign_out.test";
 
@@ -480,11 +498,124 @@ describe("spec-tests, with a reader that is a program", () => {
   });
 });
 
+describe("spec-tests, the specs that --specs names", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  /** A stand-in for supabase/sdk: a folder, and a remote to fetch from. */
+  function specs(): { root: string; commit: string; url: string } {
+    const { root, git } = repository();
+    folders.push(root);
+    return {
+      root,
+      commit: git("rev-parse", "HEAD"),
+      url: pathToFileURL(root).href,
+    };
+  }
+
+  test("reads the folder of a checkout, from the working directory", async () => {
+    const root = sdk();
+    const { root: checkout, commit } = specs();
+
+    const { code, stdout } = await runWith(
+      ["sync", "--specs", relative(project(root), checkout)],
+      project(root),
+    );
+
+    expect(code).toBe(0);
+    expect(stdout).toBe(
+      `Read the specs of supabase/sdk at ${commit}\nCreated ../../${TEST_FILE} with 3 stubs\n`,
+    );
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toContain(
+      `# https://github.com/supabase/sdk/blob/${commit}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L11\n`,
+    );
+  });
+
+  test("fetches a commit, a tag or a branch, and leaves nothing behind", async () => {
+    const root = sdk();
+    const { commit, url } = specs();
+    const fetched: string[] = [];
+    const open: OpenSpecs = (reference, cwd) => {
+      const opened = openSpecs(reference, cwd, url);
+      fetched.push(opened.checkout.root);
+      return opened;
+    };
+
+    const synced = await runWith(
+      ["sync", "--specs", "main"],
+      project(root),
+      open,
+    );
+    const checked = await runWith(
+      ["check", "--specs", commit],
+      project(root),
+      open,
+    );
+
+    expect(synced.stdout).toStartWith(
+      `Read the specs of supabase/sdk at ${commit}\nCreated `,
+    );
+    expect(checked).toMatchObject({ code: 0, stderr: "" });
+    expect(checked.stdout).toEndWith("The spec tests pass the check\n");
+    expect(fetched).toHaveLength(2);
+    expect(fetched.filter((folder) => existsSync(folder))).toEqual([]);
+  });
+
+  test("fails when the specs cannot be fetched, after the config is read", async () => {
+    const root = sdk();
+    const { url } = specs();
+    const open: OpenSpecs = (reference, cwd) => openSpecs(reference, cwd, url);
+
+    const synced = await runWith(
+      ["sync", "--specs", "no-such-branch"],
+      project(root),
+      open,
+    );
+    expect(synced.code).toBe(1);
+    expect(synced.stderr).toStartWith(
+      "spec-tests: Cannot fetch no-such-branch of supabase/sdk from ",
+    );
+    // A check that cannot run is not a check that failed.
+    const checked = await runWith(
+      ["check", "--specs", "no-such-branch"],
+      project(root),
+      open,
+    );
+    expect(checked.code).toBe(2);
+
+    // A config that is wrong fails first: nothing is fetched for it.
+    const broken = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": "export default {};\n",
+    });
+    const early = await runWith(
+      ["sync", "--specs", "no-such-branch"],
+      project(broken),
+      () => {
+        throw new Error("opened the specs");
+      },
+    );
+    expect(early.stderr).toStartWith("spec-tests: The config is invalid\n");
+  });
+
+  test.each([["sync"], ["check"]])(
+    "%s needs --specs, and exits with 2 without it",
+    async (command) => {
+      const root = sdk();
+      for (const args of [[command], [command, "--specs", ""]]) {
+        const { code, stdout, stderr } = await runWith(args, project(root));
+        expect({ code, stdout }).toEqual({ code: 2, stdout: "" });
+        expect(stderr).toBe(
+          `spec-tests: ${command} needs --specs <reference>: a commit, a tag or a branch of supabase/sdk, or the folder of a checkout of it.\n`,
+        );
+      }
+    },
+  );
+});
+
 describe("spec-tests, the command line", () => {
   test("prints the usage for --help", async () => {
     const { code, stdout } = await run(["--help"], here);
     expect(code).toBe(0);
-    expect(stdout).toStartWith("Usage: spec-tests sync");
+    expect(stdout).toStartWith("Usage: spec-tests sync --specs <reference>");
   });
 
   test.each([

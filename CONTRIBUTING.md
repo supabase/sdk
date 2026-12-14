@@ -232,6 +232,13 @@ The rest is for the author and the reviewer:
 `bun run validate --require-tests` also fails a spec file that has no `## Tests`
 section. CI turns that option on once every spec file has one.
 
+These rules are code too: the parser in
+`packages/capability-matrix/src/spec-tests`. An SDK reads the specs with the
+copy of that parser that its version of `@supabase/sdk-spec-test-sync` was built
+with. So a pull request that changes what the parser accepts, or what it returns
+for a test, also needs a new version of that package. Its README says how, under
+[Releases](./packages/spec-test-sync/README.md#releases).
+
 ### Scenario templates
 
 Tests that share every step and differ only in their values go in one

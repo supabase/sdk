@@ -9,12 +9,15 @@ import type {
 import { parseSpecTests } from "@supabase/capability-matrix-validator/src/spec-tests/parse";
 import { loadRetiredTests } from "@supabase/capability-matrix-validator/src/spec-tests/retired";
 import { listSpecFiles } from "@supabase/capability-matrix-validator/src/structural";
-import { SyncError } from "./errors";
-import type { SpecCapability, SpecEntry, SpecTest } from "./model";
-import type { ChangedSince, RetiredTest } from "./sync";
+import { SyncError } from "./errors.ts";
+import type { SpecCapability, SpecEntry, SpecTest } from "./model.ts";
+import type { ChangedSince, RetiredTest } from "./sync.ts";
 
 /** Where the spec files are, from the root of supabase/sdk. */
-const SPECS = "packages/capability-matrix/specs";
+export const SPECS = "packages/capability-matrix/specs";
+
+/** Where the `package.json` of this package is, from the root of supabase/sdk. */
+export const PACKAGE_JSON = "packages/spec-test-sync/package.json";
 
 /** The checkout of supabase/sdk the specs are read from. */
 export interface SpecCheckout {
@@ -24,6 +27,85 @@ export interface SpecCheckout {
   readonly commit: string;
   /** `true` if a spec file differs from the defined commit. */
   readonly dirty: boolean;
+  /**
+   * Brings a commit that the checkout lacks into it, and says whether it
+   * could. Only a checkout that this package fetched has it: the checkout of
+   * the person running sync is never changed.
+   */
+  readonly fetch?: (commit: string) => boolean;
+}
+
+/** A version of this package: its name on npm and its version number. */
+export interface PackageVersion {
+  readonly name: string;
+  readonly version: string;
+}
+
+/**
+ * The version of this package that is running. Its `package.json` is one
+ * folder above both the source and the built files.
+ */
+export function ownPackage(): PackageVersion {
+  const { name, version } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  ) as PackageVersion;
+  return { name, version };
+}
+
+/** The version this package has in a checkout, or `undefined`. */
+function versionIn(root: string): string | undefined {
+  try {
+    const { version } = JSON.parse(
+      readFileSync(join(root, PACKAGE_JSON), "utf8"),
+    ) as { version?: unknown };
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `true` if version `a` is above version `b`, by their three numbers. */
+function isNewer(a: string, b: string): boolean {
+  const numbers = (version: string): number[] =>
+    (version.split(/[-+]/)[0] ?? "").split(".").map(Number);
+  const [left, right] = [numbers(a), numbers(b)];
+  if (
+    left.length !== 3 ||
+    right.length !== 3 ||
+    [...left, ...right].some(Number.isNaN)
+  ) {
+    return false;
+  }
+  for (const at of [0, 1, 2]) {
+    if (left[at] !== right[at]) {
+      return (left[at] ?? 0) > (right[at] ?? 0);
+    }
+  }
+  return false;
+}
+
+/**
+ * The error for specs that do not parse. The specs of a commit on `main` are
+ * checked before they merge, with the parser of that commit. So when they do
+ * not parse here, this package is most often older than the specs: its parser
+ * is the one it was built with. The checkout tells: it holds the version this
+ * package had at its commit.
+ */
+function unreadableSpecs(
+  checkout: SpecCheckout,
+  self: PackageVersion,
+  problems: readonly string[],
+): SyncError {
+  const at = `${checkout.commit}${checkout.dirty ? ", with changes that are not committed" : ""}`;
+  const theirs = versionIn(checkout.root);
+  const reason =
+    theirs !== undefined && isNewer(theirs, self.version)
+      ? `This is ${self.name} ${self.version} and that commit has ${theirs}, so its specs are probably written for a newer parser. Update ${self.name} to ${theirs} or newer and run again.`
+      : `Either a spec is invalid there, or the specs are written for a parser that is newer than ${self.name} ${self.version} and not released yet. In a checkout of supabase/sdk, \`bun run validate\` in packages/capability-matrix tells which.`;
+  return new SyncError(
+    `Cannot read the specs of supabase/sdk at ${at}. ${reason}`,
+    problems,
+  );
 }
 
 /** A permalink to a line of a spec file, in the Markdown source. */
@@ -88,11 +170,11 @@ function capabilityIdOf(specPath: string): string | undefined {
 
 /**
  * Reads the tests of a spec file as they were at `commit`, with git. A commit
- * that is not in the checkout, a file that was not there, or a section that
- * was invalid then all give `undefined`.
+ * that the checkout does not have and cannot fetch, a file that was not there,
+ * or a section that was invalid then all give `undefined`.
  */
 function specTestsAt(
-  root: string,
+  checkout: SpecCheckout,
   commit: string,
   specPath: string,
 ): SpecTests | undefined {
@@ -100,14 +182,24 @@ function specTestsAt(
   if (id === undefined || !/^[0-9a-f]{40}$/.test(commit)) {
     return undefined;
   }
-  let markdown: string;
-  try {
-    markdown = execFileSync(
-      "git",
-      ["-C", root, "show", `${commit}:${specPath}`],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
-  } catch {
+  const git = (...args: string[]): string | undefined => {
+    try {
+      return execFileSync("git", ["-C", checkout.root, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return undefined;
+    }
+  };
+  if (
+    git("cat-file", "-e", `${commit}^{commit}`) === undefined &&
+    checkout.fetch?.(commit) !== true
+  ) {
+    return undefined;
+  }
+  const markdown = git("show", `${commit}:${specPath}`);
+  if (markdown === undefined) {
     return undefined;
   }
   const result = parseSpecTests(markdown, id);
@@ -118,13 +210,17 @@ function specTestsAt(
  * Reads the specs of `checkout`: every spec file that has a `## Tests`
  * section, as the capabilities a generator visits, and the retired tests. An
  * invalid section or an invalid retired list stops the run: the test checker
- * of capability-matrix rejects both before they reach a release.
+ * of capability-matrix rejects both before they merge. `self` is the version
+ * of this package that reads them, which the error for such specs names.
  */
-export function loadSpecs(checkout: SpecCheckout): LoadedSpecs {
+export function loadSpecs(
+  checkout: SpecCheckout,
+  self: PackageVersion = ownPackage(),
+): LoadedSpecs {
   const specsDir = join(checkout.root, SPECS);
   if (!existsSync(specsDir)) {
     throw new SyncError(
-      `There are no specs at ${specsDir}. This package has to run from a checkout of supabase/sdk.`,
+      `There are no specs at ${specsDir}. --specs has to name supabase/sdk: the folder of a checkout, or a commit, tag or branch.`,
     );
   }
   const capabilities: SpecCapability[] = [];
@@ -158,10 +254,7 @@ export function loadSpecs(checkout: SpecCheckout): LoadedSpecs {
     problems.push(`${file}: ${finding.message}`);
   }
   if (problems.length > 0) {
-    throw new SyncError(
-      "The specs are invalid. Run `bun run validate` in packages/capability-matrix.",
-      problems,
-    );
+    throw unreadableSpecs(checkout, self, problems);
   }
 
   const changes = new Map<string, ReadonlySet<string> | undefined>();
@@ -169,7 +262,7 @@ export function loadSpecs(checkout: SpecCheckout): LoadedSpecs {
     const key = `${commit}:${specPath}`;
     if (!changes.has(key)) {
       const now = parsed.get(specPath);
-      const then = now && specTestsAt(checkout.root, commit, specPath);
+      const then = now && specTestsAt(checkout, commit, specPath);
       changes.set(
         key,
         now && then
@@ -208,7 +301,7 @@ export function readCheckout(root: string): SpecCheckout {
     };
   } catch {
     throw new SyncError(
-      `Cannot read the commit of ${root}. This package has to run from a git checkout of supabase/sdk.`,
+      `Cannot read the commit of ${root}. A folder that --specs names has to be a git checkout of supabase/sdk.`,
     );
   }
 }

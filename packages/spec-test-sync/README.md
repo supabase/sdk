@@ -1,4 +1,4 @@
-# spec-test-sync
+# @supabase/sdk-spec-test-sync
 
 Keeps the spec tests of a Supabase SDK in line with the capability specs, and
 checks that they are.
@@ -22,7 +22,8 @@ their code. What that code looks like is the one thing it does not know.
   JavaScript, or a program in any language, such as one that uses the parser of
   the SDK's own language.
 
-This package holds no code for any language.
+This package holds no code for any language, and no specs: each run is told
+which specs to read. See [The specs](#the-specs).
 
 ## How an SDK uses it
 
@@ -30,7 +31,7 @@ The SDK holds a project such as `tools/spec-tests/`:
 
 ```
 tools/spec-tests/
-  package.json             links this package from a checkout of supabase/sdk
+  package.json             depends on this package
   spec-tests.config.mjs    paths, the generator and the reader
   generator.mjs            the SDK's generator
   reader.mjs               the SDK's reader, when it is a function
@@ -43,32 +44,35 @@ tools/spec-tests/
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "spec-tests sync",
-    "check": "spec-tests check"
+    "sync": "spec-tests sync --specs main",
+    "check": "spec-tests check --specs main"
   },
   "devDependencies": {
-    "@supabase/spec-test-sync": "file:../../../sdk/packages/spec-test-sync"
+    "@supabase/sdk-spec-test-sync": "0.1.0"
   }
 }
 ```
 
-The package is not published. An SDK links it from a checkout of supabase/sdk
-next to its own repository, after building it there:
+The package needs Node and git, and no other package.
+
+To use a version that is not released, link the package from a checkout of
+supabase/sdk next to the SDK's repository, after building it there:
+
+```json
+"@supabase/sdk-spec-test-sync": "file:../../../sdk/packages/spec-test-sync"
+```
 
 ```bash
 (cd packages/capability-matrix && bun install)
 (cd packages/spec-test-sync && bun install && bun run build)
 ```
 
-The specs come from that same checkout, so the specs and the logic are always
-from one commit.
-
 ## Config
 
 `spec-tests.config.mjs`. Paths are relative to the file.
 
 ```js
-import { defineConfig } from "@supabase/spec-test-sync";
+import { defineConfig } from "@supabase/sdk-spec-test-sync";
 import { SwiftGenerator } from "./generator.mjs";
 import { readSpecTests } from "./reader.mjs";
 
@@ -89,12 +93,57 @@ export default defineConfig({
 | `reader`     | The SDK's reader: a function from the text of a test file to the tests it holds, or `{ command }` for a program  |
 | `output`     | Capability area to the folder of its test files. An area left out is out of scope: the SDK has no spec tests yet |
 
-A key that is not known is an error.
+A key that is not known is an error. The config names no commit of the specs:
+that is the `--specs` of each run.
+
+## The specs
+
+`--specs <reference>` tells a run which specs to read. So one version of the
+package syncs an SDK to any commit of the specs, and a change to a spec needs no
+new version. A sync writes the commit it read into the link above each test it
+adds or moves.
+
+| Reference                            | What a run reads                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| A commit, by all 40 characters       | supabase/sdk at that commit                                             |
+| A tag, as `capability-matrix/v2.6.0` | supabase/sdk at that release                                            |
+| A branch, as `main`                  | supabase/sdk at the tip of that branch                                  |
+| A folder                             | The checkout of supabase/sdk in that folder, with what is not committed |
+
+- **A commit, a tag or a branch** is fetched from supabase/sdk on GitHub with
+  git, into a temporary folder that the run removes. Only that one commit is
+  fetched. A run that needs an older commit fetches that one too.
+- **A folder** is read as it is, and is never changed. Its path is relative to
+  the working directory. A run that needs an older commit has to find it there,
+  so the checkout needs its history. A folder wins over a branch of its name.
+
+A run needs an older commit to tell whether a scenario changed since the commit
+that the link of its test names.
+
+### Specs that are newer than the package
+
+The parser of the spec files is part of the package: the one it was built with.
+Specs that are newer than the package can need a newer parser. A run that cannot
+read the specs fails, and compares its own version with the version the package
+has at the commit of the specs:
+
+```
+spec-tests: Cannot read the specs of supabase/sdk at <commit>. This is
+@supabase/sdk-spec-test-sync 0.3.1 and that commit has 0.5.0, so its specs are
+probably written for a newer parser. Update @supabase/sdk-spec-test-sync to
+0.5.0 or newer and run again.
+  - packages/capability-matrix/specs/auth/session/sign_out.md:212: ...
+```
+
+When the commit has no newer version, the error names both causes instead: a
+spec that is invalid at that commit, or a parser change that is not released
+yet. A change that an older parser still accepts, and reads differently, is not
+caught.
 
 ## `sync`
 
 ```bash
-spec-tests sync [--config <file>]
+spec-tests sync --specs <reference> [--config <file>]
 ```
 
 A capability needs spec tests when all of this holds:
@@ -134,8 +183,8 @@ capability-matrix fails a pull request that changes the tag under the same id.
 For a row of a scenario template, the name and the steps have the row's values
 filled in. A scenario that only moved in its file has not changed, so its link
 stays: a link names a commit and does not drift. Sync reads the old version with
-git, so the checkout of supabase/sdk needs its history. A link whose commit the
-checkout does not have is moved.
+git, at the commit the link names: see [The specs](#the-specs). A link whose
+commit it cannot read is moved.
 
 Before it writes, sync reads its own result back through the reader. Each stub
 it added has to be there once, with its link, as not implemented, and the tests
@@ -143,13 +192,14 @@ that were there have to read as before. So a generator and a reader that
 disagree fail the run, and no file is written.
 
 `sync` prints the commit of supabase/sdk it read, and what it created, added,
-moved and marked. It warns when a spec file differs from that commit: the links
-in the test files name the commit, so their lines would be off.
+moved and marked. It warns when a spec file in a folder differs from that
+commit: the links in the test files name the commit, so their lines would be
+off.
 
 ## `check`
 
 ```bash
-spec-tests check [--config <file>] [--json] [--baseline <file>]
+spec-tests check --specs <reference> [--config <file>] [--json] [--baseline <file>]
 ```
 
 Compares the tests of an SDK with the specs, for the same capabilities as
@@ -208,13 +258,15 @@ jobs:
       spec-tests-project: tools/spec-tests
 ```
 
-- The run builds this package at the commit the caller pins the workflow at, and
-  reads the specs of that commit. So the pin of the workflow is the pin of the
-  specs.
-- It makes that checkout the `../sdk` that the project links, installs the
-  project with npm, and runs
-  `spec-tests sync --config <project>/spec-tests.config.mjs` from the root of
-  the SDK repo.
+- The run reads the specs of the commit the caller pins the workflow at: it
+  passes its own checkout of supabase/sdk as `--specs`. So the pin of the
+  workflow is the pin of the specs.
+- It installs the project with npm, and runs
+  `spec-tests sync --specs <its checkout> --config <project>/spec-tests.config.mjs`
+  from the root of the SDK repo.
+- The version of this package is the one the project depends on. For a project
+  that links the package from `../sdk`, the run builds it at its own commit and
+  makes its checkout that `../sdk`.
 - New capability ids and test changes go into one pull request. Its description
   holds the report of the sync.
 - Every run replaces the branch of that pull request with one fresh commit. So
@@ -261,7 +313,7 @@ capability becomes a test file, and a scenario or a row of a scenario template
 becomes a stub. Sync walks the entries and calls it.
 
 ```js
-import { SpecTestGenerator } from "@supabase/spec-test-sync";
+import { SpecTestGenerator } from "@supabase/sdk-spec-test-sync";
 
 export class DartGenerator extends SpecTestGenerator {
   path(capability) {
@@ -446,4 +498,33 @@ bun run build        # dist/ for Node, which the SDKs use
 The parser and the test model are those of the test checker in
 [`packages/capability-matrix/src/spec-tests`](../capability-matrix/src/spec-tests).
 The build bundles them into `dist/`: `cli.js` is the command, and `index.js` is
-what an SDK's config and generator import.
+what an SDK's config and generator import, with its types next to it.
+
+`bun test` also packs the package as `npm publish` would, and runs a sync with
+it outside this checkout.
+
+## Releases
+
+The package is `@supabase/sdk-spec-test-sync` on npm. release-please releases it
+like `typegen`, on demand: dispatch
+[`release-spec-test-sync.yml`](../../.github/workflows/release-spec-test-sync.yml)
+on `main`, then merge the release pull request it opens. The workflow publishes
+the version when that pull request merges.
+
+A change to a spec needs no release: a run is told which specs to read.
+
+**A change to how a spec is read does.** The build bundles three things from
+`packages/capability-matrix/src`: the parser of the spec tests (`spec-tests/`),
+the list of the spec files (`structural.ts`) and the compliance loader
+(`compliance.ts`). An SDK reads the specs with the copy its version of this
+package was built with. release-please only counts the commits that touch
+`packages/spec-test-sync`, so a change to one of the three alone gives no
+release. So a pull request that changes what one of them accepts or returns:
+
+1. Also changes this package: at least a test here that covers the change
+   through a sync.
+2. Is followed by a release of this package, before an SDK syncs to the new
+   specs.
+
+Until then, an SDK that syncs to the new specs gets the error of
+[Specs that are newer than the package](#specs-that-are-newer-than-the-package).

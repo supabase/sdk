@@ -12,7 +12,7 @@ on:
         type: string
         default: main
       spec-tests-project:
-        description: Folder of the calling repo's spec test project on the base branch, for example tools/spec-tests. It holds spec-tests.config.mjs and links @supabase/spec-test-sync from a checkout of supabase/sdk next to the repo. When set, the run also syncs the spec tests, in the same pull request. Empty leaves the tests alone
+        description: Folder of the calling repo's spec test project on the base branch, for example tools/spec-tests. It holds spec-tests.config.mjs and links @supabase/sdk-spec-test-sync from a checkout of supabase/sdk next to the repo. When set, the run also syncs the spec tests, in the same pull request. Empty leaves the tests alone
         type: string
         default: ""
     secrets:
@@ -100,10 +100,10 @@ jobs:
         if: inputs.spec-tests-project != '' && hashFiles('.github/actions/spec-tests-setup/action.yml') != ''
         uses: ./.github/actions/spec-tests-setup
 
-      # The project links the package from ../sdk, a checkout of supabase/sdk
-      # next to the SDK repo. The checkout action cannot write there, so a link
-      # leads from there to the checkout above. The package reads the specs of
-      # the checkout it is part of, and the links it writes name that commit.
+      # A project that links the package from ../sdk, a checkout of supabase/sdk
+      # next to the SDK repo, gets the one built above: the checkout action
+      # cannot write there, so a link leads from there to the checkout. A
+      # project that depends on a published version gets that one from npm.
       - name: Install the spec test project
         if: inputs.spec-tests-project != ''
         env:
@@ -118,7 +118,9 @@ jobs:
           npm install --prefix "$SPEC_TESTS_PROJECT" --no-package-lock --no-audit --no-fund
 
       # Run from the root of the SDK repo, so the report names the test files
-      # as git does.
+      # as git does. The specs are those of the checkout above, whichever
+      # version of the package the project has: the commit the caller pins this
+      # workflow at, with its history. The links the sync writes name that commit.
       - name: Sync spec tests
         if: inputs.spec-tests-project != ''
         env:
@@ -126,6 +128,7 @@ jobs:
         run: |
           set -o pipefail
           "${SPEC_TESTS_PROJECT%/}/node_modules/.bin/spec-tests" sync \
+            --specs _sdk-spec \
             --config "${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs" \
             | tee "$RUNNER_TEMP/spec_tests.txt"
 

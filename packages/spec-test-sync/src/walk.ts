@@ -1,5 +1,5 @@
-import type { SpecTestGenerator } from "./generator";
-import type { SpecCapability, SpecTest } from "./model";
+import type { SpecTestGenerator } from "./generator.ts";
+import type { SpecCapability, SpecTest } from "./model.ts";
 
 /** A generator returned something its contract does not allow. */
 export class GeneratorContractError extends Error {

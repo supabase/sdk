@@ -1,8 +1,8 @@
-import { placeTests } from "./lines";
-import { testsOf } from "./model";
-import type { FoundTest } from "./reader";
-import { filePath, type SyncInput, testFolder } from "./sync";
-import { SyncError } from "./errors";
+import { placeTests } from "./lines.ts";
+import { testsOf } from "./model.ts";
+import type { FoundTest } from "./reader.ts";
+import { filePath, type SyncInput, testFolder } from "./sync.ts";
+import { SyncError } from "./errors.ts";
 
 /** The state of a required test in an SDK. `missing`: no test has its id. */
 export type TestState = FoundTest["state"] | "missing";

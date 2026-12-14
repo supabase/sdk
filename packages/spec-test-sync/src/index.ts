@@ -5,10 +5,10 @@ export {
   type CheckResult,
   type FindingCode,
   type TestState,
-} from "./check";
-export { type Config, defineConfig, parseConfig } from "./config";
-export { SyncError } from "./errors";
-export { type FileBody, SpecTestGenerator } from "./generator";
+} from "./check.ts";
+export { type Config, defineConfig, parseConfig } from "./config.ts";
+export { SyncError } from "./errors.ts";
+export { type FileBody, SpecTestGenerator } from "./generator.ts";
 export {
   type CheckReport,
   failingFindings,
@@ -16,7 +16,7 @@ export {
   formatSync,
   main,
   type Output,
-} from "./main";
+} from "./main.ts";
 export {
   type SpecCapability,
   type SpecEntry,
@@ -24,38 +24,46 @@ export {
   type SpecScenarioTemplate,
   type SpecTest,
   testsOf,
-} from "./model";
+} from "./model.ts";
 export type {
   CommandReader,
   FoundTest,
   ReadTests,
   SpecTestReader,
-} from "./reader";
-export { runCheck, runSync } from "./run";
+} from "./reader.ts";
+export {
+  type OpenedSpecs,
+  type OpenSpecs,
+  openSpecs,
+  SDK_REMOTE,
+} from "./reference.ts";
+export { runCheck, runSync } from "./run.ts";
 export {
   type LoadedSpecs,
   loadSpecs,
+  ownPackage,
+  type PackageVersion,
   readCheckout,
   type SpecCheckout,
   specLink,
-} from "./spec";
+} from "./spec.ts";
 export {
   INSERT_MARKER,
   INSERT_MARKER_KEY,
   linkOn,
   RETIRED_MARKER_KEY,
   type SpecLink,
-} from "./lines";
+} from "./lines.ts";
 export {
   type ChangedSince,
   type RetiredTest,
   sync,
   type SyncedFile,
   type SyncInput,
-} from "./sync";
+} from "./sync.ts";
 export {
   type GeneratedStub,
   generateFile,
   generateStubs,
   GeneratorContractError,
-} from "./walk";
+} from "./walk.ts";

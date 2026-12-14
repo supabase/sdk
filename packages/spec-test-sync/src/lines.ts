@@ -1,6 +1,6 @@
 // The lines of a test file that sync owns, in any language: the link above a
 // test, the line that marks a retired test, and the insertion marker.
-import type { FoundTest } from "./reader";
+import type { FoundTest } from "./reader.ts";
 
 /**
  * The insertion marker, as a generator gets it for a new file. Sync finds the

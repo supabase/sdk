@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { SyncError } from "./errors";
+import { SyncError } from "./errors.ts";
 import type {
   CommandReader,
   FoundTest,
   ReadTests,
   SpecTestReader,
-} from "./reader";
+} from "./reader.ts";
 
 /** The reader of an SDK, as `runSync` and `runCheck` use it. */
 export interface TestFileReader {
