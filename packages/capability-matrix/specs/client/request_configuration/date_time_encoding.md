@@ -34,12 +34,14 @@ value is compared with or written to:
 - **`time`:** the wall-clock time of day, without an offset, as in `10:30:00`.
 - **`timetz`:** the wall-clock time of day with its UTC offset, as in
   `10:30:00+02:00`.
-- **Type unknown:** the wall-clock date and time with its UTC offset, as in
-  `2026-10-22T10:30:00+02:00`. This is the case for every filter, row and
-  function argument sent to the database without generated types. PostgreSQL
-  reads the instant from it for `timestamptz`, and ignores the offset, and the
-  date where it does not belong, for `timestamp`, `date` and `time`, so one
-  string is correct for every type.
+- **Type unknown:** the wall-clock date and time with its UTC offset, joined by
+  a space instead of `T`, as in `2026-10-22 10:30:00+02:00`. This is the case
+  for every filter, row and function argument sent to the database without
+  generated types. PostgreSQL reads the instant from it for `timestamptz`, the
+  time of day and offset for `timetz`, and ignores the offset, and the date
+  where it does not belong, for `timestamp`, `date` and `time`, so one string is
+  correct for every type. The space is what makes it so: `time` and `timetz`
+  reject a date and time joined by `T`.
 
 The type is known when the SDK has it from generated types or a typed query
 builder. Each bound of a range is encoded on its own by the range's element
@@ -61,7 +63,8 @@ The wall-clock fields and the offset come from the value:
 
 ### Format
 
-- A date is `YYYY-MM-DD` and a time of day is `HH:MM:SS`, joined by `T`.
+- A date is `YYYY-MM-DD` and a time of day is `HH:MM:SS`, joined by `T`, or by a
+  space when the type is unknown.
 - Fractional seconds follow the seconds after a `.`, with at most six digits.
   Precision finer than a microsecond is truncated, never rounded, so a value
   never moves into the next second, day or year. Trailing zeros are removed, so
@@ -85,7 +88,8 @@ the SDK offers, are sent as those exact strings and are never converted.
 ### Query strings
 
 In a URL, the SDK percent-encodes the `+` of an offset as `%2B`, since a server
-that decodes the query string as form data reads a bare `+` as a space.
+that decodes the query string as form data reads a bare `+` as a space, and the
+space between date and time as `%20`.
 
 ## Related
 
