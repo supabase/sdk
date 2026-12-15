@@ -342,6 +342,49 @@ describe("introspect (integration)", () => {
     ]);
   });
 
+  test("resolves each domain and array of a domain to its base type", () => {
+    const typeByName = (schema: string, name: string) => {
+      const type = full.types.find(
+        (t) => t.schema === schema && t.name === name,
+      );
+      if (!type) throw new Error(`missing type ${schema}.${name}`);
+      return type;
+    };
+    const baseOf = (schema: string, name: string) => {
+      const { base_type_id } = typeByName(schema, name);
+      const base = full.types.find((t) => t.id === base_type_id);
+      return base ? `${base.schema}.${base.name}` : base_type_id;
+    };
+
+    expect({
+      email: baseOf("public", "email"),
+      _email: baseOf("public", "_email"),
+      work_email: baseOf("public", "work_email"),
+      _work_email: baseOf("public", "_work_email"),
+      positive_mood: baseOf("public", "positive_mood"),
+      _positive_mood: baseOf("public", "_positive_mood"),
+      stock_status: baseOf("public", "stock_status"),
+      _stock_status: baseOf("public", "_stock_status"),
+      text: baseOf("pg_catalog", "text"),
+      _text: baseOf("pg_catalog", "_text"),
+      mood: baseOf("public", "mood"),
+      domain_composite: baseOf("public", "domain_composite"),
+    }).toEqual({
+      email: "pg_catalog.text",
+      _email: "pg_catalog._text",
+      work_email: "pg_catalog.text",
+      _work_email: "pg_catalog._text",
+      positive_mood: "public.mood",
+      _positive_mood: "public._mood",
+      stock_status: "inventory.user_status",
+      _stock_status: "inventory._user_status",
+      text: null,
+      _text: null,
+      mood: null,
+      domain_composite: null,
+    });
+  });
+
   test("includes composite and enum types", () => {
     expect(
       full.types.some(

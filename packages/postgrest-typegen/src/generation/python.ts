@@ -7,6 +7,7 @@ import type {
   PostgresType,
   PostgresView,
 } from "../types.ts";
+import { resolveBaseType } from "../base-type.ts";
 
 /**
  * Emits tables/views/materialized views in `GeneratorMetadata` order. Pass
@@ -148,9 +149,11 @@ class PythonContext {
   }
 
   typeToClass(type: PostgresType): PythonBaseModel {
-    const types = Object.values(this.types);
+    const typesById = new Map(
+      Object.values(this.types).map((type) => [type.id, type]),
+    );
     const attributes = type.attributes.map((attribute) => {
-      const type = types.find((type) => type.id === attribute.type_id);
+      const type = resolveBaseType(typesById, typesById.get(attribute.type_id));
       return {
         ...attribute,
         type,

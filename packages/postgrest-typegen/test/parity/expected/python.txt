@@ -342,3 +342,9 @@ class PublicCompositeTypeWithArrayAttribute(BaseModel):
 
 class PublicCompositeTypeWithRecordAttribute(BaseModel):
     todo: Optional[PublicTodos] = Field(alias="todo")
+
+class PublicDomainComposite(BaseModel):
+    email: Optional[str] = Field(alias="email")
+    emails: Optional[List[str]] = Field(alias="emails")
+    moods: Optional[List[PublicMood]] = Field(alias="moods")
+    work_email: Optional[str] = Field(alias="work_email")

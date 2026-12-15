@@ -16,6 +16,7 @@ import type {
   RpcFunctionOverload,
   RpcTypeReference,
 } from "../types.ts";
+import { resolveBaseType } from "../base-type.ts";
 import { compareStrings } from "../collation.ts";
 import { resolveRpcFunctions } from "../rpc.ts";
 
@@ -726,7 +727,10 @@ export type Database = {
                     ({ name, attributes }) =>
                       `${JSON.stringify(name)}: {
                         ${attributes.map(({ name, type_id }) => {
-                          const type = typesById.get(type_id);
+                          const type = resolveBaseType(
+                            typesById,
+                            typesById.get(type_id),
+                          );
                           let tsType = "unknown";
                           if (type) {
                             tsType = `${generateNullableUnionTsType(

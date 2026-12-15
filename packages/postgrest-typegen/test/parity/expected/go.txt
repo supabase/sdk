@@ -379,3 +379,10 @@ type PublicCompositeTypeWithArrayAttribute struct {
 type PublicCompositeTypeWithRecordAttribute struct {
   Todo interface{} `json:"todo"`
 }
+
+type PublicDomainComposite struct {
+  Email     string      `json:"email"`
+  Emails    interface{} `json:"emails"`
+  Moods     interface{} `json:"moods"`
+  WorkEmail string      `json:"work_email"`
+}

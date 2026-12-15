@@ -125,6 +125,7 @@ export const postgresTypeSchema = type({
   attributes: type({ name: "string", type_id: "number" }).array(),
   comment: "string | null",
   type_relation_id: "number | null",
+  "base_type_id?": "number | null",
 });
 
 export const postgresViewSchema = type({

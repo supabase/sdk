@@ -156,6 +156,14 @@ export type PostgresType = {
   attributes: { name: string; type_id: number }[];
   comment: string | null;
   type_relation_id: number | null;
+  /**
+   * The `types` entry a generator resolves this type to. For a domain it is
+   * the first base type that is not itself a domain, and for an array of a
+   * domain it is the array type of that base. `null` for every other type.
+   * Optional because version 1 documents predating the field are still
+   * valid; a consumer treats a missing value as `null`.
+   */
+  base_type_id?: number | null;
 };
 
 export type PostgresView = {
