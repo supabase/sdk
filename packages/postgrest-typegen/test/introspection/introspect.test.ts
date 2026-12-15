@@ -283,6 +283,51 @@ describe("introspect (integration)", () => {
     });
   });
 
+  test("columns typed as a domain or an array of a domain resolve to its base type", () => {
+    const table = findTable(full, "domain_columns")!;
+    const cols = full.columns
+      .filter((c) => c.table_id === table.id && c.name !== "id")
+      .sort(byName)
+      .map((c) => ({
+        name: c.name,
+        data_type: c.data_type,
+        format: c.format,
+        type_schema: c.type_schema,
+        enums: c.enums,
+      }));
+
+    expect(cols).toEqual([
+      {
+        name: "email",
+        data_type: "text",
+        format: "text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "emails",
+        data_type: "ARRAY",
+        format: "_text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "mood",
+        data_type: "USER-DEFINED",
+        format: "mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+      {
+        name: "moods",
+        data_type: "ARRAY",
+        format: "_mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+    ]);
+  });
+
   test("includes composite and enum types", () => {
     expect(
       full.types.some(

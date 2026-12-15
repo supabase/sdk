@@ -18,6 +18,8 @@ InventoryUserStatus: TypeAlias = Literal["STOCKED", "DISCONTINUED"]
 
 PublicMemeStatus: TypeAlias = Literal["new", "old", "retired"]
 
+PublicMood: TypeAlias = Literal["happy", "sad"]
+
 PublicUserStatus: TypeAlias = Literal["ACTIVE", "INACTIVE"]
 
 class InventoryItems(BaseModel):
@@ -61,6 +63,27 @@ class PublicCategoryInsert(TypedDict):
 class PublicCategoryUpdate(TypedDict):
     id: NotRequired[Annotated[int, Field(alias="id")]]
     name: NotRequired[Annotated[str, Field(alias="name")]]
+
+class PublicDomainColumns(BaseModel):
+    email: Optional[str] = Field(alias="email")
+    emails: Optional[List[str]] = Field(alias="emails")
+    id: int = Field(alias="id")
+    mood: Optional[PublicMood] = Field(alias="mood")
+    moods: Optional[List[PublicMood]] = Field(alias="moods")
+
+class PublicDomainColumnsInsert(TypedDict):
+    email: NotRequired[Annotated[Optional[str], Field(alias="email")]]
+    emails: NotRequired[Annotated[Optional[List[str]], Field(alias="emails")]]
+    id: NotRequired[Annotated[int, Field(alias="id")]]
+    mood: NotRequired[Annotated[Optional[PublicMood], Field(alias="mood")]]
+    moods: NotRequired[Annotated[Optional[List[PublicMood]], Field(alias="moods")]]
+
+class PublicDomainColumnsUpdate(TypedDict):
+    email: NotRequired[Annotated[Optional[str], Field(alias="email")]]
+    emails: NotRequired[Annotated[Optional[List[str]], Field(alias="emails")]]
+    id: NotRequired[Annotated[int, Field(alias="id")]]
+    mood: NotRequired[Annotated[Optional[PublicMood], Field(alias="mood")]]
+    moods: NotRequired[Annotated[Optional[List[PublicMood]], Field(alias="moods")]]
 
 class PublicEmpty(BaseModel):
     pass

@@ -51,6 +51,30 @@ type PublicCategoryUpdate struct {
   Name *string `json:"name"`
 }
 
+type PublicDomainColumnsSelect struct {
+  Email  *string    `json:"email"`
+  Emails []*string  `json:"emails"`
+  Id     int64      `json:"id"`
+  Mood   *string    `json:"mood"`
+  Moods  []*string  `json:"moods"`
+}
+
+type PublicDomainColumnsInsert struct {
+  Email  *string    `json:"email"`
+  Emails []*string  `json:"emails"`
+  Id     *int64     `json:"id"`
+  Mood   *string    `json:"mood"`
+  Moods  []*string  `json:"moods"`
+}
+
+type PublicDomainColumnsUpdate struct {
+  Email  *string    `json:"email"`
+  Emails []*string  `json:"emails"`
+  Id     *int64     `json:"id"`
+  Mood   *string    `json:"mood"`
+  Moods  []*string  `json:"moods"`
+}
+
 type PublicEmptySelect struct {
 
 }
