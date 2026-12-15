@@ -86,6 +86,41 @@ export type Database = {
         }
         Relationships: []
       }
+      domain_columns: {
+        Row: {
+          email: string | null
+          emails: string[] | null
+          id: number
+          mood: Database["public"]["Enums"]["mood"] | null
+          moods: Database["public"]["Enums"]["mood"][] | null
+          stock_status: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses: Database["inventory"]["Enums"]["user_status"][] | null
+        }
+        ComputedFields: never
+        Insert: {
+          email?: string | null
+          emails?: string[] | null
+          id?: number
+          mood?: Database["public"]["Enums"]["mood"] | null
+          moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
+        }
+        Update: {
+          email?: string | null
+          emails?: string[] | null
+          id?: number
+          mood?: Database["public"]["Enums"]["mood"] | null
+          moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
+        }
+        Relationships: []
+      }
       empty: {
         Row: {}
         ComputedFields: never
@@ -1312,6 +1347,7 @@ export type Database = {
     }
     Enums: {
       meme_status: "new" | "old" | "retired"
+      mood: "happy" | "sad"
       user_status: "ACTIVE" | "INACTIVE"
     }
     CompositeTypes: {
@@ -1451,6 +1487,7 @@ export const Constants = {
   public: {
     Enums: {
       meme_status: ["new", "old", "retired"],
+      mood: ["happy", "sad"],
       user_status: ["ACTIVE", "INACTIVE"],
     },
   },

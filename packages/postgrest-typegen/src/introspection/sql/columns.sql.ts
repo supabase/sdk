@@ -28,8 +28,8 @@ SELECT
       ELSE 'USER-DEFINED'
     END
   END AS data_type,
-  COALESCE(bt.typname, t.typname) AS format,
-  COALESCE(nbt.nspname, nt.nspname) AS type_schema,
+  COALESCE(bt.typname, ebta.typname, t.typname) AS format,
+  COALESCE(nbt.nspname, nebta.nspname, nt.nspname) AS type_schema,
   a.attidentity IN ('a', 'd') AS is_identity,
   CASE
     a.attidentity
@@ -86,7 +86,7 @@ SELECT
         pg_catalog.pg_enum enums
       WHERE
         enums.enumtypid = coalesce(bt.oid, t.oid)
-        OR enums.enumtypid = coalesce(bt.typelem, t.typelem)
+        OR enums.enumtypid = coalesce(bt.typelem, ebt.oid, t.typelem)
       ORDER BY
         enums.enumsortorder
     )
@@ -109,6 +109,16 @@ FROM
     JOIN pg_namespace nbt ON bt.typnamespace = nbt.oid
   ) ON t.typtype = 'd'
   AND t.typbasetype = bt.oid
+  LEFT JOIN (
+    pg_type et
+    JOIN pg_type ebt ON et.typbasetype = ebt.oid
+  ) ON t.typtype <> 'd'
+  AND t.typelem = et.oid
+  AND et.typtype = 'd'
+  LEFT JOIN (
+    pg_type ebta
+    JOIN pg_namespace nebta ON ebta.typnamespace = nebta.oid
+  ) ON ebt.typarray = ebta.oid
   LEFT JOIN (
     SELECT DISTINCT ON (table_id, ordinal_position)
       conrelid AS table_id,
