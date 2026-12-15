@@ -160,8 +160,8 @@ export type PostgresType = {
    * The `types` entry a generator resolves this type to. For a domain it is
    * the first base type that is not itself a domain, and for an array of a
    * domain it is the array type of that base. A base that is an array of a
-   * domain resolves the same way, and an array of an array is the array
-   * itself, as in PostgreSQL. `null` for every other type.
+   * domain resolves the same way. `null` for every other type, including an
+   * array of a domain over an array, whose elements are arrays themselves.
    * Optional because version 1 documents predating the field are still
    * valid; a consumer treats a missing value as `null`.
    */

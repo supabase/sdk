@@ -34,10 +34,7 @@ domain_base_types as (
 array_base_types as (
   select
     a.oid as array_id,
-    case
-      when b.typsubscript = 'array_subscript_handler'::regproc then b.oid
-      else nullif(b.typarray, 0)
-    end as base_id
+    nullif(b.typarray, 0) as base_id
   from
     pg_type a
     join domain_base_types d on d.domain_id = a.typelem

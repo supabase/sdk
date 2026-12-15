@@ -386,7 +386,7 @@ describe("introspect (integration)", () => {
       mood: null,
       email_list: "pg_catalog._text",
       int_list: "pg_catalog._int4",
-      _int_list: "pg_catalog._int4",
+      _int_list: null,
       domain_composite: null,
     });
   });
