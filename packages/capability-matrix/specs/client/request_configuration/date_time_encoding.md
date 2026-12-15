@@ -19,29 +19,51 @@ time types into text:
 
 ## Behavior
 
+### Kinds of value
+
+The encoding depends on what the value holds:
+
+- **A point in time:** a value that is only an instant, or one that carries a
+  time zone or an offset, including UTC and the device's local time zone.
+- **A date and time without a zone:** a value that names a wall-clock date and
+  time and no time zone.
+- **A date only, or a time of day only.**
+
 ### Target type
 
 The SDK picks the encoding by the type of the column or function argument the
 value is compared with or written to:
 
-- **`timestamptz`, or an Edge Function query parameter or body:** the instant in
-  UTC, ending in `Z`, as in `2026-10-22T08:30:00Z`. A function has no column
-  type to go by, so it receives one format whatever the device's time zone.
-- **`timestamp`:** the wall-clock date and time, without an offset and without
-  converting to UTC, as in `2026-10-22T10:30:00`.
+- **`timestamptz`, `timestamp`, an Edge Function query parameter or body, or
+  type unknown:** the instant in UTC, ending in `Z`, as in
+  `2026-10-22T08:30:00Z`. Two exceptions apply:
+  - When the type is unknown, the date and time are joined by a space instead of
+    `T`, as in `2026-10-22 08:30:00Z`.
+  - A date and time without a zone sent to a `timestamp` column keeps its
+    wall-clock fields, without an offset and without converting to UTC, as in
+    `2026-10-22T10:30:00`.
 - **`date`:** the wall-clock date, as in `2026-10-22`. A value created for
   midnight on 22 October stays 22 October.
 - **`time`:** the wall-clock time of day, without an offset, as in `10:30:00`.
 - **`timetz`:** the wall-clock time of day with its UTC offset, as in
   `10:30:00+02:00`.
-- **Type unknown:** the wall-clock date and time with its UTC offset, joined by
-  a space instead of `T`, as in `2026-10-22 10:30:00+02:00`. This is the case
-  for every filter, row and function argument sent to the database without
-  generated types. PostgreSQL reads the instant from it for `timestamptz`, the
-  time of day and offset for `timetz`, and ignores the offset, and the date
-  where it does not belong, for `timestamp`, `date` and `time`, so one string is
-  correct for every type. The space is what makes it so: `time` and `timetz`
-  reject a date and time joined by `T`.
+
+PostgreSQL ignores the `Z` when it reads a value for a `timestamp` column, so a
+point in time is stored as its UTC date and time. That is the value a `now()`
+default stores in a database whose time zone is UTC, the default on Supabase, so
+rows written by the SDK and rows filled in by the database agree, whatever the
+device's time zone. An Edge Function has no column type to go by, so it receives
+one format whatever the device's time zone.
+
+The type is unknown for every filter, row and function argument sent to the
+database without generated types. PostgreSQL reads the UTC instant for
+`timestamptz`, the UTC date and time for `timestamp`, the UTC date for `date`,
+and the UTC time of day for `time` and `timetz`, so one string is accepted by
+every type. The space is what makes it so: `time` and `timetz` reject a date and
+time joined by `T`. A point in time sent to a `date` column without generated
+types is therefore stored as its UTC date, which differs from the local date for
+part of every day outside UTC. A caller who means a calendar date passes a
+date-only value or uses generated types.
 
 The type is known when the SDK has it from generated types or a typed query
 builder. Each bound of a range is encoded on its own by the range's element
@@ -49,17 +71,23 @@ type, so a `tstzrange` bound follows the `timestamptz` rule.
 
 ### Wall clock and offset
 
-The wall-clock fields and the offset come from the value:
+The `date`, `time` and `timetz` rules take the wall-clock fields and the offset
+from the value:
 
-- A value that carries a time zone or an offset, including UTC, uses that zone.
-  A UTC value sent to a `timestamp` column keeps its UTC fields.
-- A value that is only an instant uses the device's local time zone at that
-  instant.
-- A date and time without a zone is read as wall-clock time in the device's
-  local time zone. When a daylight saving change repeats that wall-clock time,
-  the SDK takes the earlier of the two offsets. When the change skips it, the
-  SDK moves the time forward by the length of the gap and uses the offset after
-  the change, so `02:30` in a skipped hour becomes `03:30`.
+- A point in time that carries a time zone or an offset, including UTC, uses
+  that zone.
+- A point in time that is only an instant uses the device's local time zone at
+  that instant.
+- A date and time without a zone uses its own fields, with the offset of the
+  device's local time zone at that date and time for `timetz`.
+
+To get the instant of a date and time without a zone, for every rule that sends
+a UTC instant, the SDK reads it as wall-clock time in the device's local time
+zone. When a daylight saving change repeats that wall-clock time, the SDK takes
+the earlier of the two offsets. When the change skips it, the SDK moves the time
+forward by the length of the gap and uses the offset after the change, so
+`02:30` in a skipped hour becomes `03:30`. The same applies to the `timetz`
+offset of such a value.
 
 ### Format
 
