@@ -7,6 +7,7 @@ import type {
   PostgresType,
   PostgresView,
 } from "../types.ts";
+import { resolveBaseType } from "../base-type.ts";
 
 /**
  * Emits tables/views/materialized views in `GeneratorMetadata` order. Pass
@@ -75,6 +76,7 @@ interface Serializable {
 
 class PythonContext {
   types: { [k: string]: PostgresType };
+  typesById: ReadonlyMap<number, PostgresType>;
   user_enums: { [k: string]: PythonEnum };
   columns: Record<number, PostgresColumn[]>;
   schemas: { [k: string]: PostgresSchema };
@@ -87,6 +89,7 @@ class PythonContext {
     this.schemas = Object.fromEntries(
       schemas.map((schema) => [schema.name, schema]),
     );
+    this.typesById = new Map(types.map((type) => [type.id, type]));
     this.types = Object.fromEntries(
       types.map((type) => [qualifiedTypeName(type.schema, type.name), type]),
     );
@@ -148,9 +151,11 @@ class PythonContext {
   }
 
   typeToClass(type: PostgresType): PythonBaseModel {
-    const types = Object.values(this.types);
     const attributes = type.attributes.map((attribute) => {
-      const type = types.find((type) => type.id === attribute.type_id);
+      const type = resolveBaseType(
+        this.typesById,
+        this.typesById.get(attribute.type_id),
+      );
       return {
         ...attribute,
         type,

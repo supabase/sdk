@@ -31,6 +31,7 @@ const metadataAt = (offset: number): GeneratorMetadata => {
   const address = 2001 + offset;
   const addressRelation = 2002 + offset;
   const status = 100 + offset;
+  const statusDomain = 2003 + offset;
   const metadata = buildMetadata({
     schemas: [{ ...baseSchema, id: 2200 + offset }],
     tables: [
@@ -101,6 +102,17 @@ const metadataAt = (offset: number): GeneratorMetadata => {
         comment: null,
         type_relation_id: addressRelation,
       },
+      {
+        id: statusDomain,
+        name: "active_status",
+        schema: "public",
+        format: "active_status",
+        enums: [],
+        attributes: [],
+        comment: null,
+        type_relation_id: null,
+        base_type_id: status,
+      },
     ],
     functions: [
       baseFunction({
@@ -170,6 +182,10 @@ describe("stabilizeGeneratorMetadata", () => {
       result.types.find(({ name }) => name === "text")!.id,
       status.id,
     ]);
+    expect(
+      result.types.find(({ name }) => name === "active_status")!.base_type_id,
+    ).toBe(status.id);
+    expect(usersType).not.toHaveProperty("base_type_id");
     expect(findUser.return_type_id).toBe(usersType.id);
     expect(findUser.return_type_relation_id).toBe(users);
     expect(displayName.args[0]!.type_id).toBe(usersType.id);

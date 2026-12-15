@@ -7,6 +7,7 @@ import type {
   PostgresType,
   PostgresView,
 } from "../types.ts";
+import { resolveBaseType } from "../base-type.ts";
 
 type Operation = "Select" | "Insert" | "Update";
 
@@ -31,6 +32,7 @@ export const generateGo = ({
   );
 
   const compositeTypes = types.filter((type) => type.attributes.length > 0);
+  const typesById = new Map(types.map((type) => [type.id, type]));
 
   let output = `package database
 
@@ -83,7 +85,7 @@ ${compositeTypes
     generateCompositeTypeStruct(
       schemas.find((schema) => schema.name === compositeType.schema)!,
       compositeType,
-      types,
+      typesById,
     ),
   )
   .join("\n\n")}
@@ -223,13 +225,12 @@ function generateTableStructsForOperations(
 function generateCompositeTypeStruct(
   schema: PostgresSchema,
   type: PostgresType,
-  types: PostgresType[],
+  typesById: ReadonlyMap<number, PostgresType>,
 ): string {
-  // Use the type_id of the attributes to find the types of the attributes
   const typeWithRetrievedAttributes = {
     ...type,
     attributes: type.attributes.map((attribute) => {
-      const type = types.find((type) => type.id === attribute.type_id);
+      const type = resolveBaseType(typesById, typesById.get(attribute.type_id));
       return {
         ...attribute,
         type,

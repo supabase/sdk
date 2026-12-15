@@ -579,3 +579,74 @@ CREATE TABLE public.domain_columns (
   stock_status public.stock_status,
   stock_statuses public.stock_status[]
 );
+
+-- Function arguments, return types, RETURNS TABLE columns and composite type
+-- attributes typed as one of the domains above, an array of one, or a domain
+-- over another domain.
+CREATE DOMAIN public.work_email AS public.email CHECK (VALUE ~ '\.com$');
+
+CREATE TYPE public.domain_composite AS (
+  email public.email,
+  emails public.email[],
+  moods public.positive_mood[],
+  work_email public.work_email
+);
+
+CREATE FUNCTION public.normalize_email(email public.email)
+RETURNS public.email
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT lower(email)::public.email;
+$$;
+
+CREATE FUNCTION public.normalize_emails(emails public.email[])
+RETURNS public.email[]
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT array_agg(lower(e))::public.email[] FROM unnest(emails) AS e;
+$$;
+
+CREATE FUNCTION public.happiest_moods(moods public.positive_mood[])
+RETURNS public.positive_mood[]
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT moods;
+$$;
+
+CREATE FUNCTION public.stock_statuses(statuses public.stock_status[])
+RETURNS public.stock_status[]
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT statuses;
+$$;
+
+CREATE FUNCTION public.work_email_domain(email public.work_email)
+RETURNS public.work_email
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT email;
+$$;
+
+CREATE DOMAIN public.email_list AS public.email[];
+CREATE DOMAIN public.int_list AS int4[];
+
+CREATE FUNCTION public.email_list_ints(emails public.email_list, ints public.int_list[])
+RETURNS public.int_list
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT ints[1];
+$$;
+
+CREATE FUNCTION public.domain_columns_emails()
+RETURNS TABLE (email public.email, emails public.email[])
+LANGUAGE SQL
+STABLE
+AS $$
+  SELECT email, emails FROM public.domain_columns;
+$$;

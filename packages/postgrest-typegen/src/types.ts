@@ -156,6 +156,16 @@ export type PostgresType = {
   attributes: { name: string; type_id: number }[];
   comment: string | null;
   type_relation_id: number | null;
+  /**
+   * The `types` entry a generator resolves this type to. For a domain it is
+   * the first base type that is not itself a domain, and for an array of a
+   * domain it is the array type of that base. A base that is an array of a
+   * domain resolves the same way. `null` for every other type, including an
+   * array of a domain over an array, whose elements are arrays themselves.
+   * Optional because version 1 documents predating the field are still
+   * valid; a consumer treats a missing value as `null`.
+   */
+  base_type_id?: number | null;
 };
 
 export type PostgresView = {
@@ -179,10 +189,11 @@ export type PostgresView = {
 };
 
 /**
- * A reference to a `types` entry by id. `format` is the type's `name` (the
- * same spelling `PostgresColumn.format` uses, `_` prefixed for arrays) and
- * `type_schema` its schema; both are `null` when the type is not in `types`,
- * which never happens in a document produced by `introspect()`.
+ * A reference to a `types` entry by id. `format` is the `name` (the same
+ * spelling `PostgresColumn.format` uses, `_` prefixed for arrays) and
+ * `type_schema` the schema of the type `base_type_id` names, or of the type
+ * itself when that is `null`; both are `null` when the type is not in
+ * `types`, which never happens in a document produced by `introspect()`.
  */
 export type RpcTypeReference = {
   type_id: number;
