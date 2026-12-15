@@ -30,6 +30,10 @@ SELECT
   END AS data_type,
   COALESCE(bt.typname, ebta.typname, t.typname) AS format,
   COALESCE(nbt.nspname, nebta.nspname, nt.nspname) AS type_schema,
+  CASE
+    WHEN t.typtype = 'd' THEN json_build_object('schema', nt.nspname, 'name', t.typname)
+    WHEN et.oid IS NOT NULL THEN json_build_object('schema', net.nspname, 'name', et.typname)
+  END AS domain,
   a.attidentity IN ('a', 'd') AS is_identity,
   CASE
     a.attidentity
@@ -111,6 +115,7 @@ FROM
   AND t.typbasetype = bt.oid
   LEFT JOIN (
     pg_type et
+    JOIN pg_namespace net ON et.typnamespace = net.oid
     JOIN pg_type ebt ON et.typbasetype = ebt.oid
   ) ON t.typtype <> 'd'
   AND t.typelem = et.oid

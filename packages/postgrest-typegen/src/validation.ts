@@ -22,6 +22,7 @@ export const postgresColumnSchema = type({
   data_type: "string",
   format: "string",
   type_schema: "string",
+  "domain?": type({ schema: "string", name: "string" }).or("null"),
   is_identity: "boolean",
   identity_generation: "'ALWAYS' | 'BY DEFAULT' | null",
   is_generated: "boolean",
