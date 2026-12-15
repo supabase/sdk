@@ -70,6 +70,8 @@ class PublicDomainColumns(BaseModel):
     id: int = Field(alias="id")
     mood: Optional[PublicMood] = Field(alias="mood")
     moods: Optional[List[PublicMood]] = Field(alias="moods")
+    stock_status: Optional[InventoryUserStatus] = Field(alias="stock_status")
+    stock_statuses: Optional[List[InventoryUserStatus]] = Field(alias="stock_statuses")
 
 class PublicDomainColumnsInsert(TypedDict):
     email: NotRequired[Annotated[Optional[str], Field(alias="email")]]
@@ -77,6 +79,8 @@ class PublicDomainColumnsInsert(TypedDict):
     id: NotRequired[Annotated[int, Field(alias="id")]]
     mood: NotRequired[Annotated[Optional[PublicMood], Field(alias="mood")]]
     moods: NotRequired[Annotated[Optional[List[PublicMood]], Field(alias="moods")]]
+    stock_status: NotRequired[Annotated[Optional[InventoryUserStatus], Field(alias="stock_status")]]
+    stock_statuses: NotRequired[Annotated[Optional[List[InventoryUserStatus]], Field(alias="stock_statuses")]]
 
 class PublicDomainColumnsUpdate(TypedDict):
     email: NotRequired[Annotated[Optional[str], Field(alias="email")]]
@@ -84,6 +88,8 @@ class PublicDomainColumnsUpdate(TypedDict):
     id: NotRequired[Annotated[int, Field(alias="id")]]
     mood: NotRequired[Annotated[Optional[PublicMood], Field(alias="mood")]]
     moods: NotRequired[Annotated[Optional[List[PublicMood]], Field(alias="moods")]]
+    stock_status: NotRequired[Annotated[Optional[InventoryUserStatus], Field(alias="stock_status")]]
+    stock_statuses: NotRequired[Annotated[Optional[List[InventoryUserStatus]], Field(alias="stock_statuses")]]
 
 class PublicEmpty(BaseModel):
     pass

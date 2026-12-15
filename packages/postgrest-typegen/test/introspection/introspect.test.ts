@@ -325,6 +325,20 @@ describe("introspect (integration)", () => {
         type_schema: "public",
         enums: ["happy", "sad"],
       },
+      {
+        name: "stock_status",
+        data_type: "USER-DEFINED",
+        format: "user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
+      {
+        name: "stock_statuses",
+        data_type: "ARRAY",
+        format: "_user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
     ]);
   });
 

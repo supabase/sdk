@@ -93,6 +93,8 @@ export type Database = {
           id: number
           mood: Database["public"]["Enums"]["mood"] | null
           moods: Database["public"]["Enums"]["mood"][] | null
+          stock_status: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses: Database["inventory"]["Enums"]["user_status"][] | null
         }
         ComputedFields: never
         Insert: {
@@ -101,6 +103,10 @@ export type Database = {
           id?: number
           mood?: Database["public"]["Enums"]["mood"] | null
           moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
         }
         Update: {
           email?: string | null
@@ -108,6 +114,10 @@ export type Database = {
           id?: number
           mood?: Database["public"]["Enums"]["mood"] | null
           moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
         }
         Relationships: []
       }
