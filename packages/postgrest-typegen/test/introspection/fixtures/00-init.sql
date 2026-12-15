@@ -632,6 +632,17 @@ AS $$
   SELECT email;
 $$;
 
+CREATE DOMAIN public.email_list AS public.email[];
+CREATE DOMAIN public.int_list AS int4[];
+
+CREATE FUNCTION public.email_list_ints(emails public.email_list, ints public.int_list[])
+RETURNS public.int_list
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT ints[1];
+$$;
+
 CREATE FUNCTION public.domain_columns_emails()
 RETURNS TABLE (email public.email, emails public.email[])
 LANGUAGE SQL

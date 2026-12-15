@@ -32,6 +32,7 @@ export const generateGo = ({
   );
 
   const compositeTypes = types.filter((type) => type.attributes.length > 0);
+  const typesById = new Map(types.map((type) => [type.id, type]));
 
   let output = `package database
 
@@ -84,7 +85,7 @@ ${compositeTypes
     generateCompositeTypeStruct(
       schemas.find((schema) => schema.name === compositeType.schema)!,
       compositeType,
-      types,
+      typesById,
     ),
   )
   .join("\n\n")}
@@ -224,9 +225,8 @@ function generateTableStructsForOperations(
 function generateCompositeTypeStruct(
   schema: PostgresSchema,
   type: PostgresType,
-  types: PostgresType[],
+  typesById: ReadonlyMap<number, PostgresType>,
 ): string {
-  const typesById = new Map(types.map((type) => [type.id, type]));
   const typeWithRetrievedAttributes = {
     ...type,
     attributes: type.attributes.map((attribute) => {

@@ -368,6 +368,9 @@ describe("introspect (integration)", () => {
       text: baseOf("pg_catalog", "text"),
       _text: baseOf("pg_catalog", "_text"),
       mood: baseOf("public", "mood"),
+      email_list: baseOf("public", "email_list"),
+      int_list: baseOf("public", "int_list"),
+      _int_list: baseOf("public", "_int_list"),
       domain_composite: baseOf("public", "domain_composite"),
     }).toEqual({
       email: "pg_catalog.text",
@@ -381,6 +384,9 @@ describe("introspect (integration)", () => {
       text: null,
       _text: null,
       mood: null,
+      email_list: "pg_catalog._text",
+      int_list: "pg_catalog._int4",
+      _int_list: "pg_catalog._int4",
       domain_composite: null,
     });
   });

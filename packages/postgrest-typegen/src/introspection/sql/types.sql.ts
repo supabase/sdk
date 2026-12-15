@@ -24,13 +24,26 @@ with recursive domain_bases as (
 domain_base_types as (
   select
     d.domain_id,
-    b.oid as base_id,
-    b.typarray as base_array_id
+    d.base_id
   from
     domain_bases d
     join pg_type b on b.oid = d.base_id
   where
     b.typtype <> 'd'
+),
+array_base_types as (
+  select
+    a.oid as array_id,
+    case
+      when b.typsubscript = 'array_subscript_handler'::regproc then b.oid
+      else nullif(b.typarray, 0)
+    end as base_id
+  from
+    pg_type a
+    join domain_base_types d on d.domain_id = a.typelem
+    join pg_type b on b.oid = d.base_id
+  where
+    a.typtype <> 'd'
 )
 select
   t.oid::int8 as id,
@@ -42,15 +55,16 @@ select
   obj_description (t.oid, 'pg_type') as comment,
   nullif(t.typrelid::int8, 0) as type_relation_id,
   coalesce(
+    domain_array_base.base_id,
     domain_base.base_id,
-    nullif(element_base.base_array_id, 0)
+    array_base.base_id
   )::int8 as base_type_id
 from
   pg_type t
   left join pg_namespace n on n.oid = t.typnamespace
   left join domain_base_types domain_base on domain_base.domain_id = t.oid
-  left join domain_base_types element_base on t.typtype <> 'd'
-  and element_base.domain_id = t.typelem
+  left join array_base_types domain_array_base on domain_array_base.array_id = domain_base.base_id
+  left join array_base_types array_base on array_base.array_id = t.oid
   left join (
     select
       enumtypid,

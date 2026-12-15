@@ -831,6 +831,10 @@ export type Database = {
         }
         Returns: string
       }
+      email_list_ints: {
+        Args: { emails: string[]; ints: number[] }
+        Returns: number[]
+      }
       foreign_table_label: {
         Args: {
           ft: Omit<
