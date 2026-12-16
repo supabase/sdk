@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -8,18 +7,23 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 import { TrustedRoot } from "@sigstore/protobuf-specs";
-import { ToolNotInstalledError, TypegenError } from "../src/index.ts";
+import { TypegenError } from "../src/index.ts";
 import {
   RELEASE_SIGNER,
-  type ReleaseDependencies,
   releaseBinary,
   releaseDependencies,
-  type SignedStatement,
+  ReleaseUnavailableError,
   verifyAttestation,
 } from "../src/languages/swift-release.ts";
 import { createFakeHost, rejection, temporaryFolder } from "./helpers.ts";
+import {
+  type FakeNetwork,
+  fakeNetwork,
+  sha256,
+  signedStatement,
+  tarGz,
+} from "./release-fakes.ts";
 
 const fixture = (name: string): unknown =>
   JSON.parse(
@@ -168,84 +172,11 @@ const BINARY = new TextEncoder().encode(
   "#!/bin/sh\necho fake supabase-typegen\n",
 );
 
-const sha256 = (bytes: Uint8Array) =>
-  createHash("sha256").update(bytes).digest("hex");
-
-/** A gzipped ustar archive holding one regular file. */
-function tarGz(name: string, contents: Uint8Array): Uint8Array {
-  const header = new Uint8Array(512);
-  const write = (offset: number, value: string) =>
-    header.set(new TextEncoder().encode(value), offset);
-  write(0, name);
-  write(100, "0000755\0");
-  write(124, `${contents.length.toString(8).padStart(11, "0")}\0`);
-  write(156, "0");
-  write(257, "ustar\0");
-  write(148, "        ");
-  const checksum = header.reduce((sum, byte) => sum + byte, 0);
-  write(148, `${checksum.toString(8).padStart(6, "0")}\0 `);
-  const padded = new Uint8Array(Math.ceil(contents.length / 512) * 512);
-  padded.set(contents);
-  return gzipSync(Buffer.concat([header, padded, new Uint8Array(1024)]));
-}
-
 const ARCHIVE = tarGz("supabase-typegen", BINARY);
 
-/**
- * A bundle stand-in that the fake `verifySignature` returns as-is: the
- * signature check itself is covered by the real attestation above, so these
- * tests cover what the install does with its result.
- */
 const signed = (
-  overrides: {
-    readonly digest?: string;
-    readonly workflow?: string;
-  } = {},
-): SignedStatement => ({
-  statement: {
-    _type: "https://in-toto.io/Statement/v1",
-    predicateType: "https://slsa.dev/provenance/v1",
-    subject: [
-      { name: ASSET, digest: { sha256: overrides.digest ?? sha256(ARCHIVE) } },
-    ],
-  },
-  signer: {
-    issuer: RELEASE_SIGNER.issuer,
-    workflow: overrides.workflow ?? RELEASE_SIGNER.workflow,
-    repository: RELEASE_SIGNER.repository,
-  },
-});
-
-interface FakeNetwork {
-  readonly requests: { url: string; headers: Record<string, string> }[];
-  readonly dependencies: ReleaseDependencies;
-}
-
-function fakeNetwork(
-  routes: Record<string, Uint8Array | object | number>,
-): FakeNetwork {
-  const requests: FakeNetwork["requests"] = [];
-  return {
-    requests,
-    dependencies: {
-      async fetch(url, init) {
-        requests.push({
-          url,
-          headers: (init?.headers ?? {}) as Record<string, string>,
-        });
-        const route = routes[url] ?? 404;
-        if (typeof route === "number") {
-          return new Response("", { status: route });
-        }
-        return new Response(
-          route instanceof Uint8Array ? route : JSON.stringify(route),
-        );
-      },
-      trustedRoot: async () => TRUSTED_ROOT,
-      verifySignature: (bundle) => bundle as SignedStatement,
-    },
-  };
-}
+  overrides: { readonly digest?: string; readonly workflow?: string } = {},
+) => signedStatement(ASSET, ARCHIVE, overrides);
 
 describe("releaseBinary", () => {
   let cache: string;
@@ -353,10 +284,17 @@ describe("releaseBinary", () => {
     expect(message).toContain(`expected ${ASSET} sha256 ${sha256(ARCHIVE)}`);
     expect(message).toContain(`got ${ASSET} sha256 ${attested}`);
     expect(cached()).toEqual([]);
+    // A failed check is not "unavailable", so the Swift entry never builds around it.
+    expect(await rejection(install(network))).not.toBeInstanceOf(
+      ReleaseUnavailableError,
+    );
   });
 
   test("rejects an archive without an attestation", async () => {
     const network = fakeNetwork({ [URL]: ARCHIVE });
+    expect(await rejection(install(network))).toBeInstanceOf(
+      ReleaseUnavailableError,
+    );
     const message = await failure(() => install(network));
     expect(message).toBe(
       `${URL} has no attestation: neither ${URL}.sigstore.json nor ${API}/sha256:${sha256(ARCHIVE)} has one for sha256 ${sha256(ARCHIVE)}. The archive is not run unverified.`,
@@ -424,9 +362,9 @@ describe("releaseBinary", () => {
     expect(await failure(() => install(network))).toContain("(none stored)");
   });
 
-  test("a release without the asset is a ToolNotInstalledError", async () => {
+  test("a release without the asset is a ReleaseUnavailableError", async () => {
     const caught = await rejection(install(fakeNetwork({})));
-    expect(caught).toBeInstanceOf(ToolNotInstalledError);
+    expect(caught).toBeInstanceOf(ReleaseUnavailableError);
     expect((caught as Error).message).toContain(URL);
   });
 

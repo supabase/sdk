@@ -34,6 +34,13 @@ import {
   TypegenError,
 } from "../errors.ts";
 import { externalLanguage, spawnTool, toolFailed } from "./external.ts";
+import {
+  type ReleaseDependencies,
+  releaseAsset,
+  releaseBinary,
+  releaseDependencies,
+  ReleaseUnavailableError,
+} from "./swift-release.ts";
 
 const SWIFT_ACCESS_CONTROL = "swift-access-control";
 const SWIFT_TYPEGEN_SOURCE = "swift-typegen-source";
@@ -81,10 +88,10 @@ const swiftTypegenSource = {
   name: SWIFT_TYPEGEN_SOURCE,
   audience: "user",
   kind: "string",
-  help: "Where to build supabase-typegen from: a supabase-swift version (3.0.0-alpha.1), a branch (main), a full commit SHA, or a local checkout (./supabase-swift). Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
+  help: "Which supabase-typegen to run: a supabase-swift version (3.0.0-alpha.1), whose verified prebuilt binary is downloaded, or a branch (main), a full commit SHA, or a local checkout (./supabase-swift), built from source. Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
 } satisfies StringOptionSpec;
 
-const installHint = `Install git and ${TOOLCHAIN} or newer, which build \`${BINARY}\` from supabase-swift's source. Pass --${SWIFT_TYPEGEN_SOURCE} to choose that source: a version, a branch, a full commit SHA or a local checkout.`;
+const installHint = `Install git and ${TOOLCHAIN} or newer, which build \`${BINARY}\` from supabase-swift's source when no verified prebuilt binary is available: for a branch, a commit or a local checkout, a platform without a prebuilt binary, or a release without one. Pass --${SWIFT_TYPEGEN_SOURCE} to choose that source: a version, a branch, a full commit SHA or a local checkout.`;
 
 const swiftError = (message: string) =>
   new TypegenError({ language: "swift", message });
@@ -99,6 +106,13 @@ const sourceError = (message: string) =>
 export interface SwiftDependencies {
   /** `process.platform`. Windows is not supported. */
   readonly platform: string;
+  /** `process.arch`, which picks the prebuilt release archive. */
+  readonly arch: string;
+  /**
+   * How the prebuilt binary of a release is downloaded and verified, given
+   * the cache directory. `undefined` always builds from source.
+   */
+  readonly releases: ((cache: string) => ReleaseDependencies) | undefined;
   /** Where the source build makes its scratch checkout and runs its lookups. */
   readonly temporaryDirectory: () => string;
   /** Progress the user should see while the generator is chosen and built. */
@@ -113,16 +127,21 @@ export interface SwiftDependencies {
 
 /**
  * Swift runs `supabase-typegen` from supabase-swift, which reads the document
- * on stdin and writes one file of `@Table` structs to stdout. The generator is
- * built from source with the user's own `git` and `swift` and cached per
- * commit: the commit `swift-typegen-source` names (`parseTypegenSource`), else
- * the nearest `Package.resolved` pin (`findPin`), else the latest 3.x release.
- * `build` shows the commit is upstream's before fetching it. No `--schema` is
+ * on stdin and writes one file of `@Table` structs to stdout. The source is
+ * what `swift-typegen-source` names (`parseTypegenSource`), else the nearest
+ * `Package.resolved` pin (`findPin`), else the latest 3.x release. For a
+ * version, the release's prebuilt binary is downloaded, verified and cached
+ * (`releaseBinary`). A branch, a commit, a platform without a prebuilt binary
+ * and a release without one or without an attestation are built from source
+ * with the user's own `git` and `swift` and cached per commit; `build` shows
+ * the commit is upstream's before fetching it. No `--schema` is
  * passed: the document already holds the schemas the consumer introspected.
  */
 export function createSwift(
   dependencies: SwiftDependencies = {
     platform: process.platform,
+    arch: process.arch,
+    releases: (cache) => releaseDependencies(join(cache, "sigstore")),
     temporaryDirectory: tmpdir,
     log: (message) => process.stderr.write(`${message}\n`),
     userId: () => process.getuid?.(),
@@ -415,13 +434,17 @@ async function resolveBinary(
 ): Promise<string> {
   if (dependencies.platform === "win32") {
     throw swiftError(
-      `Generating Swift types builds \`${BINARY}\` from supabase-swift's source, which is not supported on Windows. Run supabase gen types --lang swift on macOS or Linux.`,
+      `supabase-swift neither ships nor builds \`${BINARY}\` for Windows. Run supabase gen types --lang swift on macOS or Linux.`,
     );
   }
   const runner = createRunner(host, spawn, dependencies);
-  let target: Target;
+  const cache = cacheDirectory(host.env, dependencies.platform);
+  let version: string | undefined;
+  let resolveTarget: () => Promise<Target>;
   if (source === undefined) {
-    target = await defaultTarget(host, dependencies, runner);
+    const target = await defaultTarget(host, dependencies, runner);
+    version = target.version;
+    resolveTarget = async () => target;
   } else {
     const parsed = parseTypegenSource(source, {
       cwd: host.cwd,
@@ -430,17 +453,92 @@ async function resolveBinary(
     if (parsed.kind === "path") {
       return await buildCheckout(parsed.path, dependencies, runner);
     }
-    target = await chosenTarget(parsed, host, dependencies, runner);
+    if (parsed.kind === "version") {
+      requireTypegen(parsed.version);
+      version = parsed.version;
+      // The tag is only looked up when the source build needs its commit.
+      resolveTarget = () => chosenTarget(parsed, host, dependencies, runner);
+    } else {
+      const target = await chosenTarget(parsed, host, dependencies, runner);
+      resolveTarget = async () => target;
+    }
   }
-  const path = join(
-    cacheDirectory(host.env, dependencies.platform),
-    target.revision,
-    BINARY,
-  );
+  if (version !== undefined) {
+    const prebuilt = await prebuiltBinary(
+      host,
+      spawn,
+      dependencies,
+      cache,
+      version,
+    );
+    if (prebuilt !== undefined) {
+      return prebuilt;
+    }
+  }
+  const target = await resolveTarget();
+  const path = join(cache, target.revision, BINARY);
   if (!(await exists(path))) {
     await build({ host, dependencies, runner, target, path });
   }
   return path;
+}
+
+/**
+ * The verified prebuilt binary of supabase-swift `version`, cached in
+ * `<cache>/releases/<version>/`, or `undefined` when the source build must
+ * stand in: no prebuilt binary for this platform, or a release without the
+ * archive or an attestation. A failed check is never a reason to build
+ * instead; it fails the run.
+ */
+async function prebuiltBinary(
+  host: Host,
+  spawn: NonNullable<Host["spawn"]>,
+  dependencies: SwiftDependencies,
+  cache: string,
+  version: string,
+): Promise<string | undefined> {
+  const { platform, arch, releases, log } = dependencies;
+  if (releases === undefined) {
+    return undefined;
+  }
+  const asset = releaseAsset(platform, arch);
+  if (asset === undefined) {
+    log(
+      `supabase-swift releases have no prebuilt ${BINARY} for ${platform} ${arch}, so ${version} is built from source.`,
+    );
+    return undefined;
+  }
+  const path = join(cache, "releases", version, BINARY);
+  if (!(await exists(path))) {
+    log(
+      `Downloading the prebuilt ${BINARY} ${version} from supabase-swift's release and verifying its attestation.`,
+    );
+  }
+  try {
+    return await releaseBinary({
+      host,
+      spawn,
+      version,
+      asset,
+      path,
+      dependencies: releases(cache),
+    });
+  } catch (error) {
+    if (error instanceof ReleaseUnavailableError) {
+      log(`${error.message} Building ${version} from source instead.`);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** supabase-swift 2.x has no `supabase-typegen`; refused before any lookup. */
+function requireTypegen(version: string): void {
+  if ((parseVersion(version)?.core[0] ?? 0) < MAJOR) {
+    throw sourceError(
+      `supabase-swift ${version} has no ${BINARY}; pass ${FIRST_RELEASE} or newer to --${SWIFT_TYPEGEN_SOURCE}.`,
+    );
+  }
 }
 
 const abbreviated = (revision: string) => `\`${revision.slice(0, 7)}…\``;
@@ -502,11 +600,7 @@ async function chosenTarget(
       };
     case "version": {
       const { version } = source;
-      if ((parseVersion(version)?.core[0] ?? 0) < MAJOR) {
-        throw sourceError(
-          `supabase-swift ${version} has no ${BINARY}; pass ${FIRST_RELEASE} or newer to --${SWIFT_TYPEGEN_SOURCE}.`,
-        );
-      }
+      requireTypegen(version);
       const tags = await inPrivateFolder(dependencies, (folder) =>
         tagRevisions(
           (command, args, cwd) =>

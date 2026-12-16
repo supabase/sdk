@@ -69,7 +69,7 @@ describe("languages", () => {
         name: "swift-typegen-source",
         audience: "user",
         kind: "string",
-        help: "Where to build supabase-typegen from: a supabase-swift version (3.0.0-alpha.1), a branch (main), a full commit SHA, or a local checkout (./supabase-swift). Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
+        help: "Which supabase-typegen to run: a supabase-swift version (3.0.0-alpha.1), whose verified prebuilt binary is downloaded, or a branch (main), a full commit SHA, or a local checkout (./supabase-swift), built from source. Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
       },
     ]);
     expect(findLanguage("go")?.options).toEqual([]);

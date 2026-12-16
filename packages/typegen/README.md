@@ -58,15 +58,15 @@ not.
 
 ## Languages
 
-| `--lang`     | Runs           | How                                                     | Flags                                                                              |
-| ------------ | -------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `typescript` | in-process     | `generateTypescript` from `@supabase/postgrest-typegen` | consumer: `detect-one-to-one-relationships`, `postgrest-version`, `default-schema` |
-| `go`         | in-process     | `generateGo` from `@supabase/postgrest-typegen`         |                                                                                    |
-| `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
-| `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
-| `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
-| `csharp`     | out-of-process | `dotnet tool run supabase-typegen` in the project       | `--csharp-namespace <namespace>`                                                   |
-| `json`       | in-process     | `serializeGeneratorMetadata`, experimental              |                                                                                    |
+| `--lang`     | Runs           | How                                                              | Flags                                                                              |
+| ------------ | -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `typescript` | in-process     | `generateTypescript` from `@supabase/postgrest-typegen`          | consumer: `detect-one-to-one-relationships`, `postgrest-version`, `default-schema` |
+| `go`         | in-process     | `generateGo` from `@supabase/postgrest-typegen`                  |                                                                                    |
+| `python`     | in-process     | `python -m supabase_typegen` or `generatePython`                 |                                                                                    |
+| `swift`      | out-of-process | `supabase-typegen --access-control <level>`, downloaded or built | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
+| `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project            |                                                                                    |
+| `csharp`     | out-of-process | `dotnet tool run supabase-typegen` in the project                | `--csharp-namespace <namespace>`                                                   |
+| `json`       | in-process     | `serializeGeneratorMetadata`, experimental                       |                                                                                    |
 
 `json` outputs the sorted `GeneratorMetadata` document itself, the same one
 out-of-process generators read on stdin, so a generator that is not in this
@@ -93,8 +93,15 @@ swift-format dependency would pin every app's swift-syntax, and an Xcode project
 without a `Package.swift` has nothing to `swift run` from.
 
 The output targets one commit's `@Table` macro, so the generator must match the
-project's supabase-swift. The entry builds it from source at a supabase-swift
-commit, which it picks in this order:
+project's supabase-swift. The entry picks the supabase-swift source in the order
+below. For a version, it runs the release's prebuilt binary after it verifies it
+("Verifying a prebuilt `supabase-typegen`" below), so most runs need no Swift
+toolchain. For a branch, a commit or a local checkout, it builds the generator
+from source. The source build also stands in for a version on a platform without
+a prebuilt binary (anything but macOS and Linux x86_64), and for a release
+without the archive or without an attestation (releases up to `3.0.0-alpha.3`
+have no attestation). It never stands in for a failed check, which fails the
+run. The order:
 
 1. `--swift-typegen-source`, when given. The value is read in a fixed order,
    without guessing:
@@ -108,10 +115,11 @@ commit, which it picks in this order:
      hold uncommitted changes. This is the form for working on the generator, or
      for a fork.
    - 40 hex characters are a commit SHA. An abbreviated SHA is refused.
-   - A semantic version, with or without a leading `v`, is the commit its tag
-     `v<version>` (or `<version>`) points at, per `git ls-remote`; an annotated
-     tag's commit wins. A version below 3 is refused, since supabase-swift 2.x
-     has no generator.
+   - A semantic version, with or without a leading `v`, is that release's
+     prebuilt binary. When the source build stands in, it builds the commit the
+     tag `v<version>` (or `<version>`) points at, per `git ls-remote`; an
+     annotated tag's commit wins. A version below 3 is refused, since
+     supabase-swift 2.x has no generator.
    - Anything else is a branch, resolved to its commit with `git ls-remote` on
      every run, so new commits are picked up. A branch name that starts with `-`
      or holds whitespace, `..`, control characters or anything else git could
@@ -126,8 +134,9 @@ commit, which it picks in this order:
    monorepo run from its root, when no parent has a pin, the entry also looks up
    to two levels below `cwd`, skipping `.git`, `.build`, `node_modules`, `Pods`
    and `DerivedData`; the pins found there must agree on the revision, or the
-   run fails and asks for `--swift-typegen-source`. The pin's `revision` is
-   built, so version, branch and revision pins all work.
+   run fails and asks for `--swift-typegen-source`. A version pin gets that
+   version's prebuilt binary, and needs no `git` to find it. A branch or
+   revision pin builds its `revision`.
 3. The latest supabase-swift 3.x release from `git ls-remote --tags`: the
    highest stable 3.x once there is one, the highest 3.x prerelease before that
    (with semantic version precedence, so `alpha.10` follows `alpha.9`), and
@@ -136,8 +145,8 @@ commit, which it picks in this order:
    version.
 
 Every run prints the commit it uses to stderr, for example
-``Using branch `main` at `4f2a9c1…`.``. Except for a local checkout, the build
-then goes:
+``Using branch `main` at `4f2a9c1…`.``, and says when it downloads or builds.
+Except for a local checkout, the source build goes:
 
 1. Only a 40-character lowercase hex SHA reaches `git` as a revision, a version
    must be a semantic version and a branch a plain branch name. Only regular
@@ -190,10 +199,11 @@ does not accept.
 ### Verifying a prebuilt `supabase-typegen` (SDK-3042)
 
 `src/languages/swift-release.ts` downloads, verifies and caches the prebuilt
-binary of a supabase-swift release. The entry does not call it yet: SDK-3304
-switches the default back from the source build to this download. It runs only
-for a download. A binary the user chooses, from `SUPABASE_TYPEGEN` or PATH, is
-the user's own choice and is run as it is.
+binary of a supabase-swift release, in
+`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/`. The Sigstore TUF
+metadata is cached in `supabase/typegen/sigstore/` there. The check applies only
+to this download. The entry runs no `supabase-typegen` from PATH or from
+`SUPABASE_TYPEGEN`, and a binary built from source is not checked this way.
 
 `releaseBinary` takes the version, the release asset for the platform and the
 cache path. When nothing is cached, it does these steps in order, and stops at

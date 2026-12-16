@@ -14,7 +14,7 @@ import { bundleFromJSON, isBundleWithDsseEnvelope } from "@sigstore/bundle";
 import { getTrustedRoot } from "@sigstore/tuf";
 import { toSignedEntity, toTrustMaterial, Verifier } from "@sigstore/verify";
 import type { Host } from "../contract.ts";
-import { ToolNotInstalledError, TypegenError } from "../errors.ts";
+import { TypegenError } from "../errors.ts";
 import { spawnTool } from "./external.ts";
 
 const BINARY = "supabase-typegen";
@@ -82,6 +82,31 @@ export const releaseDependencies = (tufCache: string): ReleaseDependencies => ({
   trustedRoot: () => getTrustedRoot({ cachePath: tufCache }),
   verifySignature,
 });
+
+/**
+ * The release has nothing to verify: no archive for this platform, or no
+ * attestation for it. Unlike a failed check, this proves nothing was changed,
+ * so the Swift entry builds the same version from source instead.
+ */
+export class ReleaseUnavailableError extends TypegenError {
+  constructor(message: string) {
+    super({ language: "swift", message });
+    this.name = "ReleaseUnavailableError";
+  }
+}
+
+/** Release asset names, keyed by `process.platform` and `process.arch`. */
+const ASSETS: Readonly<Record<string, string>> = {
+  "darwin-arm64": "supabase-typegen-macos-universal.tar.gz",
+  "darwin-x64": "supabase-typegen-macos-universal.tar.gz",
+  "linux-x64": "supabase-typegen-linux-x86_64.tar.gz",
+};
+
+/** The prebuilt archive for this platform, or `undefined` when releases have none. */
+export const releaseAsset = (
+  platform: string,
+  arch: string,
+): string | undefined => ASSETS[`${platform}-${arch}`];
 
 const releaseError = (message: string, cause?: unknown) =>
   new TypegenError({ language: "swift", message, cause });
@@ -231,12 +256,9 @@ async function download(
 ): Promise<Uint8Array> {
   const response = await get(fetch, url, host);
   if (response.status === 404) {
-    throw new ToolNotInstalledError({
-      language: "swift",
-      tool: BINARY,
-      installHint: `Update supabase-swift to a release that ships \`${BINARY}\`.`,
-      message: `supabase-swift ${version} has no \`${BINARY}\` release asset (${url}).`,
-    });
+    throw new ReleaseUnavailableError(
+      `supabase-swift ${version} has no \`${BINARY}\` release asset (${url}).`,
+    );
   }
   if (!response.ok) {
     throw releaseError(
@@ -290,7 +312,7 @@ async function fetchBundles(
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   });
   const missing = () =>
-    releaseError(
+    new ReleaseUnavailableError(
       `${url} has no attestation: neither ${assetURL} nor ${apiURL} has one for sha256 ${digest}. The archive is not run unverified.`,
     );
   if (response.status === 404) {
