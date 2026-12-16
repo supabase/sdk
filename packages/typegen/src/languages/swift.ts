@@ -10,6 +10,7 @@ import {
   rename,
   rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import {
@@ -509,7 +510,17 @@ async function prebuiltBinary(
     return undefined;
   }
   const path = join(cache, "releases", version, BINARY);
-  if (!(await exists(path))) {
+  // Releases cannot change, so a release found without the archive or an
+  // attestation is never asked again; its source build is cached per commit.
+  const unavailable = join(dirname(path), `${asset}.unavailable`);
+  const cached = await exists(path);
+  if (!cached && (await exists(unavailable))) {
+    log(
+      `Using the source build of ${BINARY} ${version}: an earlier run found no verified prebuilt binary in its release. Delete ${shown(unavailable)} to check the release again.`,
+    );
+    return undefined;
+  }
+  if (!cached) {
     log(
       `Downloading the prebuilt ${BINARY} ${version} from supabase-swift's release and verifying its attestation.`,
     );
@@ -525,6 +536,8 @@ async function prebuiltBinary(
     });
   } catch (error) {
     if (error instanceof ReleaseUnavailableError) {
+      await mkdir(dirname(unavailable), { recursive: true });
+      await writeFile(unavailable, `${error.message}\n`);
       log(
         `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
       );

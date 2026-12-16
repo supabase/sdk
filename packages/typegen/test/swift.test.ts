@@ -957,6 +957,18 @@ describe("swift source build", () => {
       expect(ran("swift build")).toBe(true);
       expect(ran("prebuilt")).toBe(false);
       expect(existsSync(installed())).toBe(false);
+
+      // The next run remembers the release has nothing to verify: no download, no rebuild.
+      const unavailable = join(dirname(installed()), `${MACOS}.unavailable`);
+      expect(readFileSync(unavailable, "utf8")).toContain("has no attestation");
+      messages = [];
+      writeFileSync(logFile, "");
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+      expect(network.requests).toHaveLength(3);
+      expect(commands()).toEqual(["typegen --access-control internal"]);
+      expect(messages[1]).toBe(
+        `Using the source build of supabase-typegen 3.0.0-alpha.1: an earlier run found no verified prebuilt binary in its release. Delete ${unavailable} to check the release again.`,
+      );
     });
 
     test("builds from source when the release has no archive", async () => {

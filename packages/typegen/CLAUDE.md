@@ -53,27 +53,28 @@ lives in supabase-js.
   version. Everything else is built from source (SDK-3043): a branch, a commit,
   a local checkout, a platform without a prebuilt archive (only macOS and Linux
   x86_64 have one), and a release whose archive or attestation is missing
-  (`ReleaseUnavailableError`). A failed check is never built around. The
-  supabase-swift source is picked in this order (SDK-3045): the
-  `swift-typegen-source` option (a local checkout starting with `./`, `../`, `/`
-  or `~/`, built in place and never cached; a full SHA; a version, resolved
-  through its tag; a branch, resolved on every run, all with `git ls-remote`),
-  the supabase-swift pin of the nearest `Package.resolved` that has one (`cwd`
-  and parents, then up to two levels down, where the pins must agree), or the
-  latest 3.x release with a notice. Each run logs the commit it uses. A
-  source-built binary is cached per commit. There is no PATH fallback and no
-  `SUPABASE_TYPEGEN`; Windows is refused. Before fetching a commit that did not
-  come from upstream's own refs it proves the commit is upstream's (tag for a
-  version pin, ancestry of the branch otherwise), since GitHub serves fork
-  commits by SHA. The value parsing, `git ls-remote` parsing and semver
-  selection are pure exported functions (`parseTypegenSource`, `parseRefs`,
-  `compareVersions`, `latestRelease`) with direct tests. The build steps run
-  through `host.spawn` with a temporary folder as `cwd`. The only entry that
-  touches the network; `createSwift` takes the platform, the architecture, the
-  release download (`releases`, `undefined` in tests that only build), the
-  temporary directory and the progress `log` so tests stay hermetic.
-  `swift-access-control` maps to `--access-control` and accepts only `internal`
-  and `public`. Exit `65` is a rejected document.
+  (`ReleaseUnavailableError`, remembered in
+  `releases/<version>/<asset>.unavailable` so later runs skip the download). A
+  failed check is never built around. The supabase-swift source is picked in
+  this order (SDK-3045): the `swift-typegen-source` option (a local checkout
+  starting with `./`, `../`, `/` or `~/`, built in place and never cached; a
+  full SHA; a version, resolved through its tag; a branch, resolved on every
+  run, all with `git ls-remote`), the supabase-swift pin of the nearest
+  `Package.resolved` that has one (`cwd` and parents, then up to two levels
+  down, where the pins must agree), or the latest 3.x release with a notice.
+  Each run logs the commit it uses. A source-built binary is cached per commit.
+  There is no PATH fallback and no `SUPABASE_TYPEGEN`; Windows is refused.
+  Before fetching a commit that did not come from upstream's own refs it proves
+  the commit is upstream's (tag for a version pin, ancestry of the branch
+  otherwise), since GitHub serves fork commits by SHA. The value parsing,
+  `git ls-remote` parsing and semver selection are pure exported functions
+  (`parseTypegenSource`, `parseRefs`, `compareVersions`, `latestRelease`) with
+  direct tests. The build steps run through `host.spawn` with a temporary folder
+  as `cwd`. The only entry that touches the network; `createSwift` takes the
+  platform, the architecture, the release download (`releases`, `undefined` in
+  tests that only build), the temporary directory and the progress `log` so
+  tests stay hermetic. `swift-access-control` maps to `--access-control` and
+  accepts only `internal` and `public`. Exit `65` is a rejected document.
 - `src/languages/swift-release.ts` -- `releaseBinary`, the verified download of
   a prebuilt `supabase-typegen` (SDK-3042), cached in `releases/<version>/`. It
   hashes the release archive, gets its Sigstore bundle (the

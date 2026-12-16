@@ -102,7 +102,10 @@ a prebuilt binary (anything but macOS and Linux x86_64), and for a release
 without the archive or without an attestation (releases up to `3.0.0-alpha.3`
 have no attestation). When it does, a line on stderr says why the prebuilt
 binary is not used and that the build needs git and Swift and takes a few
-minutes. It never stands in for a failed check, which fails the run. The order:
+minutes. Releases cannot change, so the entry remembers this in
+`releases/<version>/<asset>.unavailable` in the cache, and later runs use the
+cached source build with no download. It never stands in for a failed check,
+which fails the run. The order:
 
 1. `--swift-typegen-source`, when given. The value is read in a fixed order,
    without guessing:
