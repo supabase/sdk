@@ -606,8 +606,14 @@ async function prebuiltBinary({
       `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
     );
     return async () => {
-      await mkdir(dirname(unavailable), { recursive: true });
-      await writeFile(unavailable, `${error.message}\n`);
+      try {
+        await mkdir(dirname(unavailable), { recursive: true });
+        await writeFile(unavailable, `${error.message}\n`);
+      } catch (cause) {
+        log(
+          `Could not record in ${shown(unavailable)} that the release has no verified prebuilt ${BINARY} (${cause instanceof Error ? cause.message : String(cause)}), so the next run checks the release again.`,
+        );
+      }
     };
   }
 }

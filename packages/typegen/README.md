@@ -247,8 +247,10 @@ order, and stops at the first failure:
    Source Repository Digest) must be the expected commit. Since the attestation
    is genuine by then, another commit only means another build, so it is
    `ReleaseUnavailableError` and the source build stands in. This binds the
-   binary to the release before it runs: a binary of another release is never
-   launched.
+   binary to the commit before it runs: a binary built from another commit is
+   never launched. A binary from the expected commit is a build of the same
+   source that the source build would compile and run, so its `--version` run in
+   step 4 trusts nothing more than the source build does.
 4. It extracts `supabase-typegen`, writes it to a `.partial` file beside the
    cache path and runs `<partial> --version`, which must print the version, as a
    second check of the commit binding.

@@ -1054,6 +1054,22 @@ describe("swift source build", () => {
       );
     });
 
+    test("still generates when the release cache cannot record a missing archive", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const blocked = dirname(dirname(installed()));
+      mkdirSync(dirname(blocked), { recursive: true });
+      writeFileSync(blocked, "");
+
+      expect(await run(cwd, { releases: fakeNetwork({}) })).toBe("generated\n");
+      expect(ran("swift build")).toBe(true);
+      expect(messages.at(-1)).toStartWith(
+        `Could not record in ${join(dirname(installed()), "unavailable")} that the release has no verified prebuilt supabase-typegen (`,
+      );
+      expect(messages.at(-1)).toEndWith(
+        "), so the next run checks the release again.",
+      );
+    });
+
     test("builds from source when the release has no archive", async () => {
       const cwd = project({ "Package.resolved": versionPin() });
       expect(await run(cwd, { releases: fakeNetwork({}) })).toBe("generated\n");
