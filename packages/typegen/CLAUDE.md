@@ -66,6 +66,21 @@ lives in supabase-js.
   and the progress `log` so tests stay hermetic. `swift-access-control` maps to
   `--access-control` and accepts only `internal` and `public`. Exit `65` is a
   rejected document.
+- `src/languages/swift-release.ts` -- `releaseBinary`, the verified download of
+  a prebuilt `supabase-typegen` (SDK-3042), not wired into the Swift entry until
+  SDK-3304 brings the download back. It hashes the release archive, gets its
+  Sigstore bundle (the `<asset>.sigstore.json` release asset, else GitHub's
+  attestations API by digest), verifies it with `@sigstore/verify` against the
+  public-good trust root from `@sigstore/tuf`, requires `RELEASE_SIGNER`
+  (issuer, `typegen-binaries.yml@refs/heads/main`, source repository) and a
+  subject with the asset name and digest, then runs the extracted `.partial`
+  binary's `--version`. Only then do the binary and its `.sha256` file move into
+  the cache; a cached binary is checked against that file before each run.
+  `ReleaseDependencies` injects `fetch`, the trust root and the signature check,
+  so tests stay hermetic; `verifyAttestation` is tested against the real
+  `v3.0.0-alpha.4` bundle and trust root in `test/fixtures/swift-release/`. The
+  sigstore libraries are used directly rather than the `sigstore` package, which
+  also bundles the signing client.
 - `src/languages/python.ts` -- in-process, but routes on the project's
   supabase-py major: one `python -c` probe of the project's interpreter
   (`$VIRTUAL_ENV`, else the nearest `.venv` in `cwd` or a parent, else `python3`

@@ -187,6 +187,67 @@ checkout covers the development loop. Windows is not supported.
 `--swift-access-control` lost `private` and `package`, which the new generator
 does not accept.
 
+### Verifying a prebuilt `supabase-typegen` (SDK-3042)
+
+`src/languages/swift-release.ts` downloads, verifies and caches the prebuilt
+binary of a supabase-swift release. The entry does not call it yet: SDK-3304
+switches the default back from the source build to this download. It runs only
+for a download. A binary the user chooses, from `SUPABASE_TYPEGEN` or PATH, is
+the user's own choice and is run as it is.
+
+`releaseBinary` takes the version, the release asset for the platform and the
+cache path. When nothing is cached, it does these steps in order, and stops at
+the first failure:
+
+1. It downloads
+   `https://github.com/supabase/supabase-swift/releases/download/v<version>/<asset>`
+   and computes the SHA-256 of the archive.
+2. It gets the Sigstore bundle: the `<asset>.sigstore.json` release asset, or,
+   when that is missing (releases up to `v3.0.0-alpha.4`), every attestation
+   that
+   `GET https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:<digest>`
+   returns. It sends `GITHUB_TOKEN` to the API when the variable is set. Neither
+   source needs trust, because a bundle that the release workflow did not sign
+   fails the next step.
+3. It verifies the bundle with `@sigstore/verify` against the Sigstore
+   public-good trust root, which `@sigstore/tuf` gets from the Sigstore TUF
+   repository. The signature, the certificate chain and the transparency log
+   entries must verify. Then the certificate must name the issuer
+   `https://token.actions.githubusercontent.com`, the signer workflow
+   `https://github.com/supabase/supabase-swift/.github/workflows/typegen-binaries.yml@refs/heads/main`
+   and the source repository `https://github.com/supabase/supabase-swift`. The
+   in-toto statement must be SLSA provenance, and one of its subjects must have
+   the asset name and the archive's digest. The ref is `main`, not the tag,
+   because `release.yml` runs on `workflow_run` and calls the reusable
+   `typegen-binaries.yml`.
+4. It extracts `supabase-typegen`, writes it to a `.partial` file beside the
+   cache path and runs `<partial> --version`, which must print the version. A
+   binary of an older release with a valid attestation cannot be served under a
+   newer tag.
+5. It writes the SHA-256 of the binary to `supabase-typegen.sha256` beside the
+   cache path, then renames the binary into place. On any failure it removes the
+   partial files and throws a `TypegenError` that names the URL and the expected
+   and actual values. A release without the asset is a `ToolNotInstalledError`.
+
+Before each later run, the cached binary must still match the stored digest. A
+changed binary, or one without a stored digest, fails with a request to delete
+its cache folder.
+
+Limits:
+
+- The digest check on the cache finds a binary that changed after it was
+  installed, for example a corrupt file. It does not stop someone who can write
+  to the cache folder, since that person can change the digest file too.
+- The check proves that the release workflow on supabase-swift's `main` built
+  the archive. Anyone who can run that workflow on `main` can make a valid
+  attestation, so the protection depends on the `main` ruleset (a required pull
+  request, no force-pushes).
+- The macOS binary is not codesigned or notarized. A binary that a user
+  downloads with a browser is not checked.
+- The first download needs the network for the trust root, the release and,
+  until bundles are release assets, the GitHub API, which limits anonymous calls
+  to 60 an hour.
+
 Python routes on the project's supabase-py major version, since
 `python -m supabase_typegen` generates the typed API of supabase-py 3 and
 supabase-py 2 still needs the output of `generatePython`. The entry runs the
