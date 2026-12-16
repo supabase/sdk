@@ -58,15 +58,15 @@ not.
 
 ## Languages
 
-| `--lang`     | Runs           | How                                                     | Flags                                                                              |
-| ------------ | -------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `typescript` | in-process     | `generateTypescript` from `@supabase/postgrest-typegen` | consumer: `detect-one-to-one-relationships`, `postgrest-version`, `default-schema` |
-| `go`         | in-process     | `generateGo` from `@supabase/postgrest-typegen`         |                                                                                    |
-| `python`     | in-process     | `python -m supabase_typegen` or `generatePython`        |                                                                                    |
-| `swift`      | out-of-process | `supabase-typegen --access-control <level>`, built      | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
-| `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project   |                                                                                    |
-| `csharp`     | out-of-process | `dotnet tool run supabase-typegen` in the project       | `--csharp-namespace <namespace>`                                                   |
-| `json`       | in-process     | `serializeGeneratorMetadata`, experimental              |                                                                                    |
+| `--lang`     | Runs           | How                                                              | Flags                                                                              |
+| ------------ | -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `typescript` | in-process     | `generateTypescript` from `@supabase/postgrest-typegen`          | consumer: `detect-one-to-one-relationships`, `postgrest-version`, `default-schema` |
+| `go`         | in-process     | `generateGo` from `@supabase/postgrest-typegen`                  |                                                                                    |
+| `python`     | in-process     | `python -m supabase_typegen` or `generatePython`                 |                                                                                    |
+| `swift`      | out-of-process | `supabase-typegen --access-control <level>`, downloaded or built | `--swift-access-control internal\|public`, `--swift-typegen-source <source>`       |
+| `dart`       | out-of-process | `dart run supabase_typegen --output -` in the project            |                                                                                    |
+| `csharp`     | out-of-process | `dotnet tool run supabase-typegen` in the project                | `--csharp-namespace <namespace>`                                                   |
+| `json`       | in-process     | `serializeGeneratorMetadata`, experimental                       |                                                                                    |
 
 `json` outputs the sorted `GeneratorMetadata` document itself, the same one
 out-of-process generators read on stdin, so a generator that is not in this
@@ -93,8 +93,21 @@ swift-format dependency would pin every app's swift-syntax, and an Xcode project
 without a `Package.swift` has nothing to `swift run` from.
 
 The output targets one commit's `@Table` macro, so the generator must match the
-project's supabase-swift. The entry builds it from source at a supabase-swift
-commit, which it picks in this order:
+project's supabase-swift. The entry picks the supabase-swift source in the order
+below. For a version, it runs the release's prebuilt binary after it verifies it
+("Verifying a prebuilt `supabase-typegen`" below), so most runs need no Swift
+toolchain. For a branch, a commit or a local checkout, it builds the generator
+from source. The source build also stands in for a version on a platform without
+a prebuilt binary (anything but macOS and Linux x86_64), on Linux without glibc
+2.35 or newer (per `getconf GNU_LIBC_VERSION`; musl has none), and for a release
+without the archive, without an attestation (releases up to `3.0.0-alpha.3`), or
+whose attestation was made from another commit than the pin's or the tag's. When
+it does, a line on stderr says why the prebuilt binary is not used and that the
+build needs git and Swift and takes a few minutes. Releases cannot change, so
+once that source build exists, the entry records the decision in
+`releases/<version>/<commit>/<archive>/unavailable` in the cache, and later runs
+use the cached source build with no download. It never stands in for a failed
+check, which fails the run. The order:
 
 1. `--swift-typegen-source`, when given. The value is read in a fixed order,
    without guessing:
@@ -110,8 +123,10 @@ commit, which it picks in this order:
    - 40 hex characters are a commit SHA. An abbreviated SHA is refused.
    - A semantic version, with or without a leading `v`, is the commit its tag
      `v<version>` (or `<version>`) points at, per `git ls-remote`; an annotated
-     tag's commit wins. A version below 3 is refused, since supabase-swift 2.x
-     has no generator.
+     tag's commit wins. That release's prebuilt binary must have been built from
+     that commit. Releases are published under `v<version>`, so a version found
+     only through a tag without the `v` is built from source. A version below 3
+     is refused, since supabase-swift 2.x has no generator.
    - Anything else is a branch, resolved to its commit with `git ls-remote` on
      every run, so new commits are picked up. A branch name that starts with `-`
      or holds whitespace, `..`, control characters or anything else git could
@@ -126,8 +141,10 @@ commit, which it picks in this order:
    monorepo run from its root, when no parent has a pin, the entry also looks up
    to two levels below `cwd`, skipping `.git`, `.build`, `node_modules`, `Pods`
    and `DerivedData`; the pins found there must agree on the revision, or the
-   run fails and asks for `--swift-typegen-source`. The pin's `revision` is
-   built, so version, branch and revision pins all work.
+   run fails and asks for `--swift-typegen-source`. A version pin gets that
+   version's prebuilt binary, which must have been built from the pinned
+   `revision`, and needs no `git` to find it. A branch or revision pin builds
+   its `revision`.
 3. The latest supabase-swift 3.x release from `git ls-remote --tags`: the
    highest stable 3.x once there is one, the highest 3.x prerelease before that
    (with semantic version precedence, so `alpha.10` follows `alpha.9`), and
@@ -136,8 +153,8 @@ commit, which it picks in this order:
    version.
 
 Every run prints the commit it uses to stderr, for example
-``Using branch `main` at `4f2a9c1…`.``. Except for a local checkout, the build
-then goes:
+``Using branch `main` at `4f2a9c1…`.``, and says when it downloads or builds.
+Except for a local checkout, the source build goes:
 
 1. Only a 40-character lowercase hex SHA reaches `git` as a revision, a version
    must be a semantic version and a branch a plain branch name. Only regular
@@ -186,6 +203,81 @@ checkout covers the development loop. Windows is not supported.
 
 `--swift-access-control` lost `private` and `package`, which the new generator
 does not accept.
+
+### Verifying a prebuilt `supabase-typegen` (SDK-3042)
+
+`src/languages/swift-release.ts` downloads, verifies and caches the prebuilt
+binary of a supabase-swift release, in
+`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/<commit>/<archive>/` (the
+asset name without `.tar.gz`, so a cache shared by macOS and Linux keeps each
+binary with its own digest), so projects that pin one version at different
+commits never share a binary. The Sigstore TUF metadata is cached in
+`supabase/typegen/sigstore/` there. The check applies only to this download. The
+entry runs no `supabase-typegen` from PATH or from `SUPABASE_TYPEGEN`, and a
+binary built from source is not checked this way.
+
+`releaseBinary` takes the version, the commit the release must come from (the
+pin's revision, or the commit the tag points at), the release asset for the
+platform and the cache path. When nothing is cached, it does these steps in
+order, and stops at the first failure:
+
+1. It downloads
+   `https://github.com/supabase/supabase-swift/releases/download/v<version>/<asset>`
+   and computes the SHA-256 of the archive.
+2. It gets the Sigstore bundle: the `<asset>.sigstore.json` release asset, or,
+   when that is missing (releases up to `v3.0.0-alpha.4`), every attestation
+   that
+   `GET https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:<digest>`
+   returns. It sends `GITHUB_TOKEN` to the API when the variable is set. Neither
+   source needs trust, because a bundle that the release workflow did not sign
+   fails the next step. Only a 404 or an empty list means there is no
+   attestation; an API response without a list, or with an entry that has no
+   inline bundle, fails the run.
+3. It verifies the bundle with `@sigstore/verify` against the Sigstore
+   public-good trust root, which `@sigstore/tuf` gets from the Sigstore TUF
+   repository. The signature, the certificate chain and the transparency log
+   entries must verify. Then the certificate must name the issuer
+   `https://token.actions.githubusercontent.com`, the signer workflow
+   `https://github.com/supabase/supabase-swift/.github/workflows/typegen-binaries.yml@refs/heads/main`
+   and the source repository `https://github.com/supabase/supabase-swift`. The
+   in-toto statement must be SLSA provenance, and one of its subjects must have
+   the asset name and the archive's digest. The ref is `main`, not the tag,
+   because `release.yml` runs on `workflow_run` and calls the reusable
+   `typegen-binaries.yml`. Last, the certificate's source commit (Fulcio's
+   Source Repository Digest) must be the expected commit. Since the attestation
+   is genuine by then, another commit only means another build, so it is
+   `ReleaseUnavailableError` and the source build stands in. This binds the
+   binary to the commit before it runs: a binary built from another commit is
+   never launched. A binary from the expected commit is a build of the same
+   source that the source build would compile and run, so its `--version` run in
+   step 4 trusts nothing more than the source build does.
+4. It extracts `supabase-typegen`, writes it to a `.partial` file beside the
+   cache path and runs `<partial> --version`, which must print the version, as a
+   second check of the commit binding.
+5. It writes the SHA-256 of the binary to `supabase-typegen.sha256` beside the
+   cache path, then renames the binary into place. On any failure it removes the
+   partial files and throws a `TypegenError` that names the URL and the expected
+   and actual values. A release without the asset, without an attestation, or
+   with an attestation of another commit is a `ReleaseUnavailableError`.
+
+Before each later run, the cached binary must still match the stored digest. A
+changed binary, or one without a stored digest, fails with a request to delete
+its cache folder.
+
+Limits:
+
+- The digest check on the cache finds a binary that changed after it was
+  installed, for example a corrupt file. It does not stop someone who can write
+  to the cache folder, since that person can change the digest file too.
+- The check proves that the release workflow on supabase-swift's `main` built
+  the archive. Anyone who can run that workflow on `main` can make a valid
+  attestation, so the protection depends on the `main` ruleset (a required pull
+  request, no force-pushes).
+- The macOS binary is not codesigned or notarized. A binary that a user
+  downloads with a browser is not checked.
+- The first download needs the network for the trust root, the release and,
+  until bundles are release assets, the GitHub API, which limits anonymous calls
+  to 60 an hour.
 
 Python routes on the project's supabase-py major version, since
 `python -m supabase_typegen` generates the typed API of supabase-py 3 and

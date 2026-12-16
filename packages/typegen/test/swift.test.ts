@@ -33,6 +33,13 @@ import {
   type SwiftDependencies,
 } from "../src/languages/swift.ts";
 import {
+  type FakeNetwork,
+  fakeNetwork,
+  sha256,
+  signedStatement,
+  tarGz,
+} from "./release-fakes.ts";
+import {
   commandNotFound,
   createFakeHost,
   rejection,
@@ -62,6 +69,8 @@ const dependencies = (
     Pick<SwiftDependencies, "temporaryDirectory">,
 ): SwiftDependencies => ({
   platform: "darwin",
+  arch: "arm64",
+  releases: undefined,
   log: () => {},
   userId: () => undefined,
   ...overrides,
@@ -349,12 +358,17 @@ describe("swift source build", () => {
     {
       env = {},
       platform = "darwin",
+      arch = "arm64",
+      releases,
       source,
       userId = process.getuid?.(),
       values = {},
     }: {
       readonly env?: Record<string, string>;
       readonly platform?: string;
+      readonly arch?: string;
+      /** The prebuilt download; `undefined` always builds from source. */
+      readonly releases?: FakeNetwork;
       /** The `swift-typegen-source` value. */
       readonly source?: string;
       readonly userId?: number;
@@ -364,6 +378,8 @@ describe("swift source build", () => {
     createSwift(
       dependencies({
         platform,
+        arch,
+        releases: releases && (() => releases.dependencies),
         temporaryDirectory: () => scratch,
         log: (message) => messages.push(message),
         userId: () => userId,
@@ -796,6 +812,291 @@ describe("swift source build", () => {
       InvalidOptionError,
     );
     expect(commands()).toEqual([]);
+  });
+
+  describe("prebuilt release", () => {
+    const VERSION = "3.0.0-alpha.1";
+    const MACOS = "supabase-typegen-macos-universal.tar.gz";
+    const download = (version = VERSION, asset = MACOS) =>
+      `https://github.com/supabase/supabase-swift/releases/download/v${version}/${asset}`;
+    const prebuilt = (version = VERSION) =>
+      tarGz(
+        "supabase-typegen",
+        new TextEncoder().encode(
+          `#!/bin/sh\necho "prebuilt $*" >> "$FAKE_LOG"\nif [ "$1" = --version ]; then echo ${version}; exit 0; fi\n/bin/cat > /dev/null\necho prebuilt\n`,
+        ),
+      );
+    /** A release with its archive and a bundle the fake signature check accepts. */
+    const release = (
+      archive = prebuilt(),
+      overrides: Parameters<typeof signedStatement>[2] = {},
+      asset = MACOS,
+    ) =>
+      fakeNetwork({
+        [download(VERSION, asset)]: archive,
+        [`${download(VERSION, asset)}.sigstore.json`]: signedStatement(
+          asset,
+          archive,
+          overrides,
+        ),
+      });
+    const installed = (version = VERSION) =>
+      join(
+        root,
+        "home/Library/Caches/supabase/typegen/releases",
+        version,
+        REVISION,
+        "supabase-typegen-macos-universal",
+        "supabase-typegen",
+      );
+    /** A `getconf` that reports `output` for GNU_LIBC_VERSION, or fails without one, as on musl. */
+    const getconf = (output?: string) =>
+      writeFileSync(
+        join(bin, "getconf"),
+        fakeTool(
+          "getconf",
+          output === undefined ? "exit 1" : `echo "${output}"`,
+        ),
+        { mode: 0o755 },
+      );
+
+    test("downloads, verifies and runs the pinned version's prebuilt binary, with no toolchain", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release();
+
+      expect(await run(cwd, { releases: network })).toBe("prebuilt\n");
+
+      // No git and no swift: the pin's version is enough.
+      expect(commands()).toEqual([
+        "prebuilt --version",
+        "prebuilt --access-control internal",
+      ]);
+      expect(network.requests.map((request) => request.url)).toEqual([
+        download(),
+        `${download()}.sigstore.json`,
+      ]);
+      expect(readdirSync(dirname(installed())).sort()).toEqual([
+        "supabase-typegen",
+        "supabase-typegen.sha256",
+      ]);
+      expect(messages).toEqual([
+        "Using version `3.0.0-alpha.1` at `0123456…`, pinned in Package.resolved.",
+        "Downloading the prebuilt supabase-typegen 3.0.0-alpha.1 from supabase-swift's release and verifying its attestation.",
+      ]);
+
+      // The next run checks the cached binary and downloads nothing.
+      messages = [];
+      expect(await run(cwd, { releases: network })).toBe("prebuilt\n");
+      expect(network.requests).toHaveLength(2);
+      expect(messages).toHaveLength(1);
+    });
+
+    test("downloads the Linux x86_64 archive on Linux", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const asset = "supabase-typegen-linux-x86_64.tar.gz";
+      const network = release(prebuilt(), {}, asset);
+      getconf("glibc 2.39");
+      expect(
+        await run(cwd, {
+          platform: "linux",
+          arch: "x64",
+          releases: network,
+          env: { XDG_CACHE_HOME: join(root, "xdg") },
+        }),
+      ).toBe("prebuilt\n");
+      expect(network.requests[0]?.url).toBe(download(VERSION, asset));
+      expect(commands()[0]).toBe("getconf GNU_LIBC_VERSION");
+    });
+
+    test.each([
+      ["an older glibc", "glibc 2.34", "glibc 2.34"],
+      ["no glibc (musl)", undefined, "no glibc that getconf reports"],
+    ])(
+      "builds from source on Linux with %s",
+      async (_case, output, shownAs) => {
+        const cwd = project({ "Package.resolved": versionPin() });
+        const network = release(
+          prebuilt(),
+          {},
+          "supabase-typegen-linux-x86_64.tar.gz",
+        );
+        getconf(output);
+        expect(
+          await run(cwd, { platform: "linux", arch: "x64", releases: network }),
+        ).toBe("generated\n");
+        expect(network.requests).toEqual([]);
+        expect(messages[1]).toBe(
+          `The prebuilt supabase-typegen needs glibc 2.35 or newer, and this system has ${shownAs}, so 3.0.0-alpha.1 is built from source.`,
+        );
+      },
+    );
+
+    test("a version from swift-typegen-source downloads the build of its tag's commit", async () => {
+      const cwd = project({});
+      const network = release();
+      expect(
+        await run(cwd, { source: "v3.0.0-alpha.1", releases: network }),
+      ).toBe("prebuilt\n");
+      expect(commands()).toEqual([
+        tagLookup("3.0.0-alpha.1"),
+        "prebuilt --version",
+        "prebuilt --access-control internal",
+      ]);
+    });
+
+    test("the latest release resolved through a tag without `v` is built, not downloaded", async () => {
+      const cwd = project({});
+      const network = release();
+      expect(
+        await run(cwd, {
+          releases: network,
+          env: { FAKE_TAGS: `${REVISION}\\trefs/tags/3.0.0-alpha.1\\n` },
+        }),
+      ).toBe("generated\n");
+      expect(network.requests).toEqual([]);
+      expect(ran("swift build")).toBe(true);
+    });
+
+    test("the latest release resolved through its `v` tag is downloaded", async () => {
+      const cwd = project({});
+      const network = release();
+      expect(await run(cwd, { releases: network })).toBe("prebuilt\n");
+      expect(network.requests[0]?.url).toBe(download());
+    });
+
+    test("builds from source when the release was built from another commit", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release(prebuilt(), { commit: OTHER });
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+      expect(messages[2]).toContain(
+        `was made from supabase-swift commit ${OTHER}, not ${REVISION}`,
+      );
+      // The prebuilt binary never ran; the source build checked the tag itself.
+      expect(ran("prebuilt")).toBe(false);
+      expect(ran(tagLookup("3.0.0-alpha.1"))).toBe(true);
+      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(true);
+    });
+
+    test("remembers nothing when the source build fails", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      await expectRejected(
+        run(cwd, {
+          releases: fakeNetwork({ [download()]: prebuilt() }),
+          env: { FAKE_BUILD_FAIL: "1" },
+        }),
+        ToolFailedError,
+      );
+      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(false);
+    });
+
+    test("fails on a changed archive and never builds around it", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release(prebuilt(), { digest: "2".repeat(64) });
+      await expectRejected(
+        run(cwd, { releases: network }),
+        TypegenError,
+        "does not cover the downloaded archive",
+      );
+      expect(commands()).toEqual([]);
+      expect(existsSync(dirname(installed()))).toBe(false);
+    });
+
+    test("fails on a binary that reports another version", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      await expectRejected(
+        run(cwd, { releases: release(prebuilt("3.0.0-alpha.0")) }),
+        TypegenError,
+        'reports version "3.0.0-alpha.0", expected 3.0.0-alpha.1',
+      );
+      expect(commands()).toEqual(["prebuilt --version"]);
+      expect(readdirSync(dirname(installed()))).toEqual([]);
+    });
+
+    test("fails on a cached binary changed after it was installed", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release();
+      await run(cwd, { releases: network });
+      writeFileSync(installed(), "#!/bin/sh\necho changed\n");
+      await expectRejected(
+        run(cwd, { releases: network }),
+        TypegenError,
+        "does not match the digest stored when it was verified",
+      );
+    });
+
+    test("builds from source when the release has no attestation", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const archive = prebuilt();
+      const network = fakeNetwork({ [download()]: archive });
+
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+
+      expect(messages[1]).toBe(
+        `Downloading the prebuilt supabase-typegen 3.0.0-alpha.1 from supabase-swift's release and verifying its attestation.`,
+      );
+      expect(messages[2]).toBe(
+        `Not using the prebuilt supabase-typegen 3.0.0-alpha.1: ${download()} has no attestation: neither ${download()}.sigstore.json nor https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:${sha256(archive)} has one for sha256 ${sha256(archive)}. The archive is not run unverified. Building it from source instead, which needs git and Swift 6.2 / Xcode 26 or newer and takes a few minutes the first time.`,
+      );
+      expect(ran("swift build")).toBe(true);
+      expect(ran("prebuilt")).toBe(false);
+      expect(existsSync(installed())).toBe(false);
+
+      // The next run remembers the release has nothing to verify: no download, no rebuild.
+      const unavailable = join(dirname(installed()), "unavailable");
+      expect(readFileSync(unavailable, "utf8")).toContain("has no attestation");
+      messages = [];
+      writeFileSync(logFile, "");
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+      expect(network.requests).toHaveLength(3);
+      expect(commands()).toEqual(["typegen --access-control internal"]);
+      expect(messages[1]).toBe(
+        `Using the source build of supabase-typegen 3.0.0-alpha.1: an earlier run found no verified prebuilt binary of \`0123456…\` in its release. Delete ${unavailable} to check the release again.`,
+      );
+    });
+
+    test("still generates when the release cache cannot record a missing archive", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const blocked = dirname(dirname(installed()));
+      mkdirSync(dirname(blocked), { recursive: true });
+      writeFileSync(blocked, "");
+
+      expect(await run(cwd, { releases: fakeNetwork({}) })).toBe("generated\n");
+      expect(ran("swift build")).toBe(true);
+      expect(messages.at(-1)).toStartWith(
+        `Could not record in ${join(dirname(installed()), "unavailable")} that the release has no verified prebuilt supabase-typegen (`,
+      );
+      expect(messages.at(-1)).toEndWith(
+        "), so the next run checks the release again.",
+      );
+    });
+
+    test("builds from source when the release has no archive", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      expect(await run(cwd, { releases: fakeNetwork({}) })).toBe("generated\n");
+      expect(messages[2]).toContain("has no `supabase-typegen` release asset");
+      expect(ran("swift build")).toBe(true);
+    });
+
+    test("builds from source on a platform without a prebuilt binary", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release();
+      expect(
+        await run(cwd, { platform: "linux", arch: "arm64", releases: network }),
+      ).toBe("generated\n");
+      expect(network.requests).toEqual([]);
+      expect(messages[1]).toBe(
+        "supabase-swift releases have no prebuilt supabase-typegen for linux arm64, so 3.0.0-alpha.1 is built from source.",
+      );
+    });
+
+    test("builds a branch or commit pin from source, without downloading", async () => {
+      const cwd = project({
+        "Package.resolved": pin({ branch: "main", revision: REVISION }),
+      });
+      const network = release();
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+      expect(network.requests).toEqual([]);
+    });
   });
 
   describe("swift-typegen-source", () => {
