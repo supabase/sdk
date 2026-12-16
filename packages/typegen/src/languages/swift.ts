@@ -440,12 +440,9 @@ async function resolveBinary(
   }
   const runner = createRunner(host, spawn, dependencies);
   const cache = cacheDirectory(host.env, dependencies.platform);
-  let version: string | undefined;
-  let resolveTarget: () => Promise<Target>;
+  let target: Target;
   if (source === undefined) {
-    const target = await defaultTarget(host, dependencies, runner);
-    version = target.version;
-    resolveTarget = async () => target;
+    target = await defaultTarget(host, dependencies, runner);
   } else {
     const parsed = parseTypegenSource(source, {
       cwd: host.cwd,
@@ -454,50 +451,89 @@ async function resolveBinary(
     if (parsed.kind === "path") {
       return await buildCheckout(parsed.path, dependencies, runner);
     }
-    if (parsed.kind === "version") {
-      requireTypegen(parsed.version);
-      version = parsed.version;
-      // The tag is only looked up when the source build needs its commit.
-      resolveTarget = () => chosenTarget(parsed, host, dependencies, runner);
-    } else {
-      const target = await chosenTarget(parsed, host, dependencies, runner);
-      resolveTarget = async () => target;
-    }
+    target = await chosenTarget(parsed, host, dependencies, runner);
   }
-  if (version !== undefined) {
-    const prebuilt = await prebuiltBinary(
-      host,
-      spawn,
-      dependencies,
-      cache,
-      version,
-    );
-    if (prebuilt !== undefined) {
-      return prebuilt;
-    }
+  const prebuilt =
+    target.version === undefined
+      ? undefined
+      : await prebuiltBinary({
+          host,
+          spawn,
+          dependencies,
+          runner,
+          cache,
+          version: target.version,
+          commit: target.revision,
+        });
+  if (typeof prebuilt === "string") {
+    return prebuilt;
   }
-  const target = await resolveTarget();
   const path = join(cache, target.revision, BINARY);
   if (!(await exists(path))) {
     await build({ host, dependencies, runner, target, path });
   }
+  await prebuilt?.();
   return path;
 }
 
+/** The oldest glibc the Linux release binary loads with (`GLIBC_2.35` in `v3.0.0-alpha.4`). */
+const MINIMUM_GLIBC = "2.35";
+
 /**
- * The verified prebuilt binary of supabase-swift `version`, cached in
- * `<cache>/releases/<version>/`, or `undefined` when the source build must
- * stand in: no prebuilt binary for this platform, or a release without the
- * archive or an attestation. A failed check is never a reason to build
- * instead; it fails the run.
+ * The glibc version from `getconf GNU_LIBC_VERSION`, or `undefined` when it
+ * cannot tell, for example on musl, where the release binary does not load.
  */
-async function prebuiltBinary(
+async function glibcVersion(
   host: Host,
-  spawn: NonNullable<Host["spawn"]>,
-  dependencies: SwiftDependencies,
-  cache: string,
-  version: string,
+  runner: Runner,
 ): Promise<string | undefined> {
+  try {
+    const result = await runner.exec(
+      "getconf",
+      ["GNU_LIBC_VERSION"],
+      host.cwd,
+      "Reading the glibc version",
+    );
+    const match = /^glibc (\d+\.\d+)/.exec(result.stdout.trim());
+    return result.exitCode === 0 ? match?.[1] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const olderThan = (version: string, minimum: string) =>
+  compareVersions(`${version}.0`, `${minimum}.0`) < 0;
+
+interface Prebuilt {
+  readonly host: Host;
+  readonly spawn: NonNullable<Host["spawn"]>;
+  readonly dependencies: SwiftDependencies;
+  readonly runner: Runner;
+  readonly cache: string;
+  readonly version: string;
+  /** The commit the release must have been built from. */
+  readonly commit: string;
+}
+
+/**
+ * The verified prebuilt binary of supabase-swift `version` at `commit`,
+ * cached in `<cache>/releases/<version>/<commit>/`. Otherwise the source
+ * build stands in: on a platform without a prebuilt binary, a Linux whose
+ * glibc is too old for it, or a release without the archive or an
+ * attestation of `commit`. Then this returns either `undefined` or a function
+ * to call once the source build exists, which records that the release has
+ * nothing to verify, so later runs skip the download. A failed check is
+ * never a reason to build instead; it fails the run.
+ */
+async function prebuiltBinary({
+  host,
+  spawn,
+  dependencies,
+  runner,
+  cache,
+  version,
+  commit,
+}: Prebuilt): Promise<string | (() => Promise<void>) | undefined> {
   const { platform, arch, releases, log } = dependencies;
   if (releases === undefined) {
     return undefined;
@@ -509,14 +545,24 @@ async function prebuiltBinary(
     );
     return undefined;
   }
-  const path = join(cache, "releases", version, BINARY);
+  if (platform === "linux") {
+    const glibc = await glibcVersion(host, runner);
+    if (glibc === undefined || olderThan(glibc, MINIMUM_GLIBC)) {
+      log(
+        `The prebuilt ${BINARY} needs glibc ${MINIMUM_GLIBC} or newer, and this system has ${glibc === undefined ? "no glibc that getconf reports" : `glibc ${glibc}`}, so ${version} is built from source.`,
+      );
+      return undefined;
+    }
+  }
+  const path = join(cache, "releases", version, commit, BINARY);
   // Releases cannot change, so a release found without the archive or an
-  // attestation is never asked again; its source build is cached per commit.
+  // attestation of this commit is never asked again; its source build is
+  // cached per commit.
   const unavailable = join(dirname(path), `${asset}.unavailable`);
   const cached = await exists(path);
   if (!cached && (await exists(unavailable))) {
     log(
-      `Using the source build of ${BINARY} ${version}: an earlier run found no verified prebuilt binary in its release. Delete ${shown(unavailable)} to check the release again.`,
+      `Using the source build of ${BINARY} ${version}: an earlier run found no verified prebuilt binary of ${abbreviated(commit)} in its release. Delete ${shown(unavailable)} to check the release again.`,
     );
     return undefined;
   }
@@ -531,19 +577,21 @@ async function prebuiltBinary(
       spawn,
       version,
       asset,
+      commit,
       path,
       dependencies: releases(cache),
     });
   } catch (error) {
-    if (error instanceof ReleaseUnavailableError) {
+    if (!(error instanceof ReleaseUnavailableError)) {
+      throw error;
+    }
+    log(
+      `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
+    );
+    return async () => {
       await mkdir(dirname(unavailable), { recursive: true });
       await writeFile(unavailable, `${error.message}\n`);
-      log(
-        `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
-      );
-      return undefined;
-    }
-    throw error;
+    };
   }
 }
 

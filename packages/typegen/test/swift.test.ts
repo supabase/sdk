@@ -845,7 +845,18 @@ describe("swift source build", () => {
         root,
         "home/Library/Caches/supabase/typegen/releases",
         version,
+        REVISION,
         "supabase-typegen",
+      );
+    /** A `getconf` that reports `output` for GNU_LIBC_VERSION, or fails without one, as on musl. */
+    const getconf = (output?: string) =>
+      writeFileSync(
+        join(bin, "getconf"),
+        fakeTool(
+          "getconf",
+          output === undefined ? "exit 1" : `echo "${output}"`,
+        ),
+        { mode: 0o755 },
       );
 
     test("downloads, verifies and runs the pinned version's prebuilt binary, with no toolchain", async () => {
@@ -883,6 +894,7 @@ describe("swift source build", () => {
       const cwd = project({ "Package.resolved": versionPin() });
       const asset = "supabase-typegen-linux-x86_64.tar.gz";
       const network = release(prebuilt(), {}, asset);
+      getconf("glibc 2.39");
       expect(
         await run(cwd, {
           platform: "linux",
@@ -892,18 +904,72 @@ describe("swift source build", () => {
         }),
       ).toBe("prebuilt\n");
       expect(network.requests[0]?.url).toBe(download(VERSION, asset));
+      expect(commands()[0]).toBe("getconf GNU_LIBC_VERSION");
     });
 
-    test("a version from swift-typegen-source downloads without looking up the tag", async () => {
+    test.each([
+      ["an older glibc", "glibc 2.34", "glibc 2.34"],
+      ["no glibc (musl)", undefined, "no glibc that getconf reports"],
+    ])(
+      "builds from source on Linux with %s",
+      async (_case, output, shownAs) => {
+        const cwd = project({ "Package.resolved": versionPin() });
+        const network = release(
+          prebuilt(),
+          {},
+          "supabase-typegen-linux-x86_64.tar.gz",
+        );
+        getconf(output);
+        expect(
+          await run(cwd, { platform: "linux", arch: "x64", releases: network }),
+        ).toBe("generated\n");
+        expect(network.requests).toEqual([]);
+        expect(messages[1]).toBe(
+          `The prebuilt supabase-typegen needs glibc 2.35 or newer, and this system has ${shownAs}, so 3.0.0-alpha.1 is built from source.`,
+        );
+      },
+    );
+
+    test("a version from swift-typegen-source downloads the build of its tag's commit", async () => {
       const cwd = project({});
       const network = release();
       expect(
         await run(cwd, { source: "v3.0.0-alpha.1", releases: network }),
       ).toBe("prebuilt\n");
       expect(commands()).toEqual([
+        tagLookup("3.0.0-alpha.1"),
         "prebuilt --version",
         "prebuilt --access-control internal",
       ]);
+    });
+
+    test("builds from source when the release was built from another commit", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      const network = release(prebuilt(), { commit: OTHER });
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+      expect(messages[2]).toContain(
+        `was made from supabase-swift commit ${OTHER}, not ${REVISION}`,
+      );
+      // The prebuilt binary never ran; the source build checked the tag itself.
+      expect(ran("prebuilt")).toBe(false);
+      expect(ran(tagLookup("3.0.0-alpha.1"))).toBe(true);
+      expect(
+        existsSync(join(dirname(installed()), `${MACOS}.unavailable`)),
+      ).toBe(true);
+    });
+
+    test("remembers nothing when the source build fails", async () => {
+      const cwd = project({ "Package.resolved": versionPin() });
+      await expectRejected(
+        run(cwd, {
+          releases: fakeNetwork({ [download()]: prebuilt() }),
+          env: { FAKE_BUILD_FAIL: "1" },
+        }),
+        ToolFailedError,
+      );
+      expect(
+        existsSync(join(dirname(installed()), `${MACOS}.unavailable`)),
+      ).toBe(false);
     });
 
     test("fails on a changed archive and never builds around it", async () => {
@@ -967,7 +1033,7 @@ describe("swift source build", () => {
       expect(network.requests).toHaveLength(3);
       expect(commands()).toEqual(["typegen --access-control internal"]);
       expect(messages[1]).toBe(
-        `Using the source build of supabase-typegen 3.0.0-alpha.1: an earlier run found no verified prebuilt binary in its release. Delete ${unavailable} to check the release again.`,
+        `Using the source build of supabase-typegen 3.0.0-alpha.1: an earlier run found no verified prebuilt binary of \`0123456…\` in its release. Delete ${unavailable} to check the release again.`,
       );
     });
 

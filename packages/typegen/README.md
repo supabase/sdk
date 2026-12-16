@@ -98,14 +98,16 @@ below. For a version, it runs the release's prebuilt binary after it verifies it
 ("Verifying a prebuilt `supabase-typegen`" below), so most runs need no Swift
 toolchain. For a branch, a commit or a local checkout, it builds the generator
 from source. The source build also stands in for a version on a platform without
-a prebuilt binary (anything but macOS and Linux x86_64), and for a release
-without the archive or without an attestation (releases up to `3.0.0-alpha.3`
-have no attestation). When it does, a line on stderr says why the prebuilt
-binary is not used and that the build needs git and Swift and takes a few
-minutes. Releases cannot change, so the entry remembers this in
-`releases/<version>/<asset>.unavailable` in the cache, and later runs use the
-cached source build with no download. It never stands in for a failed check,
-which fails the run. The order:
+a prebuilt binary (anything but macOS and Linux x86_64), on Linux without glibc
+2.35 or newer (per `getconf GNU_LIBC_VERSION`; musl has none), and for a release
+without the archive, without an attestation (releases up to `3.0.0-alpha.3`), or
+whose attestation was made from another commit than the pin's or the tag's. When
+it does, a line on stderr says why the prebuilt binary is not used and that the
+build needs git and Swift and takes a few minutes. Releases cannot change, so
+once that source build exists, the entry records the decision in
+`releases/<version>/<commit>/<asset>.unavailable` in the cache, and later runs
+use the cached source build with no download. It never stands in for a failed
+check, which fails the run. The order:
 
 1. `--swift-typegen-source`, when given. The value is read in a fixed order,
    without guessing:
@@ -119,11 +121,11 @@ which fails the run. The order:
      hold uncommitted changes. This is the form for working on the generator, or
      for a fork.
    - 40 hex characters are a commit SHA. An abbreviated SHA is refused.
-   - A semantic version, with or without a leading `v`, is that release's
-     prebuilt binary. When the source build stands in, it builds the commit the
-     tag `v<version>` (or `<version>`) points at, per `git ls-remote`; an
-     annotated tag's commit wins. A version below 3 is refused, since
-     supabase-swift 2.x has no generator.
+   - A semantic version, with or without a leading `v`, is the commit its tag
+     `v<version>` (or `<version>`) points at, per `git ls-remote`; an annotated
+     tag's commit wins. That release's prebuilt binary must have been built from
+     that commit. A version below 3 is refused, since supabase-swift 2.x has no
+     generator.
    - Anything else is a branch, resolved to its commit with `git ls-remote` on
      every run, so new commits are picked up. A branch name that starts with `-`
      or holds whitespace, `..`, control characters or anything else git could
@@ -139,8 +141,9 @@ which fails the run. The order:
    to two levels below `cwd`, skipping `.git`, `.build`, `node_modules`, `Pods`
    and `DerivedData`; the pins found there must agree on the revision, or the
    run fails and asks for `--swift-typegen-source`. A version pin gets that
-   version's prebuilt binary, and needs no `git` to find it. A branch or
-   revision pin builds its `revision`.
+   version's prebuilt binary, which must have been built from the pinned
+   `revision`, and needs no `git` to find it. A branch or revision pin builds
+   its `revision`.
 3. The latest supabase-swift 3.x release from `git ls-remote --tags`: the
    highest stable 3.x once there is one, the highest 3.x prerelease before that
    (with semantic version precedence, so `alpha.10` follows `alpha.9`), and
@@ -204,14 +207,16 @@ does not accept.
 
 `src/languages/swift-release.ts` downloads, verifies and caches the prebuilt
 binary of a supabase-swift release, in
-`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/`. The Sigstore TUF
+`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/<commit>/`, so projects
+that pin one version at different commits never share a binary. The Sigstore TUF
 metadata is cached in `supabase/typegen/sigstore/` there. The check applies only
 to this download. The entry runs no `supabase-typegen` from PATH or from
 `SUPABASE_TYPEGEN`, and a binary built from source is not checked this way.
 
-`releaseBinary` takes the version, the release asset for the platform and the
-cache path. When nothing is cached, it does these steps in order, and stops at
-the first failure:
+`releaseBinary` takes the version, the commit the release must come from (the
+pin's revision, or the commit the tag points at), the release asset for the
+platform and the cache path. When nothing is cached, it does these steps in
+order, and stops at the first failure:
 
 1. It downloads
    `https://github.com/supabase/supabase-swift/releases/download/v<version>/<asset>`
@@ -222,7 +227,9 @@ the first failure:
    `GET https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:<digest>`
    returns. It sends `GITHUB_TOKEN` to the API when the variable is set. Neither
    source needs trust, because a bundle that the release workflow did not sign
-   fails the next step.
+   fails the next step. Only a 404 or an empty list means there is no
+   attestation; an API response without a list, or with an entry that has no
+   inline bundle, fails the run.
 3. It verifies the bundle with `@sigstore/verify` against the Sigstore
    public-good trust root, which `@sigstore/tuf` gets from the Sigstore TUF
    repository. The signature, the certificate chain and the transparency log
@@ -233,15 +240,20 @@ the first failure:
    in-toto statement must be SLSA provenance, and one of its subjects must have
    the asset name and the archive's digest. The ref is `main`, not the tag,
    because `release.yml` runs on `workflow_run` and calls the reusable
-   `typegen-binaries.yml`.
+   `typegen-binaries.yml`. Last, the certificate's source commit (Fulcio's
+   Source Repository Digest) must be the expected commit. Since the attestation
+   is genuine by then, another commit only means another build, so it is
+   `ReleaseUnavailableError` and the source build stands in. This binds the
+   binary to the release before it runs: a binary of another release is never
+   launched.
 4. It extracts `supabase-typegen`, writes it to a `.partial` file beside the
-   cache path and runs `<partial> --version`, which must print the version. A
-   binary of an older release with a valid attestation cannot be served under a
-   newer tag.
+   cache path and runs `<partial> --version`, which must print the version, as a
+   second check of the commit binding.
 5. It writes the SHA-256 of the binary to `supabase-typegen.sha256` beside the
    cache path, then renames the binary into place. On any failure it removes the
    partial files and throws a `TypegenError` that names the URL and the expected
-   and actual values. A release without the asset is a `ToolNotInstalledError`.
+   and actual values. A release without the asset, without an attestation, or
+   with an attestation of another commit is a `ReleaseUnavailableError`.
 
 Before each later run, the cached binary must still match the stored digest. A
 changed binary, or one without a stored digest, fails with a request to delete

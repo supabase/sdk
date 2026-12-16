@@ -18,6 +18,7 @@ import {
 } from "../src/languages/swift-release.ts";
 import { createFakeHost, rejection, temporaryFolder } from "./helpers.ts";
 import {
+  ATTESTED_COMMIT,
   type FakeNetwork,
   fakeNetwork,
   sha256,
@@ -37,15 +38,19 @@ const fixture = (name: string): unknown =>
 const ALPHA_4_BUNDLE = fixture("v3.0.0-alpha.4.sigstore.json");
 /** The Sigstore public-good trust root, from its TUF repository. */
 const TRUSTED_ROOT = TrustedRoot.fromJSON(fixture("trusted_root.json"));
+/** The commit `refs/tags/v3.0.0-alpha.4` points at, which its certificate names. */
+const ALPHA_4_COMMIT = "263c2945f98dbcb526f053ace3533a9488b4922c";
 const MACOS = {
   url: "https://github.com/supabase/supabase-swift/releases/download/v3.0.0-alpha.4/supabase-typegen-macos-universal.tar.gz",
   name: "supabase-typegen-macos-universal.tar.gz",
   digest: "6c1a8aa3b0b54d354adc235525f465393cb6671ca343002c872b98368e08b8b8",
+  commit: ALPHA_4_COMMIT,
 };
 const LINUX = {
   url: "https://github.com/supabase/supabase-swift/releases/download/v3.0.0-alpha.4/supabase-typegen-linux-x86_64.tar.gz",
   name: "supabase-typegen-linux-x86_64.tar.gz",
   digest: "32eca1bd9c0dd7d7d213463d790ee587662d81c7d20faa9c9a701ca3a27d3f89",
+  commit: ALPHA_4_COMMIT,
 };
 
 const failure = async (run: () => unknown): Promise<string> => {
@@ -67,6 +72,7 @@ describe("verifyAttestation with the real v3.0.0-alpha.4 attestation", () => {
       issuer: RELEASE_SIGNER.issuer,
       workflow: RELEASE_SIGNER.workflow,
       repository: RELEASE_SIGNER.repository,
+      commit: ALPHA_4_COMMIT,
     });
     expect(statement).toMatchObject({
       predicateType: "https://slsa.dev/provenance/v1",
@@ -76,6 +82,19 @@ describe("verifyAttestation with the real v3.0.0-alpha.4 attestation", () => {
   test("accepts both archives it covers", () => {
     verifyAttestation(ALPHA_4_BUNDLE, TRUSTED_ROOT, MACOS);
     verifyAttestation(ALPHA_4_BUNDLE, TRUSTED_ROOT, LINUX);
+  });
+
+  test("declines an attestation made from another commit, as unavailable", async () => {
+    const commit = "f".repeat(40);
+    const caught = await rejection(
+      Promise.resolve().then(() =>
+        verifyAttestation(ALPHA_4_BUNDLE, TRUSTED_ROOT, { ...MACOS, commit }),
+      ),
+    );
+    expect(caught).toBeInstanceOf(ReleaseUnavailableError);
+    expect((caught as Error).message).toBe(
+      `The attestation of ${MACOS.url} was made from supabase-swift commit ${ALPHA_4_COMMIT}, not ${commit}, so it is not the build of that commit.`,
+    );
   });
 
   test("rejects a changed archive", async () => {
@@ -174,9 +193,8 @@ const BINARY = new TextEncoder().encode(
 
 const ARCHIVE = tarGz("supabase-typegen", BINARY);
 
-const signed = (
-  overrides: { readonly digest?: string; readonly workflow?: string } = {},
-) => signedStatement(ASSET, ARCHIVE, overrides);
+const signed = (overrides: Parameters<typeof signedStatement>[2] = {}) =>
+  signedStatement(ASSET, ARCHIVE, overrides);
 
 describe("releaseBinary", () => {
   let cache: string;
@@ -210,6 +228,7 @@ describe("releaseBinary", () => {
       spawn: async (request) => (await fakeHost.spawn?.(request)) ?? fail(),
       version: VERSION,
       asset: ASSET,
+      commit: ATTESTED_COMMIT,
       path,
       dependencies: network.dependencies,
     });
@@ -301,6 +320,44 @@ describe("releaseBinary", () => {
     );
     expect(cached()).toEqual([]);
   });
+
+  test("declines an attestation of another commit before running anything", async () => {
+    const network = fakeNetwork({
+      [URL]: ARCHIVE,
+      [`${URL}.sigstore.json`]: signed({ commit: "f".repeat(40) }),
+    });
+    const fakeHost = host();
+    expect(await rejection(install(network, fakeHost))).toBeInstanceOf(
+      ReleaseUnavailableError,
+    );
+    expect(fakeHost.requests).toEqual([]);
+    expect(cached()).toEqual([]);
+  });
+
+  test.each([
+    [
+      "no attestations list",
+      { message: "Not Found" },
+      "returned no `attestations` list",
+    ],
+    [
+      "an attestation without an inline bundle",
+      { attestations: [{ bundle: null, bundle_url: "https://example.com/b" }] },
+      "returned 1 of 1 attestations without an inline bundle",
+    ],
+  ])(
+    "fails, not declines, on an API response with %s",
+    async (_case, body, fragment) => {
+      const network = fakeNetwork({
+        [URL]: ARCHIVE,
+        [`${API}/sha256:${sha256(ARCHIVE)}`]: body,
+      });
+      const caught = await rejection(install(network));
+      expect(caught).toBeInstanceOf(TypegenError);
+      expect(caught).not.toBeInstanceOf(ReleaseUnavailableError);
+      expect((caught as Error).message).toContain(fragment);
+    },
+  );
 
   test("rejects an empty attestation list from the API", async () => {
     const network = fakeNetwork({

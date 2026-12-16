@@ -7,6 +7,9 @@ import {
   type SignedStatement,
 } from "../src/languages/swift-release.ts";
 
+/** The commit the fake attestations name; also `REVISION` in `swift.test.ts`. */
+export const ATTESTED_COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
 export const sha256 = (bytes: Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
 
@@ -37,7 +40,11 @@ export function tarGz(name: string, contents: Uint8Array): Uint8Array {
 export const signedStatement = (
   asset: string,
   archive: Uint8Array,
-  overrides: { readonly digest?: string; readonly workflow?: string } = {},
+  overrides: {
+    readonly digest?: string;
+    readonly workflow?: string;
+    readonly commit?: string;
+  } = {},
 ): SignedStatement => ({
   statement: {
     _type: "https://in-toto.io/Statement/v1",
@@ -50,6 +57,7 @@ export const signedStatement = (
     issuer: RELEASE_SIGNER.issuer,
     workflow: overrides.workflow ?? RELEASE_SIGNER.workflow,
     repository: RELEASE_SIGNER.repository,
+    commit: overrides.commit ?? ATTESTED_COMMIT,
   },
 });
 

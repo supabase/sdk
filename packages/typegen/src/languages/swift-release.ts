@@ -25,6 +25,8 @@ const IN_TOTO = "application/vnd.in-toto+json";
 const PROVENANCE = "https://slsa.dev/provenance/v1";
 /** Fulcio's Source Repository URI certificate extension. */
 const SOURCE_REPOSITORY_OID = "1.3.6.1.4.1.57264.1.12";
+/** Fulcio's Source Repository Digest certificate extension: the commit the workflow ran on. */
+const SOURCE_COMMIT_OID = "1.3.6.1.4.1.57264.1.13";
 const DIGEST = /^[0-9a-f]{64}$/;
 
 type TrustedRoot = Awaited<ReturnType<typeof getTrustedRoot>>;
@@ -62,6 +64,8 @@ export interface SignedStatement {
     readonly issuer?: string;
     readonly workflow?: string;
     readonly repository?: string;
+    /** The commit the signing workflow ran on. */
+    readonly commit?: string;
   };
 }
 
@@ -84,9 +88,10 @@ export const releaseDependencies = (tufCache: string): ReleaseDependencies => ({
 });
 
 /**
- * The release has nothing to verify: no archive for this platform, or no
- * attestation for it. Unlike a failed check, this proves nothing was changed,
- * so the Swift entry builds the same version from source instead.
+ * The release has nothing that can be verified for this commit: no archive
+ * for this platform, no attestation for it, or an attestation made from
+ * another commit than the one expected. Unlike a failed check, this proves
+ * nothing was changed, so the Swift entry builds from source instead.
  */
 export class ReleaseUnavailableError extends TypegenError {
   constructor(message: string) {
@@ -130,7 +135,13 @@ export interface ReleaseBinary {
   readonly version: string;
   /** The release asset for this platform, such as `supabase-typegen-linux-x86_64.tar.gz`. */
   readonly asset: string;
-  /** Where the binary is cached. */
+  /**
+   * The supabase-swift commit the release must have been built from: the
+   * lockfile's pinned revision, or the commit the version's tag points at.
+   * Checked against the certificate before the binary is ever run.
+   */
+  readonly commit: string;
+  /** Where the binary is cached, which should be specific to `commit`. */
   readonly path: string;
   readonly dependencies: ReleaseDependencies;
   readonly signer?: ReleaseSigner;
@@ -181,6 +192,7 @@ async function installRelease({
   spawn,
   version,
   asset,
+  commit,
   path,
   dependencies,
   signer = RELEASE_SIGNER,
@@ -201,7 +213,7 @@ async function installRelease({
   verifyAny(bundles, (bundle) =>
     checkAttestation(
       dependencies.verifySignature(bundle, trustedRoot),
-      { url, name: asset, digest },
+      { url, name: asset, digest, commit },
       signer,
     ),
   );
@@ -326,14 +338,24 @@ async function fetchBundles(
   const body = await json(response, apiURL);
   const attestations = (body as { attestations?: unknown } | null)
     ?.attestations;
-  const bundles = Array.isArray(attestations)
-    ? attestations.flatMap((entry) => {
-        const bundle = (entry as { bundle?: unknown } | null)?.bundle;
-        return bundle ? [bundle] : [];
-      })
-    : [];
-  if (bundles.length === 0) {
+  // Only an empty list confirms there is no attestation; anything else that
+  // yields no bundle is a response this client cannot read, not an absence.
+  if (!Array.isArray(attestations)) {
+    throw releaseError(
+      `${apiURL} returned no \`attestations\` list, so ${url} cannot be verified.`,
+    );
+  }
+  if (attestations.length === 0) {
     throw missing();
+  }
+  const bundles = attestations.flatMap((entry) => {
+    const bundle = (entry as { bundle?: unknown } | null)?.bundle;
+    return bundle ? [bundle] : [];
+  });
+  if (bundles.length < attestations.length) {
+    throw releaseError(
+      `${apiURL} returned ${attestations.length - bundles.length} of ${attestations.length} attestations without an inline bundle, so ${url} cannot be verified.`,
+    );
   }
   return bundles;
 }
@@ -351,21 +373,24 @@ function verifyAny(
   bundles: readonly unknown[],
   check: (bundle: unknown) => void,
 ): void {
-  const failures: string[] = [];
+  const failures: unknown[] = [];
   for (const bundle of bundles) {
     try {
       check(bundle);
       return;
     } catch (error) {
-      failures.push(message(error));
+      failures.push(error);
     }
   }
-  if (failures.length === 1) {
-    throw releaseError(failures[0] ?? "");
+  const [only] = failures;
+  if (failures.length === 1 && only instanceof TypegenError) {
+    throw only;
   }
-  throw releaseError(
-    `None of the ${failures.length} attestations verified:\n${failures.map((failure) => `  ${failure}`).join("\n")}`,
-  );
+  const text = `None of the ${failures.length} attestations verified:\n${failures.map((failure) => `  ${message(failure)}`).join("\n")}`;
+  // Only when every attestation is genuine but for another commit is the release unavailable.
+  throw failures.every((failure) => failure instanceof ReleaseUnavailableError)
+    ? new ReleaseUnavailableError(text)
+    : releaseError(text);
 }
 
 const message = (error: unknown) =>
@@ -379,6 +404,8 @@ export interface AttestedArchive {
   readonly name: string;
   /** Its SHA-256, lowercase hex. */
   readonly digest: string;
+  /** The supabase-swift commit it must have been built from. */
+  readonly commit: string;
 }
 
 /**
@@ -427,15 +454,19 @@ function verifySignature(
     toSignedEntity(bundle),
   );
   const identity = verified.identity;
-  const repository = identity?.oids?.find(
-    (entry) => entry.oid?.id.join(".") === SOURCE_REPOSITORY_OID,
-  )?.value;
+  const extension = (oid: string) => {
+    const value = identity?.oids?.find(
+      (entry) => entry.oid?.id.join(".") === oid,
+    )?.value;
+    return value && utf8String(value);
+  };
   return {
     statement: JSON.parse(payload.toString("utf8")),
     signer: {
       issuer: identity?.extensions?.issuer,
       workflow: identity?.subjectAlternativeName,
-      repository: repository && utf8String(repository),
+      repository: extension(SOURCE_REPOSITORY_OID),
+      commit: extension(SOURCE_COMMIT_OID),
     },
   };
 }
@@ -460,7 +491,7 @@ function utf8String(der: Buffer): string | undefined {
 /** The signer and subject checks on a statement whose signature verified. */
 function checkAttestation(
   { statement, signer: actual }: SignedStatement,
-  { url, name, digest }: AttestedArchive,
+  { url, name, digest, commit }: AttestedArchive,
   signer: ReleaseSigner,
 ): void {
   const mismatch = (what: string, expected: string, got: string | undefined) =>
@@ -503,6 +534,14 @@ function checkAttestation(
     );
     throw releaseError(
       `The attestation of ${url} does not cover the downloaded archive: expected ${name} sha256 ${digest}, got ${listed.length > 0 ? listed.join(", ") : "no subjects"}. The archive was changed after it was attested, or belongs to another release.`,
+    );
+  }
+  // Checked last: by now the attestation is genuine and covers this archive,
+  // so another commit means another build, never a changed one. The binary
+  // has not run yet.
+  if (actual.commit !== commit) {
+    throw new ReleaseUnavailableError(
+      `The attestation of ${url} was made from supabase-swift commit ${actual.commit ?? "(none)"}, not ${commit}, so it is not the build of that commit.`,
     );
   }
 }

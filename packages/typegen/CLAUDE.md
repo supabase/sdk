@@ -49,47 +49,50 @@ lives in supabase-js.
 - `src/languages/swift.ts` -- `supabase-typegen --access-control <level>`. For a
   version (a version pin, a version passed to `swift-typegen-source`, or the
   latest release) it runs the release's verified prebuilt binary
-  (`swift-release.ts`, SDK-3304), with no `git` lookup for a pin or a passed
-  version. Everything else is built from source (SDK-3043): a branch, a commit,
-  a local checkout, a platform without a prebuilt archive (only macOS and Linux
-  x86_64 have one), and a release whose archive or attestation is missing
-  (`ReleaseUnavailableError`, remembered in
-  `releases/<version>/<asset>.unavailable` so later runs skip the download). A
-  failed check is never built around. The supabase-swift source is picked in
-  this order (SDK-3045): the `swift-typegen-source` option (a local checkout
-  starting with `./`, `../`, `/` or `~/`, built in place and never cached; a
-  full SHA; a version, resolved through its tag; a branch, resolved on every
-  run, all with `git ls-remote`), the supabase-swift pin of the nearest
-  `Package.resolved` that has one (`cwd` and parents, then up to two levels
-  down, where the pins must agree), or the latest 3.x release with a notice.
-  Each run logs the commit it uses. A source-built binary is cached per commit.
-  There is no PATH fallback and no `SUPABASE_TYPEGEN`; Windows is refused.
-  Before fetching a commit that did not come from upstream's own refs it proves
-  the commit is upstream's (tag for a version pin, ancestry of the branch
-  otherwise), since GitHub serves fork commits by SHA. The value parsing,
-  `git ls-remote` parsing and semver selection are pure exported functions
-  (`parseTypegenSource`, `parseRefs`, `compareVersions`, `latestRelease`) with
-  direct tests. The build steps run through `host.spawn` with a temporary folder
-  as `cwd`. The only entry that touches the network; `createSwift` takes the
-  platform, the architecture, the release download (`releases`, `undefined` in
-  tests that only build), the temporary directory and the progress `log` so
-  tests stay hermetic. `swift-access-control` maps to `--access-control` and
-  accepts only `internal` and `public`. Exit `65` is a rejected document.
+  (`swift-release.ts`, SDK-3304), which must have been built from the pin's
+  revision or the tag's commit; a pin needs no `git` lookup. Everything else is
+  built from source (SDK-3043): a branch, a commit, a local checkout, a platform
+  without a prebuilt archive (only macOS and Linux x86_64 have one), Linux
+  without glibc 2.35 (`getconf GNU_LIBC_VERSION`), and a release whose archive
+  or attestation of that commit is missing (`ReleaseUnavailableError`, recorded
+  after the source build in `releases/<version>/<commit>/<asset>.unavailable` so
+  later runs skip the download). A failed check is never built around. The
+  supabase-swift source is picked in this order (SDK-3045): the
+  `swift-typegen-source` option (a local checkout starting with `./`, `../`, `/`
+  or `~/`, built in place and never cached; a full SHA; a version, resolved
+  through its tag; a branch, resolved on every run, all with `git ls-remote`),
+  the supabase-swift pin of the nearest `Package.resolved` that has one (`cwd`
+  and parents, then up to two levels down, where the pins must agree), or the
+  latest 3.x release with a notice. Each run logs the commit it uses. A
+  source-built binary is cached per commit. There is no PATH fallback and no
+  `SUPABASE_TYPEGEN`; Windows is refused. Before fetching a commit that did not
+  come from upstream's own refs it proves the commit is upstream's (tag for a
+  version pin, ancestry of the branch otherwise), since GitHub serves fork
+  commits by SHA. The value parsing, `git ls-remote` parsing and semver
+  selection are pure exported functions (`parseTypegenSource`, `parseRefs`,
+  `compareVersions`, `latestRelease`) with direct tests. The build steps run
+  through `host.spawn` with a temporary folder as `cwd`. The only entry that
+  touches the network; `createSwift` takes the platform, the architecture, the
+  release download (`releases`, `undefined` in tests that only build), the
+  temporary directory and the progress `log` so tests stay hermetic.
+  `swift-access-control` maps to `--access-control` and accepts only `internal`
+  and `public`. Exit `65` is a rejected document.
 - `src/languages/swift-release.ts` -- `releaseBinary`, the verified download of
-  a prebuilt `supabase-typegen` (SDK-3042), cached in `releases/<version>/`. It
-  hashes the release archive, gets its Sigstore bundle (the
-  `<asset>.sigstore.json` release asset, else GitHub's attestations API by
-  digest), verifies it with `@sigstore/verify` against the public-good trust
-  root from `@sigstore/tuf`, requires `RELEASE_SIGNER` (issuer,
-  `typegen-binaries.yml@refs/heads/main`, source repository) and a subject with
-  the asset name and digest, then runs the extracted `.partial` binary's
-  `--version`. Only then do the binary and its `.sha256` file move into the
-  cache; a cached binary is checked against that file before each run.
-  `ReleaseDependencies` injects `fetch`, the trust root and the signature check,
-  so tests stay hermetic; `verifyAttestation` is tested against the real
-  `v3.0.0-alpha.4` bundle and trust root in `test/fixtures/swift-release/`. The
-  sigstore libraries are used directly rather than the `sigstore` package, which
-  also bundles the signing client.
+  a prebuilt `supabase-typegen` (SDK-3042), cached in
+  `releases/<version>/<commit>/`. It hashes the release archive, gets its
+  Sigstore bundle (the `<asset>.sigstore.json` release asset, else GitHub's
+  attestations API by digest), verifies it with `@sigstore/verify` against the
+  public-good trust root from `@sigstore/tuf`, requires `RELEASE_SIGNER`
+  (issuer, `typegen-binaries.yml@refs/heads/main`, source repository), a subject
+  with the asset name and digest and, last, the expected source commit (a
+  mismatch is `ReleaseUnavailableError`, before anything runs), then runs the
+  extracted `.partial` binary's `--version`. Only then do the binary and its
+  `.sha256` file move into the cache; a cached binary is checked against that
+  file before each run. `ReleaseDependencies` injects `fetch`, the trust root
+  and the signature check, so tests stay hermetic; `verifyAttestation` is tested
+  against the real `v3.0.0-alpha.4` bundle and trust root in
+  `test/fixtures/swift-release/`. The sigstore libraries are used directly
+  rather than the `sigstore` package, which also bundles the signing client.
 - `src/languages/python.ts` -- in-process, but routes on the project's
   supabase-py major: one `python -c` probe of the project's interpreter
   (`$VIRTUAL_ENV`, else the nearest `.venv` in `cwd` or a parent, else `python3`
