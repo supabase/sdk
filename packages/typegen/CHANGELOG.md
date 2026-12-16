@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/supabase/sdk/compare/typegen/v0.6.2...typegen/v0.6.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **typegen:** bump @supabase/postgrest-typegen to 0.11.0 ([f2729ec](https://github.com/supabase/sdk/commit/f2729ec70cf7514ab69ffd6cd40b4ae87c996f9e))
+
 ## [0.6.2](https://github.com/supabase/sdk/compare/typegen/v0.6.1...typegen/v0.6.2) (2026-12-11)
 
 
