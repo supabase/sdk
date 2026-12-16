@@ -10,7 +10,6 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import {
@@ -458,6 +457,10 @@ async function resolveBinary(
     }
     target = await chosenTarget(parsed, host, dependencies, runner);
   }
+  const path = join(cache, target.revision, BINARY);
+  if (await exists(path)) {
+    return path;
+  }
   // Releases are published under `v<version>`; a version resolved through a
   // tag without the `v` is another tag than the release's, so it is built.
   const prebuilt =
@@ -473,14 +476,10 @@ async function resolveBinary(
           version: target.version,
           commit: target.revision,
         });
-  if (typeof prebuilt === "string") {
+  if (prebuilt !== undefined) {
     return prebuilt;
   }
-  const path = join(cache, target.revision, BINARY);
-  if (!(await exists(path))) {
-    await build({ host, dependencies, runner, target, path });
-  }
-  await prebuilt?.();
+  await build({ host, dependencies, runner, target, path });
   return path;
 }
 
@@ -528,10 +527,9 @@ interface Prebuilt {
  * cached in `<cache>/releases/<version>/<commit>/`. Otherwise the source
  * build stands in: on a platform without a prebuilt binary, a Linux whose
  * glibc is too old for it, or a release without the archive or an
- * attestation of `commit`. Then this returns either `undefined` or a function
- * to call once the source build exists, which records that the release has
- * nothing to verify, so later runs skip the download. A failed check is
- * never a reason to build instead; it fails the run.
+ * attestation of `commit`. Then this returns `undefined`, and the source
+ * build cached per commit keeps later runs from asking the release again. A
+ * failed check is never a reason to build instead; it fails the run.
  */
 async function prebuiltBinary({
   host,
@@ -541,7 +539,7 @@ async function prebuiltBinary({
   cache,
   version,
   commit,
-}: Prebuilt): Promise<string | (() => Promise<void>) | undefined> {
+}: Prebuilt): Promise<string | undefined> {
   const { platform, arch, releases, log } = dependencies;
   if (releases === undefined) {
     return undefined;
@@ -572,18 +570,7 @@ async function prebuiltBinary({
     asset.replace(/\.tar\.gz$/, ""),
     BINARY,
   );
-  // Releases cannot change, so a release found without the archive or an
-  // attestation of this commit is never asked again; its source build is
-  // cached per commit.
-  const unavailable = join(dirname(path), "unavailable");
-  const cached = await exists(path);
-  if (!cached && (await exists(unavailable))) {
-    log(
-      `Using the source build of ${BINARY} ${version}: an earlier run found no verified prebuilt binary of ${abbreviated(commit)} in its release. Delete ${shown(unavailable)} to check the release again.`,
-    );
-    return undefined;
-  }
-  if (!cached) {
+  if (!(await exists(path))) {
     log(
       `Downloading the prebuilt ${BINARY} ${version} from supabase-swift's release and verifying its attestation.`,
     );
@@ -605,16 +592,7 @@ async function prebuiltBinary({
     log(
       `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
     );
-    return async () => {
-      try {
-        await mkdir(dirname(unavailable), { recursive: true });
-        await writeFile(unavailable, `${error.message}\n`);
-      } catch (cause) {
-        log(
-          `Could not record in ${shown(unavailable)} that the release has no verified prebuilt ${BINARY} (${cause instanceof Error ? cause.message : String(cause)}), so the next run checks the release again.`,
-        );
-      }
-    };
+    return undefined;
   }
 }
 
