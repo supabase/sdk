@@ -525,7 +525,9 @@ async function prebuiltBinary(
     });
   } catch (error) {
     if (error instanceof ReleaseUnavailableError) {
-      log(`${error.message} Building ${version} from source instead.`);
+      log(
+        `Not using the prebuilt ${BINARY} ${version}: ${error.message} Building it from source instead, which needs git and ${TOOLCHAIN} or newer and takes a few minutes the first time.`,
+      );
       return undefined;
     }
     throw error;

@@ -952,7 +952,7 @@ describe("swift source build", () => {
         `Downloading the prebuilt supabase-typegen 3.0.0-alpha.1 from supabase-swift's release and verifying its attestation.`,
       );
       expect(messages[2]).toBe(
-        `${download()} has no attestation: neither ${download()}.sigstore.json nor https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:${sha256(archive)} has one for sha256 ${sha256(archive)}. The archive is not run unverified. Building 3.0.0-alpha.1 from source instead.`,
+        `Not using the prebuilt supabase-typegen 3.0.0-alpha.1: ${download()} has no attestation: neither ${download()}.sigstore.json nor https://api.github.com/repos/supabase/supabase-swift/attestations/sha256:${sha256(archive)} has one for sha256 ${sha256(archive)}. The archive is not run unverified. Building it from source instead, which needs git and Swift 6.2 / Xcode 26 or newer and takes a few minutes the first time.`,
       );
       expect(ran("swift build")).toBe(true);
       expect(ran("prebuilt")).toBe(false);
