@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/supabase/sdk/compare/typegen/v0.6.3...typegen/v0.7.0) (2026-12-16)
+
+
+### Features
+
+* **typegen:** run the verified prebuilt supabase-typegen for Swift ([#462](https://github.com/supabase/sdk/issues/462)) ([6e9e957](https://github.com/supabase/sdk/commit/6e9e9572d1aa4cff7d52f82de32c695aa25a5712))
+
+
+### Bug Fixes
+
+* **typegen:** lower @sigstore/verify to ^4.1.4, locked at 4.1.4 ([#464](https://github.com/supabase/sdk/issues/464)) ([4b07a66](https://github.com/supabase/sdk/commit/4b07a66641c87675974e2fabbe75b5d5405f4779))
+
 ## [0.6.3](https://github.com/supabase/sdk/compare/typegen/v0.6.2...typegen/v0.6.3) (2026-12-16)
 
 
