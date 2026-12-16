@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.10.0...postgrest-typegen/v0.11.0) (2026-12-16)
+
+
+### Features
+
+* **postgrest-typegen:** make columns marked [@has](https://github.com/has)Default optional in insert types ([#435](https://github.com/supabase/sdk/issues/435)) ([c61e8f9](https://github.com/supabase/sdk/commit/c61e8f9a70f4fe616e194e83c1cf9f2f472fafdd))
+* **postgrest-typegen:** name the domain of columns typed as a domain or an array of one ([#458](https://github.com/supabase/sdk/issues/458)) ([c2c4624](https://github.com/supabase/sdk/commit/c2c46247a2b65ff13fdd8f61d64a755b77c977d0))
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** resolve columns typed as an array of a domain to the base type ([#456](https://github.com/supabase/sdk/issues/456)) ([f85141f](https://github.com/supabase/sdk/commit/f85141f7887a47f315870718d51abd221301fe48))
+* **postgrest-typegen:** resolve function and composite types typed as a domain to the base type ([#457](https://github.com/supabase/sdk/issues/457)) ([7907f25](https://github.com/supabase/sdk/commit/7907f2576033d1c74944dc9800dad3080b98c53c))
+
 ## [0.10.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.9.0...postgrest-typegen/v0.10.0) (2026-12-10)
 
 
