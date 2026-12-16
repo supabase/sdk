@@ -1,0 +1,30 @@
+name: Dependency release age
+description: >-
+  Fails when a runtime dependency of a published package, direct or
+  transitive, has no version in its range that is at least 7 days old, which
+  is the minimumReleaseAge the Supabase CLI installs with.
+
+inputs:
+  package-dir:
+    description: Directory of the package whose dependencies are checked.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the dependencies with a 7-day minimum release age
+      shell: bash
+      env:
+        PACKAGE_DIR: ${{ inputs.package-dir }}
+      run: |
+        project="$RUNNER_TEMP/dependency-release-age"
+        mkdir -p "$project"
+        jq '{name: "dependency-release-age", private: true, dependencies: .dependencies}' \
+          "$PACKAGE_DIR/package.json" > "$project/package.json"
+        cat > "$project/pnpm-workspace.yaml" <<'YAML'
+        minimumReleaseAge: 10080
+        minimumReleaseAgeExclude:
+          - "@supabase/*"
+        YAML
+        cd "$project"
+        npx --yes pnpm@latest install --lockfile-only

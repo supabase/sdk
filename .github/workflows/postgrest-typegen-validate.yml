@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/postgrest-typegen/**"
       - ".github/workflows/postgrest-typegen-validate.yml"
+      - ".github/actions/dependency-release-age/**"
   pull_request:
 
 permissions:
@@ -37,7 +38,7 @@ jobs:
             exit 0
           fi
           files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/files" --paginate --jq '.[].filename')
-          if printf '%s\n' "$files" | grep -qE '^(packages/postgrest-typegen/|\.github/workflows/postgrest-typegen-validate\.yml$)'; then
+          if printf '%s\n' "$files" | grep -qE '^(packages/postgrest-typegen/|\.github/workflows/postgrest-typegen-validate\.yml$|\.github/actions/dependency-release-age/)'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -61,6 +62,19 @@ jobs:
       - run: bun run knip
       - run: bun run build
       - run: bun run test
+
+  dependency-release-age:
+    name: Dependency release age
+    needs: changes
+    if: needs.changes.outputs.postgrest-typegen == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-release-age
+        with:
+          package-dir: packages/postgrest-typegen
 
   oxfmt-peer-range:
     name: Newest oxfmt in the peer range
