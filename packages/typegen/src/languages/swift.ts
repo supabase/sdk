@@ -365,6 +365,11 @@ interface Target {
   /** Set when a version was asked for; the built binary must report it. */
   readonly version?: string;
   /**
+   * The tag the version was resolved through, `v3.0.0` or `3.0.0`, when it
+   * came from upstream's refs rather than a lockfile pin.
+   */
+  readonly tag?: string;
+  /**
    * How to show the revision is upstream's before fetching it: the version
    * tag must point at it, or it must be on the branch (`undefined`: the
    * default branch). Absent when the revision came from upstream's own refs.
@@ -453,8 +458,11 @@ async function resolveBinary(
     }
     target = await chosenTarget(parsed, host, dependencies, runner);
   }
+  // Releases are published under `v<version>`; a version resolved through a
+  // tag without the `v` is another tag than the release's, so it is built.
   const prebuilt =
-    target.version === undefined
+    target.version === undefined ||
+    (target.tag !== undefined && target.tag !== `v${target.version}`)
       ? undefined
       : await prebuiltBinary({
           host,
@@ -554,11 +562,20 @@ async function prebuiltBinary({
       return undefined;
     }
   }
-  const path = join(cache, "releases", version, commit, BINARY);
+  // One folder per archive, so a cache shared by macOS and Linux never pairs
+  // one platform's binary with the other's digest.
+  const path = join(
+    cache,
+    "releases",
+    version,
+    commit,
+    asset.replace(/\.tar\.gz$/, ""),
+    BINARY,
+  );
   // Releases cannot change, so a release found without the archive or an
   // attestation of this commit is never asked again; its source build is
   // cached per commit.
-  const unavailable = join(dirname(path), `${asset}.unavailable`);
+  const unavailable = join(dirname(path), "unavailable");
   const cached = await exists(path);
   if (!cached && (await exists(unavailable))) {
     log(
@@ -677,8 +694,9 @@ async function chosenTarget(
           folder,
         ),
       );
-      const revision = tags.find((tag) => tag.revision !== undefined)?.revision;
-      if (revision === undefined) {
+      const found = tags.find((tag) => tag.revision !== undefined);
+      const revision = found?.revision;
+      if (found === undefined || revision === undefined) {
         throw swiftError(
           `No tag named \`v${version}\` in supabase/supabase-swift (looked for ${tags.map((tag) => tag.tag).join(" and ")}).`,
         );
@@ -686,7 +704,11 @@ async function chosenTarget(
       dependencies.log(
         `Using version \`${version}\` at ${abbreviated(revision)}.`,
       );
-      return { revision, version };
+      return {
+        revision,
+        version,
+        tag: found.tag.slice("refs/tags/".length),
+      };
     }
     case "branch": {
       const { branch } = source;
@@ -791,7 +813,7 @@ async function latestTarget(
   dependencies.log(
     `No supabase-swift pin found from \`${shown(host.cwd)}\`. Using ${latest.version} (latest) at ${abbreviated(revision)}. Run from your app directory, or pass --${SWIFT_TYPEGEN_SOURCE}, to match your pinned version.`,
   );
-  return { revision, version: latest.version };
+  return { revision, version: latest.version, tag: latest.tag };
 }
 
 /**

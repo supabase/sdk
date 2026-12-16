@@ -846,6 +846,7 @@ describe("swift source build", () => {
         "home/Library/Caches/supabase/typegen/releases",
         version,
         REVISION,
+        "supabase-typegen-macos-universal",
         "supabase-typegen",
       );
     /** A `getconf` that reports `output` for GNU_LIBC_VERSION, or fails without one, as on musl. */
@@ -943,6 +944,26 @@ describe("swift source build", () => {
       ]);
     });
 
+    test("the latest release resolved through a tag without `v` is built, not downloaded", async () => {
+      const cwd = project({});
+      const network = release();
+      expect(
+        await run(cwd, {
+          releases: network,
+          env: { FAKE_TAGS: `${REVISION}\\trefs/tags/3.0.0-alpha.1\\n` },
+        }),
+      ).toBe("generated\n");
+      expect(network.requests).toEqual([]);
+      expect(ran("swift build")).toBe(true);
+    });
+
+    test("the latest release resolved through its `v` tag is downloaded", async () => {
+      const cwd = project({});
+      const network = release();
+      expect(await run(cwd, { releases: network })).toBe("prebuilt\n");
+      expect(network.requests[0]?.url).toBe(download());
+    });
+
     test("builds from source when the release was built from another commit", async () => {
       const cwd = project({ "Package.resolved": versionPin() });
       const network = release(prebuilt(), { commit: OTHER });
@@ -953,9 +974,7 @@ describe("swift source build", () => {
       // The prebuilt binary never ran; the source build checked the tag itself.
       expect(ran("prebuilt")).toBe(false);
       expect(ran(tagLookup("3.0.0-alpha.1"))).toBe(true);
-      expect(
-        existsSync(join(dirname(installed()), `${MACOS}.unavailable`)),
-      ).toBe(true);
+      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(true);
     });
 
     test("remembers nothing when the source build fails", async () => {
@@ -967,9 +986,7 @@ describe("swift source build", () => {
         }),
         ToolFailedError,
       );
-      expect(
-        existsSync(join(dirname(installed()), `${MACOS}.unavailable`)),
-      ).toBe(false);
+      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(false);
     });
 
     test("fails on a changed archive and never builds around it", async () => {
@@ -1025,7 +1042,7 @@ describe("swift source build", () => {
       expect(existsSync(installed())).toBe(false);
 
       // The next run remembers the release has nothing to verify: no download, no rebuild.
-      const unavailable = join(dirname(installed()), `${MACOS}.unavailable`);
+      const unavailable = join(dirname(installed()), "unavailable");
       expect(readFileSync(unavailable, "utf8")).toContain("has no attestation");
       messages = [];
       writeFileSync(logFile, "");

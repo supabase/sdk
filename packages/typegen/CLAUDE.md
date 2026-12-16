@@ -55,8 +55,8 @@ lives in supabase-js.
   without a prebuilt archive (only macOS and Linux x86_64 have one), Linux
   without glibc 2.35 (`getconf GNU_LIBC_VERSION`), and a release whose archive
   or attestation of that commit is missing (`ReleaseUnavailableError`, recorded
-  after the source build in `releases/<version>/<commit>/<asset>.unavailable` so
-  later runs skip the download). A failed check is never built around. The
+  after the source build in `releases/<version>/<commit>/<archive>/unavailable`
+  so later runs skip the download). A failed check is never built around. The
   supabase-swift source is picked in this order (SDK-3045): the
   `swift-typegen-source` option (a local checkout starting with `./`, `../`, `/`
   or `~/`, built in place and never cached; a full SHA; a version, resolved
@@ -79,8 +79,8 @@ lives in supabase-js.
   and `public`. Exit `65` is a rejected document.
 - `src/languages/swift-release.ts` -- `releaseBinary`, the verified download of
   a prebuilt `supabase-typegen` (SDK-3042), cached in
-  `releases/<version>/<commit>/`. It hashes the release archive, gets its
-  Sigstore bundle (the `<asset>.sigstore.json` release asset, else GitHub's
+  `releases/<version>/<commit>/<archive>/`. It hashes the release archive, gets
+  its Sigstore bundle (the `<asset>.sigstore.json` release asset, else GitHub's
   attestations API by digest), verifies it with `@sigstore/verify` against the
   public-good trust root from `@sigstore/tuf`, requires `RELEASE_SIGNER`
   (issuer, `typegen-binaries.yml@refs/heads/main`, source repository), a subject

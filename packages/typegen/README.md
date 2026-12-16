@@ -105,7 +105,7 @@ whose attestation was made from another commit than the pin's or the tag's. When
 it does, a line on stderr says why the prebuilt binary is not used and that the
 build needs git and Swift and takes a few minutes. Releases cannot change, so
 once that source build exists, the entry records the decision in
-`releases/<version>/<commit>/<asset>.unavailable` in the cache, and later runs
+`releases/<version>/<commit>/<archive>/unavailable` in the cache, and later runs
 use the cached source build with no download. It never stands in for a failed
 check, which fails the run. The order:
 
@@ -124,8 +124,9 @@ check, which fails the run. The order:
    - A semantic version, with or without a leading `v`, is the commit its tag
      `v<version>` (or `<version>`) points at, per `git ls-remote`; an annotated
      tag's commit wins. That release's prebuilt binary must have been built from
-     that commit. A version below 3 is refused, since supabase-swift 2.x has no
-     generator.
+     that commit. Releases are published under `v<version>`, so a version found
+     only through a tag without the `v` is built from source. A version below 3
+     is refused, since supabase-swift 2.x has no generator.
    - Anything else is a branch, resolved to its commit with `git ls-remote` on
      every run, so new commits are picked up. A branch name that starts with `-`
      or holds whitespace, `..`, control characters or anything else git could
@@ -207,11 +208,13 @@ does not accept.
 
 `src/languages/swift-release.ts` downloads, verifies and caches the prebuilt
 binary of a supabase-swift release, in
-`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/<commit>/`, so projects
-that pin one version at different commits never share a binary. The Sigstore TUF
-metadata is cached in `supabase/typegen/sigstore/` there. The check applies only
-to this download. The entry runs no `supabase-typegen` from PATH or from
-`SUPABASE_TYPEGEN`, and a binary built from source is not checked this way.
+`$XDG_CACHE_HOME/supabase/typegen/releases/<version>/<commit>/<archive>/` (the
+asset name without `.tar.gz`, so a cache shared by macOS and Linux keeps each
+binary with its own digest), so projects that pin one version at different
+commits never share a binary. The Sigstore TUF metadata is cached in
+`supabase/typegen/sigstore/` there. The check applies only to this download. The
+entry runs no `supabase-typegen` from PATH or from `SUPABASE_TYPEGEN`, and a
+binary built from source is not checked this way.
 
 `releaseBinary` takes the version, the commit the release must come from (the
 pin's revision, or the commit the tag points at), the release asset for the
