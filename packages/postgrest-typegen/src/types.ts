@@ -30,6 +30,12 @@ export type PostgresColumn = {
    * `mood`); this disambiguates without changing `format` itself.
    */
   type_schema: string;
+  /**
+   * The domain the column is typed as, or for an array of a domain the
+   * element's domain. `null` when the column is neither. Absent from
+   * documents produced before it was added, which reads as `null`.
+   */
+  domain?: { schema: string; name: string } | null;
   is_identity: boolean;
   identity_generation: "ALWAYS" | "BY DEFAULT" | null;
   is_generated: boolean;
