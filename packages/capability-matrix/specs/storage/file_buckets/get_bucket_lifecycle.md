@@ -9,9 +9,10 @@ Retrieve the lifecycle policy stored on a Standard file bucket.
 ## Behavior
 
 Returns the stored policy document. The document is a `rules` array. Each rule
-has a status (`Enabled` or `Disabled`), an empty filter, and
-`noncurrentVersionExpiration` (`noncurrentDays`, optional
-`newerNoncurrentVersions`).
+has a status (`Enabled` or `Disabled`), an empty filter, and at least one
+action: `noncurrentVersionExpiration` (`noncurrentDays`, optional
+`newerNoncurrentVersions`), `abortIncompleteMultipartUpload`
+(`daysAfterInitiation`), or both.
 
 When no policy is stored, the call fails with `NoSuchLifecycleConfiguration`.
 Get-bucket does not return the policy.
