@@ -300,7 +300,7 @@ features:
     group: file_buckets
   - id: storage.file_buckets.update_bucket_lifecycle
     name: Update Bucket Lifecycle
-    description: Replace the lifecycle policy on a file bucket. The rules sent are the full policy. Currently only noncurrent-version expiration is accepted.
+    description: Replace the lifecycle policy on a file bucket. The rules sent are the full policy, supporting noncurrent-version expiration and aborting incomplete multipart uploads.
     group: file_buckets
   - id: storage.file_buckets.delete_bucket_lifecycle
     name: Delete Bucket Lifecycle
