@@ -167,9 +167,12 @@ flowchart TD
   - `user_banned`
   - `validation_failed`
 
-  Any other answer to a refresh is a failure without a rejection. When Refresh
-  Session (`auth.session.refresh_session`) defines this list, it takes the list
-  over, and this file links to it.
+  Any other answer to a refresh is a failure without a rejection. The one
+  exception is the refresh that [Sign Out](sign_out.md) runs before
+  `POST /logout` under `global` or `others`: there any `4xx` ends the session
+  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope. When
+  Refresh Session (`auth.session.refresh_session`) defines this list, it takes
+  the list over, and this file links to it.
 
 - `session_not_found` or `user_not_found` (`403`) on any call the SDK authorized
   with the held session's access token, other than `POST /logout`: the SDK
