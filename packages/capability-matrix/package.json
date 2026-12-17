@@ -1,6 +1,6 @@
 {
   "name": "@supabase/capability-matrix-validator",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Validator for the Supabase SDK capability matrix.",
   "type": "module",
@@ -40,9 +40,9 @@
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@types/node": "^26",
-    "knip": "^6.49.0",
+    "knip": "^6.53.0",
     "oxfmt": "0.66.0",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   }

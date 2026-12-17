@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.6.0...capability-matrix/v3.0.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **storage:** remove iceberg capabilities storage does not serve ([#388](https://github.com/supabase/sdk/issues/388))
+
+### Features
+
+* **capability-matrix:** add database.observability.client_spans ([#380](https://github.com/supabase/sdk/issues/380)) ([3b6d838](https://github.com/supabase/sdk/commit/3b6d838dd64a00559895b33e8b01c764dc2830e1))
+* **storage:** remove iceberg capabilities storage does not serve ([#388](https://github.com/supabase/sdk/issues/388)) ([5cb1342](https://github.com/supabase/sdk/commit/5cb13425969303265564e77933f306665f634921))
+
+
+### Bug Fixes
+
+* **capability-matrix:** drop unknown feature ids instead of the whole SDK ([#448](https://github.com/supabase/sdk/issues/448)) ([d17a723](https://github.com/supabase/sdk/commit/d17a7230bcd50628c8e9e2db26a155c412e6c2b9))
+
 ## [2.6.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.5.0...capability-matrix/v2.6.0) (2026-12-02)
 
 

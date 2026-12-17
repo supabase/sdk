@@ -86,6 +86,41 @@ export type Database = {
         }
         Relationships: []
       }
+      domain_columns: {
+        Row: {
+          email: string | null
+          emails: string[] | null
+          id: number
+          mood: Database["public"]["Enums"]["mood"] | null
+          moods: Database["public"]["Enums"]["mood"][] | null
+          stock_status: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses: Database["inventory"]["Enums"]["user_status"][] | null
+        }
+        ComputedFields: never
+        Insert: {
+          email?: string | null
+          emails?: string[] | null
+          id?: number
+          mood?: Database["public"]["Enums"]["mood"] | null
+          moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
+        }
+        Update: {
+          email?: string | null
+          emails?: string[] | null
+          id?: number
+          mood?: Database["public"]["Enums"]["mood"] | null
+          moods?: Database["public"]["Enums"]["mood"][] | null
+          stock_status?: Database["inventory"]["Enums"]["user_status"] | null
+          stock_statuses?:
+            | Database["inventory"]["Enums"]["user_status"][]
+            | null
+        }
+        Relationships: []
+      }
       empty: {
         Row: {}
         ComputedFields: never
@@ -780,6 +815,13 @@ export type Database = {
           error: true
         } & "the function public.details_words with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      domain_columns_emails: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          emails: string[]
+        }[]
+      }
       double_duration: {
         Args: {
           interval_test_row: Omit<
@@ -788,6 +830,10 @@ export type Database = {
           >
         }
         Returns: string
+      }
+      email_list_ints: {
+        Args: { emails: string[]; ints: unknown[] }
+        Returns: number[]
       }
       foreign_table_label: {
         Args: {
@@ -1101,6 +1147,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Record<string, unknown>[]
       }
+      happiest_moods: {
+        Args: { moods: Database["public"]["Enums"]["mood"][] }
+        Returns: Database["public"]["Enums"]["mood"][]
+      }
+      normalize_email: { Args: { email: string }; Returns: string }
+      normalize_emails: { Args: { emails: string[] }; Returns: string[] }
       polymorphic_function: { Args: { "": string }; Returns: undefined }
       polymorphic_function_with_different_return: {
         Args: { "": string }
@@ -1231,6 +1283,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      stock_statuses: {
+        Args: { statuses: Database["inventory"]["Enums"]["user_status"][] }
+        Returns: Database["inventory"]["Enums"]["user_status"][]
+      }
       test_unnamed_row_composite: {
         Args: { "": Database["public"]["Tables"]["users"]["Row"] }
         Returns: {
@@ -1309,9 +1365,11 @@ export type Database = {
         }
         Returns: string
       }
+      work_email_domain: { Args: { email: string }; Returns: string }
     }
     Enums: {
       meme_status: "new" | "old" | "retired"
+      mood: "happy" | "sad"
       user_status: "ACTIVE" | "INACTIVE"
     }
     CompositeTypes: {
@@ -1320,6 +1378,12 @@ export type Database = {
       }
       composite_type_with_record_attribute: {
         todo: Database["public"]["Tables"]["todos"]["Row"] | null
+      }
+      domain_composite: {
+        email: string | null
+        emails: string[] | null
+        moods: Database["public"]["Enums"]["mood"][] | null
+        work_email: string | null
       }
     }
   }
@@ -1451,6 +1515,7 @@ export const Constants = {
   public: {
     Enums: {
       meme_status: ["new", "old", "retired"],
+      mood: ["happy", "sad"],
       user_status: ["ACTIVE", "INACTIVE"],
     },
   },

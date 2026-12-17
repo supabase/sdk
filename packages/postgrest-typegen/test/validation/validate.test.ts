@@ -196,6 +196,27 @@ describe("parseGeneratorMetadata", () => {
     expect(() => parseGeneratorMetadata(bad)).toThrow(TypeError);
   });
 
+  test("accepts a column with or without a domain", () => {
+    const column = validMetadata.columns[0]!;
+    const withDomains = {
+      ...validMetadata,
+      columns: [
+        { ...column, domain: { schema: "public", name: "email" } },
+        { ...column, domain: null },
+        column,
+      ],
+    };
+    expect(parseGeneratorMetadata(withDomains)).toEqual(withDomains);
+  });
+
+  test("rejects a column domain without a schema", () => {
+    const bad = {
+      ...validMetadata,
+      columns: [{ ...validMetadata.columns[0], domain: { name: "email" } }],
+    };
+    expect(() => parseGeneratorMetadata(bad)).toThrow(TypeError);
+  });
+
   test("rejects an invalid enum value (identity_generation)", () => {
     const bad = {
       ...validMetadata,

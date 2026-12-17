@@ -51,6 +51,36 @@ type PublicCategoryUpdate struct {
   Name *string `json:"name"`
 }
 
+type PublicDomainColumnsSelect struct {
+  Email         *string    `json:"email"`
+  Emails        []*string  `json:"emails"`
+  Id            int64      `json:"id"`
+  Mood          *string    `json:"mood"`
+  Moods         []*string  `json:"moods"`
+  StockStatus   *string    `json:"stock_status"`
+  StockStatuses []*string  `json:"stock_statuses"`
+}
+
+type PublicDomainColumnsInsert struct {
+  Email         *string    `json:"email"`
+  Emails        []*string  `json:"emails"`
+  Id            *int64     `json:"id"`
+  Mood          *string    `json:"mood"`
+  Moods         []*string  `json:"moods"`
+  StockStatus   *string    `json:"stock_status"`
+  StockStatuses []*string  `json:"stock_statuses"`
+}
+
+type PublicDomainColumnsUpdate struct {
+  Email         *string    `json:"email"`
+  Emails        []*string  `json:"emails"`
+  Id            *int64     `json:"id"`
+  Mood          *string    `json:"mood"`
+  Moods         []*string  `json:"moods"`
+  StockStatus   *string    `json:"stock_status"`
+  StockStatuses []*string  `json:"stock_statuses"`
+}
+
 type PublicEmptySelect struct {
 
 }
@@ -348,4 +378,11 @@ type PublicCompositeTypeWithArrayAttribute struct {
 
 type PublicCompositeTypeWithRecordAttribute struct {
   Todo interface{} `json:"todo"`
+}
+
+type PublicDomainComposite struct {
+  Email     string      `json:"email"`
+  Emails    interface{} `json:"emails"`
+  Moods     interface{} `json:"moods"`
+  WorkEmail string      `json:"work_email"`
 }

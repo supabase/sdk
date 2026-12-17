@@ -94,9 +94,16 @@ including the parameters the SDK detects itself. The SDK still adds the
 
 ### Library-supplied parameters
 
-An SDK lets a library built on it supply custom key/value parameters when it
-creates a client, so the library can identify itself without replacing the SDK's
-value. Keys follow the syntax in [Format](#format). SDK-owned keys are reserved
+An SDK lets a library built on it supply custom key/value parameters through a
+public option when it creates a client, so the library can identify itself
+without replacing the SDK's value. The option is meant for libraries; an
+application that wants to change the value overrides it through the global
+headers instead, see [Application-supplied value](#application-supplied-value).
+An SDK that wraps another SDK under its own name, such as supabase-flutter over
+supabase-dart, sends its own value in place of the wrapped SDK's and does not
+use this option.
+
+Keys follow the syntax in [Format](#format). SDK-owned keys are reserved
 case-insensitively, even when the SDK does not emit them in the current
 environment: `platform`, `platform-version`, `platform-architecture`, `runtime`,
 `runtime-version`, `framework`, `framework-version` and `features`. Other custom

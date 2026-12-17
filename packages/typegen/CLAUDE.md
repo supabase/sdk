@@ -40,15 +40,31 @@ lives in supabase-js.
 - `src/languages/dart.ts` -- the first out-of-process entry:
   `dart run supabase_typegen --output -`. No `--schema` flag: the document on
   stdin already holds the schemas the consumer introspected.
-- `src/languages/swift.ts` -- `supabase-typegen --access-control <level>`, built
-  from source (SDK-3043) at a supabase-swift commit picked in this order
-  (SDK-3045): the `swift-typegen-source` option (a local checkout starting with
-  `./`, `../`, `/` or `~/`, built in place and never cached; a full SHA; a
-  version, resolved through its tag; a branch, resolved on every run, all with
-  `git ls-remote`), the supabase-swift pin of the nearest `Package.resolved`
-  that has one (`cwd` and parents, then up to two levels down, where the pins
-  must agree), or the latest 3.x release with a notice. Each run logs the commit
-  it uses. The binary is cached per commit. There is no PATH fallback and no
+- `src/languages/csharp.ts` -- `dotnet tool run supabase-typegen`, the
+  `Supabase.Typegen` local tool from supabase-csharp, pinned by the project's
+  tool manifest. `--csharp-namespace` becomes the tool's `--namespace`, passed
+  after `--`; without it the tool reads `<RootNamespace>.Database` from the
+  project in `cwd`. A tool missing from the manifest is `ToolNotInstalledError`,
+  exit `65` is `MetadataRejectedError`.
+- `src/languages/swift.ts` -- `supabase-typegen --access-control <level>`. For a
+  version (a version pin, a version passed to `swift-typegen-source`, or the
+  latest release) it runs the release's verified prebuilt binary
+  (`swift-release.ts`, SDK-3304), which must have been built from the pin's
+  revision or the tag's commit; a pin needs no `git` lookup. Everything else is
+  built from source (SDK-3043): a branch, a commit, a local checkout, a platform
+  without a prebuilt archive (only macOS and Linux x86_64 have one), Linux
+  without glibc 2.35 (`getconf GNU_LIBC_VERSION`), and a release whose archive
+  or attestation of that commit is missing (`ReleaseUnavailableError`). A source
+  build of the commit in the cache always runs first, before any release
+  download, so it also keeps later runs offline. A failed check is never built
+  around. The supabase-swift source is picked in this order (SDK-3045): the
+  `swift-typegen-source` option (a local checkout starting with `./`, `../`, `/`
+  or `~/`, built in place and never cached; a full SHA; a version, resolved
+  through its tag; a branch, resolved on every run, all with `git ls-remote`),
+  the supabase-swift pin of the nearest `Package.resolved` that has one (`cwd`
+  and parents, then up to two levels down, where the pins must agree), or the
+  latest 3.x release with a notice. Each run logs the commit it uses. A
+  source-built binary is cached per commit. There is no PATH fallback and no
   `SUPABASE_TYPEGEN`; Windows is refused. Before fetching a commit that did not
   come from upstream's own refs it proves the commit is upstream's (tag for a
   version pin, ancestry of the branch otherwise), since GitHub serves fork
@@ -56,10 +72,27 @@ lives in supabase-js.
   selection are pure exported functions (`parseTypegenSource`, `parseRefs`,
   `compareVersions`, `latestRelease`) with direct tests. The build steps run
   through `host.spawn` with a temporary folder as `cwd`. The only entry that
-  touches the network; `createSwift` takes the platform, the temporary directory
-  and the progress `log` so tests stay hermetic. `swift-access-control` maps to
-  `--access-control` and accepts only `internal` and `public`. Exit `65` is a
-  rejected document.
+  touches the network; `createSwift` takes the platform, the architecture, the
+  release download (`releases`, `undefined` in tests that only build), the
+  temporary directory and the progress `log` so tests stay hermetic.
+  `swift-access-control` maps to `--access-control` and accepts only `internal`
+  and `public`. Exit `65` is a rejected document.
+- `src/languages/swift-release.ts` -- `releaseBinary`, the verified download of
+  a prebuilt `supabase-typegen` (SDK-3042), cached in
+  `releases/<version>/<commit>/<archive>/`. It hashes the release archive, gets
+  its Sigstore bundle (the `<asset>.sigstore.json` release asset, else GitHub's
+  attestations API by digest), verifies it with `@sigstore/verify` against the
+  public-good trust root from `@sigstore/tuf`, requires `RELEASE_SIGNER`
+  (issuer, `typegen-binaries.yml@refs/heads/main`, source repository), a subject
+  with the asset name and digest and, last, the expected source commit (a
+  mismatch is `ReleaseUnavailableError`, before anything runs), then runs the
+  extracted `.partial` binary's `--version`. Only then do the binary and its
+  `.sha256` file move into the cache; a cached binary is checked against that
+  file before each run. `ReleaseDependencies` injects `fetch`, the trust root
+  and the signature check, so tests stay hermetic; `verifyAttestation` is tested
+  against the real `v3.0.0-alpha.4` bundle and trust root in
+  `test/fixtures/swift-release/`. The sigstore libraries are used directly
+  rather than the `sigstore` package, which also bundles the signing client.
 - `src/languages/python.ts` -- in-process, but routes on the project's
   supabase-py major: one `python -c` probe of the project's interpreter
   (`$VIRTUAL_ENV`, else the nearest `.venv` in `cwd` or a parent, else `python3`
@@ -76,12 +109,19 @@ lives in supabase-js.
   the bundled `generatePython`. With `supabase_typegen` installed it runs
   `python -m supabase_typegen` through a per-run `externalLanguage` (exit `65`
   is a rejected document). supabase-py 3 without `supabase_typegen` throws
-  `ToolNotInstalledError` with `uv add --dev supabase_typegen`, and an unknown
-  supabase-py throws `ToolNotInstalledError` for `supabase-py`, since guessing
-  v2 would silently write the wrong types into a v3 project. A host without
+  `ToolNotInstalledError` with `uv add --dev supabase_typegen`. An unknown
+  supabase-py in a Python project throws `ToolNotInstalledError` for
+  `supabase-py`, since guessing v2 would silently write the wrong types into a
+  v3 project. Outside a Python project it gets `generatePython` and a notice on
+  stderr, which keeps `npx supabase gen types --lang python` working without any
+  Python setup. A Python project is a virtual environment that `$VIRTUAL_ENV` or
+  a `.venv` provides, or a `pyproject.toml`, `requirements*.txt`, `uv.lock`,
+  `poetry.lock`, `Pipfile`, `setup.cfg`, `setup.py` or a `requirements` folder
+  in `cwd` or a parent; `python3` on PATH alone is not one. A host without
   `spawn` always gets `generatePython`. `createPython` takes the platform, the
-  file check and the file reader so tests stay hermetic. `generatePython` stays
-  bundled until supabase-py v2 support ends.
+  file check, the file reader, the directory listing and the notice `log` so
+  tests stay hermetic. `generatePython` stays bundled until supabase-py v2
+  support ends.
 - `src/languages/json.ts`: in-process, `serializeGeneratorMetadata` of the
   sorted metadata, so generators outside the registry can read the document
   through a pipe. The only entry with `experimental: true`: its output may
@@ -141,6 +181,10 @@ exports conditions hand the CLI `src/*.ts` rather than `dist/*.d.ts`, so the
 pinned postgrest-typegen source must also pass stricter flags such as
 `noUncheckedIndexedAccess`. A pin bump that fails this check must wait for a
 postgrest-typegen fix.
+
+Release pull requests also run `Supabase CLI checks` in `typegen-validate.yml`,
+which installs the packed package into supabase/cli `develop` and runs the CLI's
+type check, lint, build and `gen types` tests against it.
 
 ## Tests
 

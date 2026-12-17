@@ -22,6 +22,7 @@ export const postgresColumnSchema = type({
   data_type: "string",
   format: "string",
   type_schema: "string",
+  "domain?": type({ schema: "string", name: "string" }).or("null"),
   is_identity: "boolean",
   identity_generation: "'ALWAYS' | 'BY DEFAULT' | null",
   is_generated: "boolean",
@@ -31,6 +32,7 @@ export const postgresColumnSchema = type({
   enums: "string[]",
   check: "string | null",
   comment: "string | null",
+  "has_default?": "boolean",
 });
 
 export const postgresForeignTableSchema = type({
@@ -124,6 +126,7 @@ export const postgresTypeSchema = type({
   attributes: type({ name: "string", type_id: "number" }).array(),
   comment: "string | null",
   type_relation_id: "number | null",
+  "base_type_id?": "number | null",
 });
 
 export const postgresViewSchema = type({

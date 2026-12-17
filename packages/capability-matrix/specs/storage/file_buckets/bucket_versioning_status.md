@@ -52,3 +52,8 @@ it can transition to `SUSPENDED`.
   two distinct types rather than one shared three-value enum, to catch an
   illegal value (e.g. `DISABLED` on update) at compile time instead of deferring
   to a server-side rejection.
+
+## Related
+
+- [Access Bucket](access_bucket.md): how the SDK encodes the bucket ID in the
+  request path

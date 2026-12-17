@@ -14,6 +14,7 @@
  * version predating the collection, or by a custom producer) run this pass
  * themselves.
  */
+import { resolveBaseType } from "./base-type.ts";
 import { compareStrings } from "./collation.ts";
 import type {
   GeneratorMetadata,
@@ -77,7 +78,7 @@ export function resolveRpcFunctions(
   }
 
   const typeReference = (typeId: number): RpcTypeReference => {
-    const type = typesById.get(typeId);
+    const type = resolveBaseType(typesById, typesById.get(typeId));
     return {
       type_id: typeId,
       format: type?.name ?? null,

@@ -2,15 +2,23 @@ import { describe, expect, test } from "bun:test";
 import { findLanguage, languages } from "../src/index.ts";
 
 describe("languages", () => {
-  test("lists the three bundled generators, swift and dart, then json", () => {
+  test("lists the three bundled generators, swift, dart and csharp, then json", () => {
     expect(languages.map((language) => language.name)).toEqual([
       "typescript",
       "go",
       "python",
       "swift",
       "dart",
+      "csharp",
       "json",
     ]);
+  });
+
+  test("option help keeps angle brackets inside code spans", () => {
+    const help = languages.flatMap((language) =>
+      language.options.map((option) => option.help.replaceAll(/`[^`]*`/g, "")),
+    );
+    expect(help.filter((text) => /[<>]/.test(text))).toEqual([]);
   });
 
   test("names are unique", () => {
@@ -18,7 +26,7 @@ describe("languages", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  test("marks the bundled generators and json in-process and swift and dart out-of-process", () => {
+  test("marks the bundled generators and json in-process and swift, dart and csharp out-of-process", () => {
     expect(
       Object.fromEntries(
         languages.map((language) => [language.name, language.inProcess]),
@@ -29,6 +37,7 @@ describe("languages", () => {
       python: true,
       swift: false,
       dart: false,
+      csharp: false,
       json: true,
     });
   });
@@ -60,12 +69,20 @@ describe("languages", () => {
         name: "swift-typegen-source",
         audience: "user",
         kind: "string",
-        help: "Where to build supabase-typegen from: a supabase-swift version (3.0.0-alpha.1), a branch (main), a full commit SHA, or a local checkout (./supabase-swift). Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
+        help: "Which supabase-typegen to run: a supabase-swift version (3.0.0-alpha.1), whose verified prebuilt binary is downloaded, or a branch (main), a full commit SHA, or a local checkout (./supabase-swift), built from source. Default: the supabase-swift pin in the nearest Package.resolved, else the latest 3.x release.",
       },
     ]);
     expect(findLanguage("go")?.options).toEqual([]);
     expect(findLanguage("python")?.options).toEqual([]);
     expect(findLanguage("dart")?.options).toEqual([]);
+    expect(userOptions("csharp")).toEqual([
+      {
+        name: "csharp-namespace",
+        audience: "user",
+        kind: "string",
+        help: "Namespace of the generated C# types. Default: `<RootNamespace>.Database` of the one .csproj in the current directory.",
+      },
+    ]);
     expect(findLanguage("json")?.options).toEqual([]);
   });
 

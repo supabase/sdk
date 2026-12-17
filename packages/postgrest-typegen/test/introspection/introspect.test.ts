@@ -283,6 +283,114 @@ describe("introspect (integration)", () => {
     });
   });
 
+  test("columns typed as a domain or an array of a domain resolve to its base type", () => {
+    const table = findTable(full, "domain_columns")!;
+    const cols = full.columns
+      .filter((c) => c.table_id === table.id && c.name !== "id")
+      .sort(byName)
+      .map((c) => ({
+        name: c.name,
+        data_type: c.data_type,
+        format: c.format,
+        type_schema: c.type_schema,
+        enums: c.enums,
+      }));
+
+    expect(cols).toEqual([
+      {
+        name: "email",
+        data_type: "text",
+        format: "text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "emails",
+        data_type: "ARRAY",
+        format: "_text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "mood",
+        data_type: "USER-DEFINED",
+        format: "mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+      {
+        name: "moods",
+        data_type: "ARRAY",
+        format: "_mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+      {
+        name: "stock_status",
+        data_type: "USER-DEFINED",
+        format: "user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
+      {
+        name: "stock_statuses",
+        data_type: "ARRAY",
+        format: "_user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
+    ]);
+  });
+
+  test("resolves each domain and array of a domain to its base type", () => {
+    const typeByName = (schema: string, name: string) => {
+      const type = full.types.find(
+        (t) => t.schema === schema && t.name === name,
+      );
+      if (!type) throw new Error(`missing type ${schema}.${name}`);
+      return type;
+    };
+    const baseOf = (schema: string, name: string) => {
+      const { base_type_id } = typeByName(schema, name);
+      const base = full.types.find((t) => t.id === base_type_id);
+      return base ? `${base.schema}.${base.name}` : base_type_id;
+    };
+
+    expect({
+      email: baseOf("public", "email"),
+      _email: baseOf("public", "_email"),
+      work_email: baseOf("public", "work_email"),
+      _work_email: baseOf("public", "_work_email"),
+      positive_mood: baseOf("public", "positive_mood"),
+      _positive_mood: baseOf("public", "_positive_mood"),
+      stock_status: baseOf("public", "stock_status"),
+      _stock_status: baseOf("public", "_stock_status"),
+      text: baseOf("pg_catalog", "text"),
+      _text: baseOf("pg_catalog", "_text"),
+      mood: baseOf("public", "mood"),
+      email_list: baseOf("public", "email_list"),
+      int_list: baseOf("public", "int_list"),
+      _int_list: baseOf("public", "_int_list"),
+      domain_composite: baseOf("public", "domain_composite"),
+    }).toEqual({
+      email: "pg_catalog.text",
+      _email: "pg_catalog._text",
+      work_email: "pg_catalog.text",
+      _work_email: "pg_catalog._text",
+      positive_mood: "public.mood",
+      _positive_mood: "public._mood",
+      stock_status: "inventory.user_status",
+      _stock_status: "inventory._user_status",
+      text: null,
+      _text: null,
+      mood: null,
+      email_list: "pg_catalog._text",
+      int_list: "pg_catalog._int4",
+      _int_list: null,
+      domain_composite: null,
+    });
+  });
+
   test("includes composite and enum types", () => {
     expect(
       full.types.some(

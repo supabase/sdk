@@ -66,10 +66,10 @@ hosted project. "Supabase project" in `README.md` has the conventions.
 
 ## Commands
 
-Formatting runs from the repo root, but also runs as a pre-commit hook:
+Formatting runs from the repo root:
 
 ```bash
-bun install                     # Install oxfmt and turn on the pre-commit hook
+bun install                     # Install oxfmt
 bun run format                  # Format the whole repo in place
 bun run format:check            # What CI runs
 ```
@@ -241,6 +241,20 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   asks the API which files the pull request touches and the real jobs run only
   when `packages/postgrest-typegen` or the workflow changed, since a skipped job
   satisfies a required check while a workflow that never ran does not
+- `Dependency release age` (composite action
+  `.github/actions/dependency-release-age`, a job in both typegen workflows):
+  resolves the package's runtime dependencies with pnpm and a 7-day
+  `minimumReleaseAge`, the setting the Supabase CLI installs with, so a range
+  that only a newer release satisfies fails on the pull request instead of in
+  the CLI. `@supabase/*` packages are excluded, since the release workflows
+  publish and pin them on the same day
+- `typegen-validate.yml`: type check, lint, knip, build and tests for typegen,
+  `Dependency release age`, plus `Supabase CLI checks` on typegen release pull
+  requests only. It packs the pull request's typegen, installs the tarball into
+  a supabase/cli `develop` checkout and runs the CLI checks a typegen bump can
+  break: type check, lint and unit, integration and end-to-end tests of
+  `src/commands/gen/types`, and the CLI build. A failure there means the CLI
+  bump pull request needs a CLI change too
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
   rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
   dispatch). In between it records the day's matrix in the history database

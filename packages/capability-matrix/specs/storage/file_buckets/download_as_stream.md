@@ -89,6 +89,8 @@ cancels the task that reads it, the SDK closes the connection.
 
 ## Related
 
+- [Access Bucket](./access_bucket.md): how the SDK encodes the bucket ID and the
+  object key in the request path
 - [Download File](./download.md): the buffered download, which this capability
   builds on
 - Download with Image Transform

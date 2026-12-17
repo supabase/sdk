@@ -9,9 +9,11 @@ again.
 
 ## Behavior
 
-The caller sets the attempt count per client and can do nothing else: the
-methods, the statuses, and the delays below are not configurable. Which requests
-are safe to send twice is the SDK's decision, not the caller's.
+The rule for which requests retry is fixed. The caller can switch retries on or
+off per client, and they are on by default. The caller can do nothing else: the
+methods, the statuses, the attempt limit, and the delays below are not
+configurable. Which requests are safe to send twice is the SDK's decision, not
+the caller's.
 
 ```mermaid
 flowchart TD
@@ -19,7 +21,7 @@ flowchart TD
     B -- yes --> X["Surface the cancellation"]
     B -- no --> C{"Network failure, or a<br/>retryable status?"}
     C -- no --> R["Return this outcome"]
-    C -- yes --> D{"Read-only request,<br/>and n < attempt count?"}
+    C -- yes --> D{"Retries on, read-only request,<br/>and n < 3?"}
     D -- no --> R
     D -- yes --> E{"Response carries a<br/>usable Retry-After?"}
     E -- "yes, at most 20 s" --> W1["Wait Retry-After"]
@@ -33,8 +35,10 @@ flowchart TD
 
 ### Which requests retry
 
-A request is retried only when both of these hold:
+A request is retried only when all three of these hold:
 
+- Retries are on for the client. A per-client switch, on by default, sets this
+  for every request the client sends.
 - It only reads. That is every `GET` and `HEAD` request, plus the two listing
   requests that use `POST` but change nothing: `POST /object/list/{bucketName}`
   and `POST /object/list-v2/{bucketName}`. No other request is sent twice:
@@ -50,10 +54,9 @@ A request is retried only when both of these hold:
 
 ### Attempts
 
-The caller sets the attempt count per client. The count includes the first
-attempt. The default is 3. A count of 1 turns retries off. When the last allowed
-attempt fails, its response or its network error is the request's outcome.
-Retrying adds no error of its own.
+A request gets at most 3 attempts, the first included, so at most 2 retries.
+When the last allowed attempt fails, its response or its network error is the
+request's outcome. Retrying adds no error of its own.
 
 The n-th retry carries the header `X-Retry-Count: n`, so the first retry sends
 `X-Retry-Count: 1`. The first attempt carries no such header.
@@ -96,7 +99,7 @@ and then:
 ## Related
 
 - [Automatic Retry with Backoff](../../database/configuration/auto_retry.md):
-  the database counterpart, with a fixed rule
+  the database counterpart, with its own statuses and delays
 - [Resumable Upload](../file_buckets/resumable_upload.md): uploads resume by
   their own rules, not by this retry
 - [Download as Stream](../file_buckets/download_as_stream.md): where retries

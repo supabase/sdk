@@ -29,7 +29,7 @@ on:
 
 jobs:
   sync:
-    name: Sync new capability IDs
+    name: Sync capability IDs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -85,14 +85,15 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: _sdk-spec/packages/capability-matrix
 
-      - name: Insert new capability IDs
+      - name: Sync capability IDs
         working-directory: _sdk-spec/packages/capability-matrix
         env:
           COMPLIANCE_FILE: ${{ inputs.compliance-file }}
         run: |
           bun run sync-compliance -- \
             "$GITHUB_WORKSPACE/$COMPLIANCE_FILE" \
-            --new-ids-output "$RUNNER_TEMP/new_ids.txt"
+            --new-ids-output "$RUNNER_TEMP/new_ids.txt" \
+            --removed-ids-output "$RUNNER_TEMP/removed_ids.txt"
 
       # The sync is a Node program, which npx gets from npm.
       - name: Setup Node
@@ -143,7 +144,7 @@ jobs:
         run: |
           git add --all
           if git diff --cached --quiet; then
-            echo "No new capability IDs and no change to the spec tests; nothing to do."
+            echo "Already in sync with the canonical spec; nothing to do."
             exit 0
           fi
 
@@ -152,26 +153,34 @@ jobs:
           git diff --cached --quiet -- "$COMPLIANCE_FILE" || ids=true
           git diff --cached --quiet -- . ":(exclude)$COMPLIANCE_FILE" || tests=true
           if [ "$ids" = true ] && [ "$tests" = true ]; then
-            title="chore: sync new capability IDs and spec tests from canonical spec"
+            title="chore: sync capability IDs and spec tests from canonical spec"
           elif [ "$tests" = true ]; then
             title="chore: sync spec tests from canonical spec"
           else
-            title="chore: sync new capability IDs from canonical spec"
+            title="chore: sync capability IDs from canonical spec"
           fi
 
           body="$RUNNER_TEMP/pull_request_body.md"
           : > "$body"
           if [ "$ids" = true ]; then
             {
-              echo 'New capability IDs from https://github.com/supabase/sdk were added as `not_implemented`.'
-              echo
-              echo 'Triage each one: set the real status and add symbols/notes before merging.'
-              echo
-              while IFS= read -r feature_id; do
-                if [ -n "$feature_id" ]; then
+              echo "Syncs \`$COMPLIANCE_FILE\` with the capability IDs in https://github.com/supabase/sdk."
+              if [ -s "$RUNNER_TEMP/new_ids.txt" ]; then
+                echo
+                echo 'Added as `not_implemented`. Triage each one: set the real status and add symbols/notes before merging.'
+                echo
+                while IFS= read -r feature_id; do
                   echo "- \`${feature_id}\`"
-                fi
-              done < "$RUNNER_TEMP/new_ids.txt"
+                done < "$RUNNER_TEMP/new_ids.txt"
+              fi
+              if [ -s "$RUNNER_TEMP/removed_ids.txt" ]; then
+                echo
+                echo 'Removed, since the registry no longer has them. If one was renamed, move its status, note and symbols to the new ID before merging:'
+                echo
+                while IFS= read -r feature_id; do
+                  echo "- \`${feature_id}\`"
+                done < "$RUNNER_TEMP/removed_ids.txt"
+              fi
               echo
             } >> "$body"
           fi

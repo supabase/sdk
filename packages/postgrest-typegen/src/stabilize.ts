@@ -179,6 +179,9 @@ export function stabilizeGeneratorMetadata(
         type_id: typeIds.get(attribute.type_id),
       })),
       type_relation_id: relationIds.getNullable(type.type_relation_id),
+      ...(type.base_type_id !== undefined && {
+        base_type_id: typeIds.getNullable(type.base_type_id),
+      }),
     })),
     rpcFunctions: rpcFunctions.map((fn) => ({
       ...fn,

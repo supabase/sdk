@@ -1,14 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { parse } from "yaml";
 import { loadAreas } from "./load.js";
 import {
-  validateCompliance,
-  normalizeCompliance,
   collectFeatureIds,
+  lenientCompliance,
+  parseCompliance,
 } from "./compliance.js";
-import type { RawCompliance } from "./compliance.js";
 import { computeParity } from "./report.js";
 import type { ComplianceFile, ComplianceMap, Language } from "./types.js";
 import { fetchComplianceFile } from "./fetch-compliance.js";
@@ -48,31 +46,19 @@ async function main(): Promise<void> {
       continue;
     }
 
-    let raw: RawCompliance;
-    try {
-      raw = parse(content) as RawCompliance;
-    } catch (e) {
-      console.error(
-        `${language}: YAML parse error in ${slug}: ${(e as Error).message}`,
-      );
+    const raw = parseCompliance(content);
+    if (typeof raw === "string") {
+      console.error(`${language}: ${slug}: ${raw} — skipping`);
       errorCount++;
       continue;
     }
 
-    const findings = validateCompliance(raw, knownIds);
-    if (findings.length > 0) {
-      for (const f of findings)
-        console.error(`${language} (${slug}): ${f.message}`);
-      console.error(
-        `${language}: skipping ${slug} due to ${findings.length} error(s)`,
-      );
-      errorCount++;
-      continue;
-    }
-
-    result[language] = normalizeCompliance(raw);
+    const { map, dropped } = lenientCompliance(raw, knownIds);
+    for (const reason of dropped)
+      console.log(`::warning::${language} (${slug}): dropped ${reason}`);
+    result[language] = map;
     console.log(
-      `${language}: ${Object.keys(result[language]!).length} features loaded from ${slug}`,
+      `${language}: ${Object.keys(map).length} features loaded from ${slug}`,
     );
   }
 
