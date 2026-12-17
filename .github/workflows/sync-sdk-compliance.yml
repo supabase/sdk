@@ -11,8 +11,12 @@ on:
         description: Branch to sync, and to open the pull request against
         type: string
         default: main
-      spec-tests-project:
-        description: Folder of the calling repo's spec test project on the base branch, for example tools/spec-tests. It holds spec-tests.config.mjs and links @supabase/sdk-spec-test-sync from a checkout of supabase/sdk next to the repo. When set, the run also syncs the spec tests, in the same pull request. Empty leaves the tests alone
+      spec-tests-config:
+        description: Path of the calling repo's spec test config on the base branch, for example packages/spec_test/spec_tests.yaml. When set, the run also syncs the spec tests, in the same pull request, with the version of @supabase/sdk-spec-test-sync that spec-tests-version names. Empty leaves the tests alone
+        type: string
+        default: ""
+      spec-tests-version:
+        description: The version of @supabase/sdk-spec-test-sync on npm that syncs the spec tests, for example 0.1.0. An exact version, and needed with spec-tests-config
         type: string
         default: ""
     secrets:
@@ -38,6 +42,24 @@ jobs:
           ref: ${{ inputs.base-branch }}
           persist-credentials: false
 
+      # Before anything is installed: a run that cannot sync the spec tests
+      # fails here, and names what the caller has to change.
+      - name: Check the spec test inputs
+        if: inputs.spec-tests-config != ''
+        env:
+          SPEC_TESTS_CONFIG: ${{ inputs.spec-tests-config }}
+          SPEC_TESTS_VERSION: ${{ inputs.spec-tests-version }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+        run: |
+          if [ ! -f "$SPEC_TESTS_CONFIG" ]; then
+            echo "::error::There is no spec test config at $SPEC_TESTS_CONFIG on the branch $BASE_BRANCH."
+            exit 1
+          fi
+          if ! [[ "$SPEC_TESTS_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::spec-tests-version must be an exact version of @supabase/sdk-spec-test-sync, such as 0.1.0. It is \"$SPEC_TESTS_VERSION\"."
+            exit 1
+          fi
+
       # The sync of the spec tests reads a scenario at the commit that the link
       # of its test names, so it needs the history. The ids need one commit.
       - name: Checkout capability spec
@@ -46,19 +68,13 @@ jobs:
           repository: supabase/sdk
           ref: ${{ job.workflow_sha }}
           path: _sdk-spec
-          fetch-depth: ${{ inputs.spec-tests-project == '' && '1' || '0' }}
+          fetch-depth: ${{ inputs.spec-tests-config == '' && '1' || '0' }}
           persist-credentials: false
 
       # The pull request holds every change the steps below make in the SDK
       # repo, so what the run itself puts there must not count as one.
       - name: Hide the run's own files from git
-        env:
-          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
-        run: |
-          echo "/_sdk-spec/" >> .git/info/exclude
-          if [ -n "$SPEC_TESTS_PROJECT" ]; then
-            echo "/${SPEC_TESTS_PROJECT%/}/node_modules/" >> .git/info/exclude
-          fi
+        run: echo "/_sdk-spec/" >> .git/info/exclude
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -78,58 +94,38 @@ jobs:
             "$GITHUB_WORKSPACE/$COMPLIANCE_FILE" \
             --new-ids-output "$RUNNER_TEMP/new_ids.txt"
 
-      # The SDK's project runs on Node: its config, its generator and its
-      # reader are the SDK's own code.
+      # The sync is a Node program, which npx gets from npm.
       - name: Setup Node
-        if: inputs.spec-tests-project != ''
+        if: inputs.spec-tests-config != ''
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
 
-      - name: Build spec-test-sync
-        if: inputs.spec-tests-project != ''
-        working-directory: _sdk-spec/packages/spec-test-sync
-        run: |
-          bun install --frozen-lockfile
-          bun run build
-
-      # A reader that is a program needs the toolchain of its language. The SDK
-      # says how to install it, in an action of its own at this path. It runs
-      # before the project is installed, so the install can use the toolchain.
-      - name: Set up the SDK's reader
-        if: inputs.spec-tests-project != '' && hashFiles('.github/actions/spec-tests-setup/action.yml') != ''
+      # A generator or a reader that is a program needs the toolchain of its
+      # language, and what the program depends on. The SDK says how to install
+      # both, in an action of its own at this path. An SDK whose config is a
+      # module installs what the module imports there too. What the action
+      # writes into the SDK repo has to be ignored by git: the pull request
+      # holds every other change.
+      - name: Set up the SDK's generator and reader
+        if: inputs.spec-tests-config != '' && hashFiles('.github/actions/spec-tests-setup/action.yml') != ''
         uses: ./.github/actions/spec-tests-setup
 
-      # A project that links the package from ../sdk, a checkout of supabase/sdk
-      # next to the SDK repo, gets the one built above: the checkout action
-      # cannot write there, so a link leads from there to the checkout. A
-      # project that depends on a published version gets that one from npm.
-      - name: Install the spec test project
-        if: inputs.spec-tests-project != ''
-        env:
-          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
-          BASE_BRANCH: ${{ inputs.base-branch }}
-        run: |
-          if [ ! -f "${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs" ]; then
-            echo "::error::There is no spec test project at $SPEC_TESTS_PROJECT on the branch $BASE_BRANCH: ${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs is missing."
-            exit 1
-          fi
-          ln -sfn "$GITHUB_WORKSPACE/_sdk-spec" "$(dirname "$GITHUB_WORKSPACE")/sdk"
-          npm install --prefix "$SPEC_TESTS_PROJECT" --no-package-lock --no-audit --no-fund
-
       # Run from the root of the SDK repo, so the report names the test files
-      # as git does. The specs are those of the checkout above, whichever
-      # version of the package the project has: the commit the caller pins this
-      # workflow at, with its history. The links the sync writes name that commit.
+      # as git does. The package is the version the caller names, from npm.
+      # The specs are those of the checkout above: the commit the caller pins
+      # this workflow at, with its history. The links the sync writes name that
+      # commit.
       - name: Sync spec tests
-        if: inputs.spec-tests-project != ''
+        if: inputs.spec-tests-config != ''
         env:
-          SPEC_TESTS_PROJECT: ${{ inputs.spec-tests-project }}
+          SPEC_TESTS_CONFIG: ${{ inputs.spec-tests-config }}
+          SPEC_TESTS_VERSION: ${{ inputs.spec-tests-version }}
         run: |
           set -o pipefail
-          "${SPEC_TESTS_PROJECT%/}/node_modules/.bin/spec-tests" sync \
+          npx --yes "@supabase/sdk-spec-test-sync@$SPEC_TESTS_VERSION" sync \
             --specs _sdk-spec \
-            --config "${SPEC_TESTS_PROJECT%/}/spec-tests.config.mjs" \
+            --config "$SPEC_TESTS_CONFIG" \
             | tee "$RUNNER_TEMP/spec_tests.txt"
 
       - name: Generate token

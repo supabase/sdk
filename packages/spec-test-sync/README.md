@@ -295,38 +295,43 @@ when the command line is not known or a check cannot run.
 The reusable workflow
 [`sync-sdk-compliance.yml`](../../.github/workflows/sync-sdk-compliance.yml)
 adds new capability ids to an SDK's compliance file and opens a pull request. It
-also runs `sync` when its caller names the SDK's project:
+also runs `sync` when its caller names the SDK's config and a version of this
+package:
 
 ```yaml
 jobs:
   sync:
     uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@<commit>
     with:
-      spec-tests-project: tools/spec-tests
+      spec-tests-config: packages/spec_test/spec_tests.yaml
+      spec-tests-version: 0.1.0
 ```
 
 - The run reads the specs of the commit the caller pins the workflow at: it
   passes its own checkout of supabase/sdk as `--specs`. So the pin of the
   workflow is the pin of the specs.
-- It installs the project with npm, and runs
-  `spec-tests sync --specs <its checkout> --config <project>/spec-tests.config.mjs`
+- It gets this package from npm, at the exact version in `spec-tests-version`,
+  and runs
+  `npx @supabase/sdk-spec-test-sync@<version> sync --specs <its checkout> --config <spec-tests-config>`
   from the root of the SDK repo.
-- The version of this package is the one the project depends on. For a project
-  that links the package from `../sdk`, the run builds it at its own commit and
-  makes its checkout that `../sdk`.
+- So the caller pins two things, and moves them together: specs that are newer
+  than the package can need a newer parser. See
+  [Specs that are newer than the package](#specs-that-are-newer-than-the-package).
 - New capability ids and test changes go into one pull request. Its description
   holds the report of the sync.
 - Every run replaces the branch of that pull request with one fresh commit. So
   an owner writes the bodies in later pull requests, not on that branch.
 - The run syncs the files of the base branch, `main` unless the caller passes
-  `base-branch`. So the project has to be on that branch: a run fails when it is
+  `base-branch`. So the config has to be on that branch: a run fails when it is
   not.
-- A reader that is a program needs its toolchain on the runner. The run has Node
-  and Bun and nothing else. An SDK that needs more holds an action at
-  `.github/actions/spec-tests-setup/action.yml`, on the base branch. When that
-  file is there, the run uses the action before it installs the project. The
-  action installs the toolchain. What the program depends on comes with the
-  install of the project, or from the action.
+- A generator or a reader that is a program needs its toolchain on the runner.
+  The run has Node and Bun and nothing else. An SDK that needs more holds an
+  action at `.github/actions/spec-tests-setup/action.yml`, on the base branch.
+  When that file is there, the run uses the action before the sync. The action
+  installs the toolchain and what the programs depend on. An SDK whose config is
+  a module installs its Node project there.
+- The pull request holds every change in the SDK repo after the run. So what
+  that action or a program writes there has to be ignored by git.
 
 ## The test file
 

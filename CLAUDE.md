@@ -214,18 +214,21 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `sync-sdk-compliance.yml`: a **reusable workflow** that SDK repos run on a
   schedule. It adds the capability ids that an SDK's `sdk-compliance.yaml`
   lacks, as `not_implemented`, and opens a pull request. With the
-  `spec-tests-project` input it also builds `spec-test-sync` in the `_sdk-spec`
-  checkout (at `job.workflow_sha`, with full history), links that checkout as
-  the `../sdk` that an SDK's project may link the package from, installs the
-  project with npm and runs `spec-tests sync --specs _sdk-spec` from the root of
-  the SDK repo, so ids and test changes share one pull request. The specs are
-  always those of that checkout, also for a project that depends on a published
-  version of the package. The project is read from the base branch, so the run
-  fails when it is not there. Before it installs the project it uses the SDK's
-  own action at `.github/actions/spec-tests-setup`, when the SDK has one: that
-  is where an SDK whose reader is a program installs the toolchain the program
-  needs. The job commits every change in the SDK repo (`git add --all`), so
-  anything the run itself writes there must be in `.git/info/exclude`
+  `spec-tests-config` input, the path of the SDK's spec test config, it also
+  runs
+  `npx @supabase/sdk-spec-test-sync@<spec-tests-version> sync --specs _sdk-spec`
+  from the root of the SDK repo, so ids and test changes share one pull request.
+  The package comes from npm, at the exact version the caller names in
+  `spec-tests-version`. The specs are always those of the `_sdk-spec` checkout
+  (at `job.workflow_sha`, with full history). So the caller pins two things: the
+  workflow, which is the specs, and the package. The config is read from the
+  base branch, so the run fails when it is not there. Before the sync it uses
+  the SDK's own action at `.github/actions/spec-tests-setup`, when the SDK has
+  one: that is where an SDK whose generator or reader is a program installs the
+  toolchain and what the program depends on. The job commits every change in the
+  SDK repo (`git add --all`), so anything the run itself writes there must be in
+  `.git/info/exclude`, and anything that action writes there must be ignored by
+  git
 - `postgrest-typegen-validate.yml`: type check, lint, build and tests for
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
