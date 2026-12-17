@@ -974,19 +974,22 @@ describe("swift source build", () => {
       // The prebuilt binary never ran; the source build checked the tag itself.
       expect(ran("prebuilt")).toBe(false);
       expect(ran(tagLookup("3.0.0-alpha.1"))).toBe(true);
-      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(true);
     });
 
-    test("remembers nothing when the source build fails", async () => {
+    test("runs the commit's cached source build without asking the release", async () => {
       const cwd = project({ "Package.resolved": versionPin() });
-      await expectRejected(
-        run(cwd, {
-          releases: fakeNetwork({ [download()]: prebuilt() }),
-          env: { FAKE_BUILD_FAIL: "1" },
-        }),
-        ToolFailedError,
-      );
-      expect(existsSync(join(dirname(installed()), "unavailable"))).toBe(false);
+      await run(cwd);
+      messages = [];
+      writeFileSync(logFile, "");
+      const network = release();
+
+      expect(await run(cwd, { releases: network })).toBe("generated\n");
+
+      expect(network.requests).toEqual([]);
+      expect(commands()).toEqual(["typegen --access-control internal"]);
+      expect(messages).toEqual([
+        "Using version `3.0.0-alpha.1` at `0123456…`, pinned in Package.resolved.",
+      ]);
     });
 
     test("fails on a changed archive and never builds around it", async () => {
@@ -1041,33 +1044,12 @@ describe("swift source build", () => {
       expect(ran("prebuilt")).toBe(false);
       expect(existsSync(installed())).toBe(false);
 
-      // The next run remembers the release has nothing to verify: no download, no rebuild.
-      const unavailable = join(dirname(installed()), "unavailable");
-      expect(readFileSync(unavailable, "utf8")).toContain("has no attestation");
+      // The next run uses the source build of the commit: no download, no rebuild.
       messages = [];
       writeFileSync(logFile, "");
       expect(await run(cwd, { releases: network })).toBe("generated\n");
       expect(network.requests).toHaveLength(3);
       expect(commands()).toEqual(["typegen --access-control internal"]);
-      expect(messages[1]).toBe(
-        `Using the source build of supabase-typegen 3.0.0-alpha.1: an earlier run found no verified prebuilt binary of \`0123456…\` in its release. Delete ${unavailable} to check the release again.`,
-      );
-    });
-
-    test("still generates when the release cache cannot record a missing archive", async () => {
-      const cwd = project({ "Package.resolved": versionPin() });
-      const blocked = dirname(dirname(installed()));
-      mkdirSync(dirname(blocked), { recursive: true });
-      writeFileSync(blocked, "");
-
-      expect(await run(cwd, { releases: fakeNetwork({}) })).toBe("generated\n");
-      expect(ran("swift build")).toBe(true);
-      expect(messages.at(-1)).toStartWith(
-        `Could not record in ${join(dirname(installed()), "unavailable")} that the release has no verified prebuilt supabase-typegen (`,
-      );
-      expect(messages.at(-1)).toEndWith(
-        "), so the next run checks the release again.",
-      );
     });
 
     test("builds from source when the release has no archive", async () => {

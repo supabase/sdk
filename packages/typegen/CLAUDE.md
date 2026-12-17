@@ -54,10 +54,10 @@ lives in supabase-js.
   built from source (SDK-3043): a branch, a commit, a local checkout, a platform
   without a prebuilt archive (only macOS and Linux x86_64 have one), Linux
   without glibc 2.35 (`getconf GNU_LIBC_VERSION`), and a release whose archive
-  or attestation of that commit is missing (`ReleaseUnavailableError`, recorded
-  after the source build in `releases/<version>/<commit>/<archive>/unavailable`
-  so later runs skip the download). A failed check is never built around. The
-  supabase-swift source is picked in this order (SDK-3045): the
+  or attestation of that commit is missing (`ReleaseUnavailableError`). A source
+  build of the commit in the cache always runs first, before any release
+  download, so it also keeps later runs offline. A failed check is never built
+  around. The supabase-swift source is picked in this order (SDK-3045): the
   `swift-typegen-source` option (a local checkout starting with `./`, `../`, `/`
   or `~/`, built in place and never cached; a full SHA; a version, resolved
   through its tag; a branch, resolved on every run, all with `git ls-remote`),

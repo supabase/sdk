@@ -103,11 +103,10 @@ a prebuilt binary (anything but macOS and Linux x86_64), on Linux without glibc
 without the archive, without an attestation (releases up to `3.0.0-alpha.3`), or
 whose attestation was made from another commit than the pin's or the tag's. When
 it does, a line on stderr says why the prebuilt binary is not used and that the
-build needs git and Swift and takes a few minutes. Releases cannot change, so
-once that source build exists, the entry records the decision in
-`releases/<version>/<commit>/<archive>/unavailable` in the cache, and later runs
-use the cached source build with no download. It never stands in for a failed
-check, which fails the run. The order:
+build needs git and Swift and takes a few minutes. A source build is cached per
+commit, and whenever the cache holds one for the commit, the entry runs it
+without asking the release, so later runs need no download. It never stands in
+for a failed check, which fails the run. The order:
 
 1. `--swift-typegen-source`, when given. The value is read in a fixed order,
    without guessing:
