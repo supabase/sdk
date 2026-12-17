@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -116,6 +117,22 @@ describe("openSpecs, for a commit, a tag or a branch", () => {
     expect(existsSync(specs.checkout.root)).toBe(true);
     specs.close();
     expect(existsSync(specs.checkout.root)).toBe(false);
+  });
+
+  // A repack that git starts after a fetch, or a file system monitor that the
+  // settings of the person running this turn on, would still be writing to
+  // the folder when it is removed.
+  test("keeps git from working in the background on what it fetched", () => {
+    const { root, url } = remote();
+    const fetched = open("main", root, url).checkout.root;
+    const setting = (name: string): string =>
+      execFileSync("git", ["-C", fetched, "config", "--local", "--get", name], {
+        encoding: "utf8",
+      }).trim();
+
+    expect(setting("maintenance.auto")).toBe("false");
+    expect(setting("gc.auto")).toBe("0");
+    expect(setting("core.fsmonitor")).toBe("false");
   });
 
   test("fetches an older commit when a run asks what changed since", () => {

@@ -25,6 +25,19 @@ const REF_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 /** A commit that is cut short. git only fetches one by all 40 characters. */
 const SHORT_COMMIT = /^[0-9a-f]{7,39}$/;
 
+/**
+ * The settings of the folder that specs are fetched into. They keep git from
+ * working on it in the background: a repack after a fetch, which is git's
+ * default, and a file system monitor, which the person running this may have
+ * turned on. The folder is removed when the run is over, and such a process
+ * can still be writing to it then, so that the removal fails.
+ */
+const NOTHING_IN_THE_BACKGROUND: readonly (readonly [string, string])[] = [
+  ["maintenance.auto", "false"],
+  ["gc.auto", "0"],
+  ["core.fsmonitor", "false"],
+];
+
 /** The specs that one run reads. */
 export interface OpenedSpecs {
   readonly checkout: SpecCheckout;
@@ -89,6 +102,9 @@ function fetchSpecs(
 
   try {
     git("init", "--quiet");
+    for (const [setting, value] of NOTHING_IN_THE_BACKGROUND) {
+      git("config", setting, value);
+    }
     fetch(reference);
     git(
       "sparse-checkout",
