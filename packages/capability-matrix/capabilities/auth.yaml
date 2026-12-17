@@ -17,6 +17,8 @@ groups:
     title: MFA Recovery Codes
   - id: oauth_server
     title: OAuth Server
+  - id: settings
+    title: Settings
   - id: admin
     title: Admin
   - id: oauth_admin
@@ -264,6 +266,10 @@ features:
     name: Update User
     description: Update the current user's attributes such as email, password, or metadata.
     group: session
+  - id: auth.settings.get_settings
+    name: Get Settings
+    description: Fetch the project's public Auth settings, such as which sign-in providers are enabled, whether sign-ups are open, and whether SAML and passkeys are enabled, so an app can decide which sign-in options to show. Needs no session.
+    group: settings
   - id: auth.sign_in.exchange_code_for_session
     name: Exchange Code for Session
     description: Exchange a PKCE authorization code for a user session.
