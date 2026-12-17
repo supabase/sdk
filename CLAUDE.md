@@ -213,9 +213,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   extracts once and saves them; pull requests only restore the build cache
 - `sync-sdk-compliance.yml`: a **reusable workflow** that SDK repos run on a
   schedule. It adds the capability ids that an SDK's `sdk-compliance.yaml`
-  lacks, as `not_implemented`, and opens a pull request. With the
-  `spec-tests-config` input, the path of the SDK's spec test config, it also
-  runs
+  lacks, as `not_implemented`, removes the ids that the registry no longer has,
+  and opens a pull request. With the `spec-tests-config` input, the path of the
+  SDK's spec test config, it also runs
   `npx @supabase/sdk-spec-test-sync@<spec-tests-version> sync --specs _sdk-spec`
   from the root of the SDK repo, so ids and test changes share one pull request.
   The package comes from npm, at the exact version the caller names in

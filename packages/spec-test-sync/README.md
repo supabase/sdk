@@ -294,9 +294,9 @@ when the command line is not known or a check cannot run.
 
 The reusable workflow
 [`sync-sdk-compliance.yml`](../../.github/workflows/sync-sdk-compliance.yml)
-adds new capability ids to an SDK's compliance file and opens a pull request. It
-also runs `sync` when its caller names the SDK's config and a version of this
-package:
+brings the capability ids of an SDK's compliance file in line with the registry
+and opens a pull request. It also runs `sync` when its caller names the SDK's
+config and a version of this package:
 
 ```yaml
 jobs:
@@ -317,8 +317,8 @@ jobs:
 - So the caller pins two things, and moves them together: specs that are newer
   than the package can need a newer parser. See
   [Specs that are newer than the package](#specs-that-are-newer-than-the-package).
-- New capability ids and test changes go into one pull request. Its description
-  holds the report of the sync.
+- Changes to the capability ids and test changes go into one pull request. Its
+  description holds the report of the sync.
 - Every run replaces the branch of that pull request with one fresh commit. So
   an owner writes the bodies in later pull requests, not on that branch.
 - The run syncs the files of the base branch, `main` unless the caller passes
