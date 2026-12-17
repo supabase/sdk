@@ -188,6 +188,10 @@ features:
     name: OAuth Get Authorization Details
     description: Fetch the details of a pending OAuth authorization request.
     group: oauth_server
+  - id: auth.oauth_server.get_user_info
+    name: OAuth Get UserInfo
+    description: Read the OIDC UserInfo claims for an access token, filtered by the scopes granted to it.
+    group: oauth_server
   - id: auth.oauth_server.list_grants
     name: OAuth List Grants
     description: List all active OAuth grants the current user has approved.
