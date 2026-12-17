@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, extname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { parse } from "yaml";
 import type { CheckFinding, CheckResult, TestState } from "./check.ts";
 import { type Config, parseConfig } from "./config.ts";
 import { SyncError } from "./errors.ts";
@@ -45,7 +46,8 @@ per required test, with its state.
 What a test file and a stub look like is the SDK's own generator. Which tests
 a file holds is the SDK's own reader. The config names both.
 
-The config defaults to ./${DEFAULT_CONFIG}.
+The config defaults to ./${DEFAULT_CONFIG}. A file that ends in .json, .yaml
+or .yml is read as data, and names a program as its generator and its reader.
 
 Exit codes: 0, 1 when a sync cannot be done or a check fails, 2 when the
 command line is not known or a check cannot run.
@@ -246,15 +248,31 @@ function readBaseline(path: string): CheckFinding[] {
   );
 }
 
+/** How a config that is data is read, by the extension of its file. */
+const DATA_CONFIGS: Readonly<Record<string, (text: string) => unknown>> = {
+  ".json": (text) => JSON.parse(text) as unknown,
+  ".yaml": (text) => parse(text) as unknown,
+  ".yml": (text) => parse(text) as unknown,
+};
+
+/**
+ * The config in the file at `path`: what a module exports by default, or
+ * what a JSON or a YAML file holds.
+ */
 async function loadConfig(path: string): Promise<Config> {
-  let module: { default?: unknown };
+  const readData = DATA_CONFIGS[extname(path).toLowerCase()];
+  let config: unknown;
   try {
-    module = (await import(pathToFileURL(path).href)) as typeof module;
+    config =
+      readData === undefined
+        ? ((await import(pathToFileURL(path).href)) as { default?: unknown })
+            .default
+        : readData(readFileSync(path, "utf8"));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new SyncError(`Cannot load the config ${path}: ${reason}`);
   }
-  return parseConfig(module.default);
+  return parseConfig(config);
 }
 
 /**

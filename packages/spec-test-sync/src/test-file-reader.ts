@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { SyncError } from "./errors.ts";
+import { type Program, runProgram, shown } from "./program.ts";
 import type {
   CommandReader,
   FoundTest,
@@ -31,12 +31,6 @@ const BACKENDS = ["stack", "mock"];
  * line of 32,767 characters, and the program and its own arguments need room.
  */
 const MAX_ARGUMENTS_LENGTH = 30_000;
-
-/** The most a program can print in one run. */
-const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
-
-/** The most lines of a program's standard error that a failure shows. */
-const MAX_ERROR_LINES = 20;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,18 +96,20 @@ function parseTest(test: unknown, where: string): FoundTest | string {
 function parseOutput(
   output: string,
   paths: readonly string[],
-  shown: string,
+  program: Program,
 ): Map<string, FoundTest[]> {
   let answer: unknown;
   try {
     answer = JSON.parse(output);
   } catch {
-    throw new SyncError(`The reader ${shown} must print JSON, and did not`);
+    throw new SyncError(
+      `The reader ${shown(program)} must print JSON, and did not`,
+    );
   }
   const files = isRecord(answer) ? answer.files : undefined;
   if (!Array.isArray(files)) {
     throw new SyncError(
-      `The reader ${shown} must print an object with a list of files`,
+      `The reader ${shown(program)} must print an object with a list of files`,
     );
   }
 
@@ -155,7 +151,7 @@ function parseOutput(
   }
   if (problems.length > 0) {
     throw new SyncError(
-      `The reader ${shown} printed what its contract does not allow`,
+      `The reader ${shown(program)} printed what its contract does not allow`,
       problems,
     );
   }
@@ -181,38 +177,16 @@ function commandReader(
   reader: CommandReader,
   directory: string,
 ): TestFileReader {
-  const [program = "", ...firstArguments] = reader.command;
-  const shown = `\`${reader.command.join(" ")}\``;
+  const program: Program = {
+    role: "reader",
+    command: reader.command,
+    directory,
+  };
   const found = new Map<string, FoundTest[]>();
   let temporary: string | undefined;
 
-  const run = (paths: readonly string[]): Map<string, FoundTest[]> => {
-    const result = spawnSync(program, [...firstArguments, ...paths], {
-      cwd: directory,
-      encoding: "utf8",
-      maxBuffer: MAX_OUTPUT_BYTES,
-    });
-    if (result.error !== undefined) {
-      throw new SyncError(
-        `Cannot run the reader ${shown}: ${result.error.message}`,
-      );
-    }
-    if (result.status !== 0) {
-      const how =
-        result.status === null
-          ? `was stopped by ${result.signal}`
-          : `failed with exit code ${result.status}`;
-      throw new SyncError(
-        `The reader ${shown} ${how}`,
-        result.stderr
-          .split("\n")
-          .map((line) => line.trimEnd())
-          .filter((line) => line !== "")
-          .slice(-MAX_ERROR_LINES),
-      );
-    }
-    return parseOutput(result.stdout, paths, shown);
-  };
+  const run = (paths: readonly string[]): Map<string, FoundTest[]> =>
+    parseOutput(runProgram(program, paths), paths, program);
 
   return {
     read(text, path) {

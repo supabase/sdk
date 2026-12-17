@@ -6,10 +6,17 @@ import {
 } from "@supabase/capability-matrix-validator/src/compliance";
 import { parse } from "yaml";
 import { check, type CheckResult } from "./check.ts";
+import { generatorOf } from "./command-generator.ts";
 import type { Config } from "./config.ts";
 import { SyncError } from "./errors.ts";
 import { loadSpecs, type SpecCheckout } from "./spec.ts";
-import { sync, type SyncedFile, type SyncInput, testFiles } from "./sync.ts";
+import {
+  sync,
+  type SyncedFile,
+  type SyncInput,
+  testFiles,
+  testFolder,
+} from "./sync.ts";
 import { type TestFileReader, testFileReader } from "./test-file-reader.ts";
 
 /** The capability statuses of the SDK, by capability id. */
@@ -34,8 +41,9 @@ function loadStatuses(path: string): Record<string, string> {
 }
 
 /**
- * Reads everything `sync` and `check` work on. Nothing is written here. The
- * test files that exist are read ahead, in one go.
+ * Reads everything `sync` and `check` work on. Nothing is written here. A
+ * generator that is a program is run, for the capabilities that need spec
+ * tests, and the test files that exist are read ahead, in one go.
  */
 function readInput(
   config: Config,
@@ -48,11 +56,19 @@ function readInput(
     output[area] = resolve(directory, folder);
   }
   const specs = loadSpecs(checkout);
+  const statuses = loadStatuses(resolve(directory, config.compliance));
   const input: SyncInput = {
     capabilities: specs.capabilities,
-    statuses: loadStatuses(resolve(directory, config.compliance)),
+    statuses,
     output,
-    generator: config.generator,
+    generator: generatorOf(
+      config.generator,
+      directory,
+      specs.capabilities.filter(
+        (capability) =>
+          testFolder(capability, { output, statuses }) !== undefined,
+      ),
+    ),
     reader: reader.read,
     read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
     commit: checkout.commit,
@@ -83,8 +99,8 @@ function withReader<Result>(
 /**
  * Syncs the spec tests of an SDK with the specs of `checkout`, and writes the
  * test files that changed. Everything that touches the file system happens
- * here; `sync` itself is pure, and so is the SDK's generator. So is a reader
- * that is a function. A reader that is a program is run from here.
+ * here; `sync` itself is pure, and so are a generator that is a class and a
+ * reader that is a function. One that is a program is run from here.
  * `directory` is what the paths in the config are relative to: the folder of
  * the config file.
  */

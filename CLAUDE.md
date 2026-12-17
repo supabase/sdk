@@ -39,16 +39,20 @@ and no monorepo build tooling on top:
   lacks, and creates and edits its test files. Generating is part of that sync,
   so the package also holds `SpecTestGenerator`, a visitor over the entries of a
   spec. What a test looks like in a language is not here: each SDK repo holds
-  its own generator, a class that extends that base class and only returns text,
-  and its own reader, which finds the tests in a file: a function in JavaScript,
-  or a program in the SDK's language that gets file paths and prints JSON. It
-  links the parser and the compliance loader from capability-matrix (`link:`),
-  so run `bun install` there first, and its build bundles them into `dist/` for
-  Node. It is published to npm as `@supabase/sdk-spec-test-sync` and holds no
-  specs: `--specs` tells each run which to read, a commit, a tag or a branch of
-  supabase/sdk that it fetches with git (`src/reference.ts`), or the folder of a
-  checkout. So a spec change needs no release of it, and a change to what it
-  bundles from capability-matrix does. See its `README.md`.
+  its own generator, which only returns text, and its own reader, which finds
+  the tests in a file. Each is JavaScript (a class that extends that base class,
+  a function) or a program in the SDK's language that gets JSON or file paths
+  and prints JSON (`src/command-generator.ts` and `src/test-file-reader.ts`,
+  both through `src/program.ts`). A config is a module, or a YAML or JSON file
+  that names the two programs, so an SDK needs no JavaScript of its own and runs
+  the package with `npx`. It links the parser and the compliance loader from
+  capability-matrix (`link:`), so run `bun install` there first, and its build
+  bundles them into `dist/` for Node. It is published to npm as
+  `@supabase/sdk-spec-test-sync` and holds no specs: `--specs` tells each run
+  which to read, a commit, a tag or a branch of supabase/sdk that it fetches
+  with git (`src/reference.ts`), or the folder of a checkout. So a spec change
+  needs no release of it, and a change to what it bundles from capability-matrix
+  does. See its `README.md`.
 
 Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK

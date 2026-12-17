@@ -123,3 +123,61 @@ if (mode === "--text") {
   console.log(JSON.stringify({ files }));
 }
 `;
+
+/**
+ * The source of the generator as a program, for a config with a generator
+ * that is a command. It reads the request on its standard input and prints
+ * the test file and the stubs of each capability, as `ExampleGenerator`
+ * returns them. An argument that starts with `--` makes it break its
+ * contract in one way. It adds the request of each run to `generator.log`,
+ * next to itself.
+ */
+export const EXAMPLE_GENERATOR_PROGRAM = `
+import { appendFileSync } from "node:fs";
+
+const mode = process.argv.slice(2).find((arg) => arg.startsWith("--"));
+if (mode === "--fail") {
+  console.error("auth.session.sign_out cannot be generated\\n  no template for auth\\n");
+  process.exit(3);
+}
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+appendFileSync(new URL("./generator.log", import.meta.url), input + "\\n");
+const request = JSON.parse(input);
+
+const testsOf = (capability) =>
+  capability.entries.flatMap((entry) =>
+    entry.kind === "scenario" ? [entry.test] : entry.examples,
+  );
+const stub = (test) => \`# \${test.link}\\ntest \${test.id} todo\\n  fail\\n\`;
+const files = request.capabilities.map((capability) => {
+  const tests = testsOf(capability);
+  return {
+    capability: capability.id,
+    path: \`\${capability.group}/\${capability.method}.test\`,
+    text: \`# Spec tests for \${capability.id}\\n\\n\${tests.map(stub).join("\\n")}\\n# \${request.insertMarker}\\n\`,
+    stubs: Object.fromEntries(tests.map((test) => [test.id, stub(test)])),
+  };
+});
+
+if (mode === "--text") {
+  console.log(files.length + " files generated");
+} else if (mode === "--forget") {
+  console.log(JSON.stringify({ files: [] }));
+} else if (mode === "--wrong") {
+  const [first] = files;
+  const [id, ...others] = Object.keys(first.stubs);
+  const stubs = Object.fromEntries(others.map((other) => [other, first.stubs[other]]));
+  console.log(JSON.stringify({
+    separator: 1,
+    files: [
+      { ...first, stubs: { ...stubs, "a.b.c.d": "test a.b.c.d todo\\n" }, testNames: { [id]: 1 } },
+      first,
+      { ...first, capability: "storage.none.none" },
+      "sign_out.test",
+    ],
+  }));
+} else {
+  console.log(JSON.stringify({ separator: "\\n", files }));
+}
+`;

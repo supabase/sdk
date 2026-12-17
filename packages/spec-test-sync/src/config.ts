@@ -1,5 +1,5 @@
 import { SyncError } from "./errors.ts";
-import type { SpecTestGenerator } from "./generator.ts";
+import type { CommandGenerator, SpecTestGenerator } from "./generator.ts";
 import type { CommandReader, SpecTestReader } from "./reader.ts";
 
 /**
@@ -13,8 +13,12 @@ export interface Config {
    * status there is `implemented` or `partially_implemented`.
    */
   readonly compliance: string;
-  /** The SDK's generator: what a test file and a stub look like. */
-  readonly generator: SpecTestGenerator;
+  /**
+   * The SDK's generator: what a test file and a stub look like. An instance
+   * of a class that extends `SpecTestGenerator`, or a program that prints
+   * them.
+   */
+  readonly generator: SpecTestGenerator | CommandGenerator;
   /**
    * The SDK's reader: which tests a test file holds. A function from the text
    * of the file to its tests, or a program that reads the file.
@@ -52,6 +56,53 @@ const GENERATOR_METHODS = [
   "testName",
 ];
 
+/**
+ * What is wrong with `program`, the `{ command }` of a generator or a reader
+ * that is a program.
+ */
+function programProblems(
+  program: Record<string, unknown>,
+  option: "generator" | "reader",
+): string[] {
+  const problems = Object.keys(program)
+    .filter((key) => key !== "command")
+    .map((key) => `${option}.${key} is not a known option`);
+  const command = program.command;
+  if (
+    !Array.isArray(command) ||
+    command.length === 0 ||
+    !command.every(isPath)
+  ) {
+    problems.push(
+      `${option}.command must list the program and its arguments, each as text`,
+    );
+  }
+  return problems;
+}
+
+/** What is wrong with the `generator` of a config. */
+function generatorProblems(generator: unknown): string[] {
+  if (!isRecord(generator)) {
+    return [
+      "generator must be an instance of a class that extends SpecTestGenerator, or an object with the command of a program",
+    ];
+  }
+  if ("command" in generator) {
+    return programProblems(generator, "generator");
+  }
+  const missing = GENERATOR_METHODS.filter(
+    (method) => typeof generator[method] !== "function",
+  );
+  if (missing.length > 0) {
+    return [
+      `generator has no ${missing.join(", ")}. It must extend SpecTestGenerator of @supabase/sdk-spec-test-sync`,
+    ];
+  }
+  return typeof generator.separator === "string"
+    ? []
+    : ["generator.separator must be a string"];
+}
+
 /** What is wrong with the `reader` of a config. */
 function readerProblems(reader: unknown): string[] {
   if (typeof reader === "function") {
@@ -62,26 +113,13 @@ function readerProblems(reader: unknown): string[] {
       "reader must be a function, or an object with the command of a program",
     ];
   }
-  const problems = Object.keys(reader)
-    .filter((key) => key !== "command")
-    .map((key) => `reader.${key} is not a known option`);
-  const command = reader.command;
-  if (
-    !Array.isArray(command) ||
-    command.length === 0 ||
-    !command.every(isPath)
-  ) {
-    problems.push(
-      "reader.command must list the program and its arguments, each as text",
-    );
-  }
-  return problems;
+  return programProblems(reader, "reader");
 }
 
 /**
- * Checks what a config file exports. A key that is not known is a problem: it
- * is nearly always a typo, and a typo in `output` would otherwise leave an
- * area out without a word.
+ * Checks what a config file exports or holds. A key that is not known is a
+ * problem: it is nearly always a typo, and a typo in `output` would otherwise
+ * leave an area out without a word.
  */
 export function parseConfig(value: unknown): Config {
   const problems: string[] = [];
@@ -99,26 +137,7 @@ export function parseConfig(value: unknown): Config {
     problems.push("compliance must be a path");
   }
 
-  const generator = value.generator;
-  const missing = GENERATOR_METHODS.filter(
-    (method) =>
-      typeof (generator as Record<string, unknown> | undefined)?.[method] !==
-      "function",
-  );
-  if (typeof generator !== "object" || generator === null) {
-    problems.push(
-      "generator must be an instance of a class that extends SpecTestGenerator",
-    );
-  } else if (missing.length > 0) {
-    problems.push(
-      `generator has no ${missing.join(", ")}. It must extend SpecTestGenerator of @supabase/sdk-spec-test-sync`,
-    );
-  } else if (
-    typeof (generator as { separator?: unknown }).separator !== "string"
-  ) {
-    problems.push("generator.separator must be a string");
-  }
-
+  problems.push(...generatorProblems(value.generator));
   problems.push(...readerProblems(value.reader));
 
   const output = value.output;

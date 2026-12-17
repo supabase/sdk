@@ -48,7 +48,7 @@ describe("parseConfig", () => {
     ).toEqual([
       "outputs is not a known option",
       "compliance must be a path",
-      "generator must be an instance of a class that extends SpecTestGenerator",
+      "generator must be an instance of a class that extends SpecTestGenerator, or an object with the command of a program",
       "reader must be a function, or an object with the command of a program",
       "output.Auth is not the name of a capability area",
       "output.storage must be a path",
@@ -79,6 +79,34 @@ describe("parseConfig", () => {
     expect(
       problemsOf({ ...config, reader: { command: ["dart"], shell: true } }),
     ).toEqual(["reader.shell is not a known option"]);
+  });
+
+  test("accepts a generator that is a program", () => {
+    const withProgram = {
+      ...config,
+      generator: { command: ["dart", "run", "bin/generate_spec_tests.dart"] },
+    };
+    expect(parseConfig(withProgram)).toBe(withProgram);
+  });
+
+  test.each([
+    [{ command: [] }],
+    [{ command: "dart run bin/generate_spec_tests.dart" }],
+    [{ command: ["dart", ""] }],
+    [{ command: ["dart", 1] }],
+  ])("rejects the generator %p, which names no program", (generator) => {
+    expect(problemsOf({ ...config, generator })).toEqual([
+      "generator.command must list the program and its arguments, each as text",
+    ]);
+  });
+
+  test("rejects a generator with an option that is not known", () => {
+    expect(
+      problemsOf({
+        ...config,
+        generator: { command: ["dart"], separator: "\n" },
+      }),
+    ).toEqual(["generator.separator is not a known option"]);
   });
 
   test("rejects a generator that does not extend the base class", () => {

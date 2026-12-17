@@ -11,12 +11,18 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  INSERT_MARKER,
   main,
   type OpenSpecs,
   openSpecs,
+  type SpecCapability,
   type SpecCheckout,
 } from "../src/index";
-import { EXAMPLE_LANGUAGE_MODULE, EXAMPLE_READER_PROGRAM } from "./language";
+import {
+  EXAMPLE_GENERATOR_PROGRAM,
+  EXAMPLE_LANGUAGE_MODULE,
+  EXAMPLE_READER_PROGRAM,
+} from "./language";
 import { repository } from "./repository";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -494,6 +500,266 @@ describe("spec-tests, with a reader that is a program", () => {
     expect(code).toBe(1);
     expect(stderr).toEndWith(
       ` reader.mjs ${mode}\` ${message.replaceAll("FILE", join(root, TEST_FILE))}`,
+    );
+  });
+});
+
+describe("spec-tests, with a generator that is a program", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+
+  /** An SDK whose config runs the generator program, with `args`. */
+  const sdkWithProgram = (
+    args: string[] = [],
+    files: Record<string, string> = {},
+  ): string =>
+    sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "generator: new ExampleGenerator()",
+        `generator: { command: ${JSON.stringify([process.execPath, "generator.mjs", ...args])} }`,
+      ),
+      "tools/spec-tests/generator.mjs": EXAMPLE_GENERATOR_PROGRAM,
+      ...files,
+    });
+
+  /** What the program got on its standard input, each time it ran. */
+  const requestsOf = (
+    root: string,
+  ): { insertMarker: string; capabilities: SpecCapability[] }[] =>
+    readFileSync(join(project(root), "generator.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            insertMarker: string;
+            capabilities: SpecCapability[];
+          },
+      );
+
+  test("syncs and checks like one that is a class", async () => {
+    const root = sdkWithProgram();
+    const withClass = sdk();
+    await run(["sync"], project(withClass));
+
+    const first = await run(["sync"], project(root));
+    const second = await run(["sync"], project(root));
+    const checked = await run(["check"], project(root));
+
+    expect(first).toEqual({
+      code: 0,
+      stdout: `Read the specs of supabase/sdk at ${COMMIT}\nCreated ../../${TEST_FILE} with 3 stubs\n`,
+      stderr: "",
+    });
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toBe(
+      readFileSync(join(withClass, TEST_FILE), "utf8"),
+    );
+    expect(second.stdout).toEndWith("1 test file already up to date\n");
+    expect(checked.code).toBe(0);
+    expect(checked.stdout).toContain(
+      "3 spec tests: 0 implemented, 3 not implemented, 0 pending, 0 not applicable, 0 missing",
+    );
+  });
+
+  test("gets the marker and the capabilities that need spec tests, once in a run", async () => {
+    // The storage capability has tests and is implemented, and its area is
+    // not in the output. The other auth capability has no tests.
+    const root = sdkWithProgram();
+
+    await run(["sync"], project(root));
+
+    const requests = requestsOf(root);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.insertMarker).toBe(INSERT_MARKER);
+    const link = (line: number): string =>
+      `https://github.com/supabase/sdk/blob/${COMMIT}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L${line}`;
+    expect(requests[0]?.capabilities).toEqual([
+      {
+        id: "auth.session.sign_out",
+        area: "auth",
+        group: "session",
+        method: "sign_out",
+        entries: [
+          {
+            kind: "scenario",
+            test: {
+              id: "auth.session.sign_out.local_no_session",
+              slug: "local_no_session",
+              link: link(11),
+              backend: "stack",
+            },
+          },
+          {
+            kind: "template",
+            examples: [
+              {
+                id: "auth.session.sign_out.local_404",
+                slug: "local_404",
+                link: link(25),
+                backend: "mock",
+              },
+              {
+                id: "auth.session.sign_out.local_500",
+                slug: "local_500",
+                link: link(26),
+                backend: "mock",
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("adds the stub of a new test to a file that is there", async () => {
+    const root = sdkWithProgram([], {
+      [TEST_FILE]: `test auth.session.sign_out.local_no_session\n  ok\n\ntest auth.session.sign_out.local_404\n  ok\n\n# spec-tests-insert: new stubs go above this line\n`,
+    });
+
+    const { code, stdout } = await run(["sync"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toContain(`Added 1 stub to ../../${TEST_FILE}`);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toEndWith(
+      `  ok\n\n# https://github.com/supabase/sdk/blob/${COMMIT}/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L26\ntest auth.session.sign_out.local_500 todo\n  fail\n\n# spec-tests-insert: new stubs go above this line\n`,
+    );
+  });
+
+  test("is not run when no capability needs spec tests", async () => {
+    const root = sdkWithProgram([], {
+      "sdk-compliance.yaml":
+        "sdk: example\nfeatures:\n  auth.session.sign_out: not_implemented\n",
+    });
+
+    const { code, stdout } = await run(["sync"], project(root));
+
+    expect(code).toBe(0);
+    expect(stdout).toEndWith("No capability in scope has spec tests\n");
+    expect(existsSync(join(project(root), "generator.log"))).toBe(false);
+  });
+
+  test("fails with what the program wrote to its standard error", async () => {
+    const root = sdkWithProgram(["--fail"]);
+
+    const { code, stdout, stderr } = await run(["sync"], project(root));
+
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toStartWith("spec-tests: The generator `");
+    expect(stderr).toEndWith(
+      " generator.mjs --fail` failed with exit code 3\n  - auth.session.sign_out cannot be generated\n  -   no template for auth\n",
+    );
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+
+  test("fails when the program cannot be run", async () => {
+    const root = sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "generator: new ExampleGenerator()",
+        `generator: { command: ["no-such-generator-program"] }`,
+      ),
+    });
+
+    const { code, stderr } = await run(["check"], project(root));
+
+    expect(code).toBe(2);
+    expect(stderr).toStartWith(
+      "spec-tests: Cannot run the generator `no-such-generator-program`: ",
+    );
+  });
+
+  test.each([
+    ["--text", "must print JSON, and did not\n"],
+    [
+      "--forget",
+      "printed what its contract does not allow\n  - auth.session.sign_out is missing\n",
+    ],
+    [
+      "--wrong",
+      "printed what its contract does not allow\n  - separator must be text\n  - The stub of auth.session.sign_out.local_no_session is missing\n  - a.b.c.d has a stub and is not a test of auth.session.sign_out\n  - The test names of auth.session.sign_out must be text, by test id\n  - auth.session.sign_out is there twice\n  - storage.none.none is not a capability it was asked to generate\n  - Each file needs the id of its capability\n",
+    ],
+  ])("fails when the program prints what %s prints", async (mode, message) => {
+    const root = sdkWithProgram([mode]);
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toEndWith(` generator.mjs ${mode}\` ${message}`);
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+});
+
+describe("spec-tests, with a config that is data", () => {
+  const programs = {
+    "tools/spec-tests/generator.mjs": EXAMPLE_GENERATOR_PROGRAM,
+    "tools/spec-tests/reader.mjs": EXAMPLE_READER_PROGRAM,
+  };
+  const data = {
+    compliance: "../../sdk-compliance.yaml",
+    generator: { command: [process.execPath, "generator.mjs"] },
+    reader: { command: [process.execPath, "reader.mjs"] },
+    output: { auth: "../../tests/spec" },
+  };
+  const yaml = `# What this SDK tells the sync.
+compliance: ../../sdk-compliance.yaml
+generator:
+  command: ${JSON.stringify(data.generator.command)}
+reader:
+  command: ${JSON.stringify(data.reader.command)}
+output:
+  auth: ../../tests/spec
+`;
+
+  test.each([
+    ["spec-tests.yaml", yaml],
+    ["spec-tests.yml", yaml],
+    ["spec-tests.json", JSON.stringify(data)],
+  ])("syncs and checks an SDK with the config %s", async (name, text) => {
+    const root = sdk({ ...programs, [`tools/spec-tests/${name}`]: text });
+    const config = ["--config", `tools/spec-tests/${name}`];
+
+    const synced = await run(["sync", ...config], root);
+    const checked = await run(["check", ...config], root);
+
+    expect(synced).toEqual({
+      code: 0,
+      stdout: `Read the specs of supabase/sdk at ${COMMIT}\nCreated ${TEST_FILE} with 3 stubs\n`,
+      stderr: "",
+    });
+    expect(checked.code).toBe(0);
+    expect(checked.stdout).toEndWith("The spec tests pass the check\n");
+  });
+
+  test.each([
+    ["spec-tests.yaml", "output: [\n"],
+    ["spec-tests.json", "{ output: }\n"],
+  ])("fails for the config %s when it does not parse", async (name, text) => {
+    const root = sdk({ [`tools/spec-tests/${name}`]: text });
+
+    const { code, stderr } = await run(
+      ["sync", "--config", `tools/spec-tests/${name}`],
+      root,
+    );
+
+    expect(code).toBe(1);
+    expect(stderr).toStartWith(
+      `spec-tests: Cannot load the config ${join(root, "tools/spec-tests", name)}: `,
+    );
+  });
+
+  test("fails for a generator and a reader that are no programs", async () => {
+    const root = sdk({
+      "tools/spec-tests/spec-tests.yaml": yaml
+        .replace(/generator:\n.*\n/, "generator: ./generator.mjs\n")
+        .replace(/reader:\n.*\n/, "reader: ./reader.mjs\n"),
+    });
+
+    const { code, stderr } = await run(
+      ["sync", "--config", "tools/spec-tests/spec-tests.yaml"],
+      root,
+    );
+
+    expect(code).toBe(1);
+    expect(stderr).toBe(
+      "spec-tests: The config is invalid\n  - generator must be an instance of a class that extends SpecTestGenerator, or an object with the command of a program\n  - reader must be a function, or an object with the command of a program\n",
     );
   });
 });

@@ -10,7 +10,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "bun:test";
-import { EXAMPLE_LANGUAGE_MODULE } from "./language";
+import {
+  EXAMPLE_GENERATOR_PROGRAM,
+  EXAMPLE_LANGUAGE_MODULE,
+  EXAMPLE_READER_PROGRAM,
+} from "./language";
 import { repository } from "./repository";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +85,18 @@ export default defineConfig({
 `,
     "tools/spec-tests/language.mjs": `import { SpecTestGenerator } from ${JSON.stringify(NAME)};
 ${EXAMPLE_LANGUAGE_MODULE}`,
+    // A second project, of an SDK that holds no JavaScript of its own: the
+    // two programs stand in for programs in the SDK's language.
+    "tools/programs/spec-tests.yaml": `compliance: ../../sdk-compliance.yaml
+generator:
+  command: [node, generator.mjs]
+reader:
+  command: [node, reader.mjs]
+output:
+  auth: ../../tests/programs
+`,
+    "tools/programs/generator.mjs": EXAMPLE_GENERATOR_PROGRAM,
+    "tools/programs/reader.mjs": EXAMPLE_READER_PROGRAM,
   };
   for (const [path, text] of Object.entries(project)) {
     mkdirSync(dirname(join(sdk, path)), { recursive: true });
@@ -157,6 +173,28 @@ describe("the package, as npm publishes it", () => {
       expect(synced).toEqual({
         code: 0,
         stdout: `Read the specs of supabase/sdk at ${commit}\nCreated ../../tests/spec/session/sign_out.test with 3 stubs\n`,
+        stderr: "",
+      });
+      expect(checked.code).toBe(0);
+      expect(checked.stdout).toEndWith("The spec tests pass the check\n");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "syncs an SDK whose config is YAML, and whose generator and reader are programs",
+    () => {
+      const sdk = pack();
+      const specs = repository();
+      folders.push(specs.root);
+      const config = ["--config", "../programs/spec-tests.yaml"];
+
+      const synced = specTests(sdk, "sync", "--specs", specs.root, ...config);
+      const checked = specTests(sdk, "check", "--specs", specs.root, ...config);
+
+      expect(synced).toEqual({
+        code: 0,
+        stdout: `Read the specs of supabase/sdk at ${specs.git("rev-parse", "HEAD")}\nCreated ../../tests/programs/session/sign_out.test with 3 stubs\n`,
         stderr: "",
       });
       expect(checked.code).toBe(0);

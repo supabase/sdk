@@ -98,3 +98,47 @@ export abstract class SpecTestGenerator {
     return undefined;
   }
 }
+
+/**
+ * A generator that is a program, for an SDK that writes its generator in its
+ * own language and so holds no JavaScript.
+ *
+ * Sync and check run `command` once in a run, in the folder of the config
+ * file, with no shell. The program gets one JSON document on its standard
+ * input: the text of the insertion marker, and the capabilities that need
+ * spec tests, each as a `SpecCapability`:
+ *
+ * ```json
+ * { "insertMarker": "<the text of the marker>", "capabilities": [] }
+ * ```
+ *
+ * It prints one JSON document to its standard output, with one entry for each
+ * capability it got:
+ *
+ * ```json
+ * {
+ *   "separator": "\n",
+ *   "files": [
+ *     {
+ *       "capability": "auth.session.sign_out",
+ *       "path": "session/sign_out_test.dart",
+ *       "text": "<the whole text of the test file, for when there is none>",
+ *       "stubs": { "<test id>": "<the stub of that test>" },
+ *       "testNames": { "<test id>": "<the name its stub gives the test>" }
+ *     }
+ *   ]
+ * }
+ * ```
+ *
+ * `path`, `text`, a stub and a test name are what `path`, `visitCapability`,
+ * `visitTest` and `testName` of a `SpecTestGenerator` return, by the same
+ * rules, and `separator` is its `separator`. `stubs` holds every test of the
+ * capability. `separator` and `testNames` can be left out.
+ *
+ * The program exits with 0. Any other exit code fails the run, with what the
+ * program wrote to its standard error as the reason.
+ */
+export interface CommandGenerator {
+  /** The program and its arguments. */
+  readonly command: readonly string[];
+}

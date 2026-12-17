@@ -8,7 +8,11 @@ export {
 } from "./check.ts";
 export { type Config, defineConfig, parseConfig } from "./config.ts";
 export { SyncError } from "./errors.ts";
-export { type FileBody, SpecTestGenerator } from "./generator.ts";
+export {
+  type CommandGenerator,
+  type FileBody,
+  SpecTestGenerator,
+} from "./generator.ts";
 export {
   type CheckReport,
   failingFindings,

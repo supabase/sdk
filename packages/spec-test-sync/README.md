@@ -15,9 +15,9 @@ their code. What that code looks like is the one thing it does not know.
 - **Here:** reading the specs, deciding which capabilities need tests, and
   creating and editing the test files, the same way for every SDK. Also
   `SpecTestGenerator`, the base class of a generator.
-- **In each SDK, its generator:** a class that extends `SpecTestGenerator` and
-  says what a test file and a stub look like in the SDK's language. It only
-  returns text.
+- **In each SDK, its generator:** what a test file and a stub look like in the
+  SDK's language. A class in JavaScript that extends `SpecTestGenerator`, or a
+  program in any language. It only returns text.
 - **In each SDK, its reader:** which spec tests a test file holds. A function in
   JavaScript, or a program in any language, such as one that uses the parser of
   the SDK's own language.
@@ -27,7 +27,37 @@ which specs to read. See [The specs](#the-specs).
 
 ## How an SDK uses it
 
-The SDK holds a project such as `tools/spec-tests/`:
+An SDK holds a config, a generator and a reader, in one of two forms. Both need
+Node and git, and no other package.
+
+### With programs in the SDK's language
+
+The generator and the reader are programs in the SDK's own language, and the
+config is a YAML or a JSON file. The SDK holds no JavaScript and no
+`package.json`:
+
+```
+packages/spec_test/
+  spec_tests.yaml                 paths, and the commands of the two programs
+  bin/generate_spec_tests.dart    the SDK's generator
+  bin/read_spec_tests.dart        the SDK's reader
+```
+
+It runs the package with `npx`, from anywhere in its repository:
+
+```bash
+npx @supabase/sdk-spec-test-sync@0.1.0 sync --specs main --config packages/spec_test/spec_tests.yaml
+npx @supabase/sdk-spec-test-sync@0.1.0 check --specs main --config packages/spec_test/spec_tests.yaml
+```
+
+Name the version, so that a run is the same on every machine. The package is
+called `@supabase/sdk-spec-test-sync` and its command `spec-tests`, so `npx`
+needs the name of the package.
+
+### With a Node project
+
+The generator is a class in JavaScript, and the reader a function in JavaScript
+or a program. The SDK holds a project such as `tools/spec-tests/`:
 
 ```
 tools/spec-tests/
@@ -53,8 +83,6 @@ tools/spec-tests/
 }
 ```
 
-The package needs Node and git, and no other package.
-
 To use a version that is not released, link the package from a checkout of
 supabase/sdk next to the SDK's repository, after building it there:
 
@@ -69,7 +97,11 @@ supabase/sdk next to the SDK's repository, after building it there:
 
 ## Config
 
-`spec-tests.config.mjs`. Paths are relative to the file.
+A module, `spec-tests.config.mjs` in the working directory unless `--config`
+names another, or a file of data: one that ends in `.yaml`, `.yml` or `.json`.
+Paths are relative to the file.
+
+A module:
 
 ```js
 import { defineConfig } from "@supabase/sdk-spec-test-sync";
@@ -86,12 +118,27 @@ export default defineConfig({
 });
 ```
 
+A file of data, here `spec_tests.yaml`:
+
+```yaml
+compliance: ../../sdk-compliance.yaml
+generator:
+  command: [dart, run, "spec_test:generate_spec_tests"]
+reader:
+  command: [dart, run, "spec_test:read_spec_tests"]
+output:
+  auth: ../supabase_auth/test/spec
+```
+
 | Option       | Meaning                                                                                                          |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `compliance` | The SDK's `sdk-compliance.yaml`                                                                                  |
-| `generator`  | The SDK's generator: an instance of a class that extends `SpecTestGenerator`                                     |
+| `generator`  | The SDK's generator: an instance of a class that extends `SpecTestGenerator`, or `{ command }` for a program     |
 | `reader`     | The SDK's reader: a function from the text of a test file to the tests it holds, or `{ command }` for a program  |
 | `output`     | Capability area to the folder of its test files. An area left out is out of scope: the SDK has no spec tests yet |
+
+A file of data holds no class and no function, so its generator and its reader
+are programs.
 
 A key that is not known is an error. The config names no commit of the specs:
 that is the `--specs` of each run.
@@ -308,9 +355,17 @@ The retired tests are those of
 
 ## The generator
 
-An SDK's generator is a visitor over the entries of a capability spec: a
+An SDK's generator says what the spec tests look like as code in its language: a
 capability becomes a test file, and a scenario or a row of a scenario template
-becomes a stub. Sync walks the entries and calls it.
+becomes a stub.
+
+It comes in two forms. An SDK picks one in its config. [The rules](#the-rules)
+and [the entries](#the-entries) are the same for both.
+
+### A class
+
+A class in JavaScript that extends `SpecTestGenerator`: a visitor over the
+entries of a capability spec. Sync walks the entries and calls it.
 
 ```js
 import { SpecTestGenerator } from "@supabase/sdk-spec-test-sync";
@@ -344,9 +399,91 @@ export class DartGenerator extends SpecTestGenerator {
 So a generator that implements `path`, `visitCapability` and `visitTest` gets
 one test per scenario and per row.
 
-Rules:
+### A program
 
-- **A generator is pure.** A visit returns text. It reads no file and writes
+A program in any language, for an SDK that writes its generator in its own
+language and so holds no JavaScript.
+
+```yaml
+generator:
+  command: [dart, run, "spec_test:generate_spec_tests"]
+```
+
+A run starts the command once, in the folder of the config file, with no shell.
+The program gets one JSON document on its standard input: the text of the
+insertion marker, and the capabilities that need spec tests, each with
+[its entries](#the-entries):
+
+```json
+{
+  "insertMarker": "spec-tests-insert: new stubs go above this line",
+  "capabilities": [
+    {
+      "id": "auth.session.sign_out",
+      "area": "auth",
+      "group": "session",
+      "method": "sign_out",
+      "entries": [
+        {
+          "kind": "scenario",
+          "test": {
+            "id": "auth.session.sign_out.local_no_session",
+            "slug": "local_no_session",
+            "link": "https://github.com/supabase/sdk/blob/<commit>/packages/capability-matrix/specs/auth/session/sign_out.md?plain=1#L388",
+            "backend": "stack"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+It prints one JSON document to its standard output, with one entry for each
+capability it got:
+
+```json
+{
+  "separator": "\n",
+  "files": [
+    {
+      "capability": "auth.session.sign_out",
+      "path": "session/sign_out_test.dart",
+      "text": "// Spec tests for auth.session.sign_out.\n...",
+      "stubs": {
+        "auth.session.sign_out.local_no_session": "  // https://github.com/...\n  specTest(...);\n"
+      },
+      "testNames": {}
+    }
+  ]
+}
+```
+
+| Field        | What it holds                                                               | As a class                  |
+| ------------ | --------------------------------------------------------------------------- | --------------------------- |
+| `capability` | The id of the capability the entry is for                                   |                             |
+| `path`       | The path of its test file, relative to the folder of its area               | `path`                      |
+| `text`       | The whole text of a new test file, with every stub and the insertion marker | `visitCapability`           |
+| `stubs`      | Test id to the stub of that test, for every test of the capability          | `visitTest`                 |
+| `testNames`  | Test id to the name its stub gives the test. Can be left out                | `testName`                  |
+| `separator`  | What goes below a stub that is added to a file that exists. Can be left out | `separator`: one line break |
+
+- **Every test, every time:** the program does not know which test files exist.
+  It returns the file and the stub of every test. Sync writes `text` when there
+  is no file yet, and otherwise adds `stubs[id]` for each test the file lacks.
+- **The capabilities:** those that need spec tests, as [`sync`](#sync) defines
+  it. With none, the program is not run.
+- **`check` runs it too:** it needs the paths of the test files.
+- **A failure:** the program exits with 0. Any other exit code fails the run,
+  and what the program wrote to its standard error is shown as the reason. So
+  does output that breaks this contract: a capability that is missing, there
+  twice or not asked for, or a test without a stub.
+- **What it needs:** the run needs the program and what it depends on. See
+  [In CI](#in-ci) for the weekly workflow.
+
+### The rules
+
+- **A generator is pure.** It returns text. It reads no test file and writes
   none. Sync does all the file work.
 - **One stub per test.** A scenario template gets one stub per row. The stub of
   a row that is added to the spec later is added on its own, so a row cannot
@@ -361,10 +498,12 @@ Rules:
   a stub in its language. Its reader then reports the mark, and sync checks it
   when it reads a new stub back. The mark never goes stale: the backend of a
   test does not change under its id.
-- **Nothing formats the output.** What a visit returns has to pass the SDK's
+- **Nothing formats the output.** What a generator returns has to pass the SDK's
   formatter and linter as it is.
 
-The entries a generator visits:
+### The entries
+
+What a generator gets for each capability:
 
 ```ts
 interface SpecCapability {
@@ -436,17 +575,16 @@ export default defineConfig({
 A program in any language, for an SDK that reads its test files with the parser
 of its own language: the Dart analyzer, Python's `ast`, SwiftSyntax.
 
-```js
-export default defineConfig({
-  reader: { command: ["dart", "run", "bin/read_spec_tests.dart"] },
-});
+```yaml
+reader:
+  command: [dart, run, "spec_test:read_spec_tests"]
 ```
 
 Sync runs the command in the folder of the config file, with no shell, and adds
 the paths of the test files to read as further arguments:
 
 ```bash
-dart run bin/read_spec_tests.dart /repo/test/spec/session/sign_out_test.dart /repo/test/spec/…
+dart run spec_test:read_spec_tests /repo/test/spec/session/sign_out_test.dart /repo/test/spec/…
 ```
 
 The program reads each file and prints one JSON document to its standard output,
