@@ -73,7 +73,7 @@ out-of-process generators read on stdin, so a generator that is not in this
 registry can read it through a pipe:
 
 ```bash
-supabase gen types --lang json --local | my-generator
+supabase gen types --lang json | my-generator
 ```
 
 Its shape is `generatorMetadataJsonSchema` and it carries
@@ -471,8 +471,8 @@ Testing splits by ownership: this package unit-tests each entry against a fake
 host (arguments, working directory, stdin document, error classification), the
 CLI keeps its end-to-end matrix for in-process languages plus a fake external
 tool for the handoff, and each SDK repository owns the end-to-end test of its
-tool against the CLI (`supabase gen types --lang dart --local` must produce the
-same file as `dart run supabase_typegen --local`).
+tool against the CLI (`supabase gen types --lang dart` must produce the same
+file as `dart run supabase_typegen`).
 
 ## Development
 
