@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/supabase/sdk/compare/typegen/v0.7.0...typegen/v0.7.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **typegen:** run the cached source build of a Swift pin before downloading its release ([#467](https://github.com/supabase/sdk/issues/467)) ([a18341d](https://github.com/supabase/sdk/commit/a18341d56b5d4edf0894e7c1a6bee6daab89e826))
+
 ## [0.7.0](https://github.com/supabase/sdk/compare/typegen/v0.6.3...typegen/v0.7.0) (2026-12-16)
 
 
