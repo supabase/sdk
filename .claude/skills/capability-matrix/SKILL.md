@@ -28,8 +28,9 @@ cd packages/capability-matrix && bun run validate
 
 This confirms schema conformance, `area` field matches the filename, IDs follow
 the `<area>.<group_namespace>.<method_stem>` pattern, no two features share an
-exact ID, and every spec file maps to a real feature. If this fails, fix that
-first — the checks below assume a structurally valid file.
+exact ID, every spec file maps to a real feature, and every `## Tests` section
+of a spec file is well-formed. If this fails, fix that first — the checks below
+assume a structurally valid file.
 
 ## Step 1: read for context, not just the diff
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import { describe, it, expect } from "bun:test";
-import { checkStructural, checkSpecs } from "../src/structural";
+import { checkStructural, checkSpecs, listSpecFiles } from "../src/structural";
 import type { LoadedArea } from "../src/types";
 
 function area(file: string, areaName: string, features: unknown[]): LoadedArea {
@@ -109,5 +109,24 @@ describe("checkSpecs", () => {
 
   it("returns empty when the specs directory does not exist", () => {
     expect(checkSpecs("/nonexistent/specs-dir-xyzzy", new Set())).toEqual([]);
+  });
+
+  it("lists the spec files at the expected depth, sorted, with their ids", () => {
+    const dir = makeSpecsDir({
+      "storage/file_buckets/upload.md": "# Upload",
+      "auth/sign_in/sign_up.md": "# Sign Up",
+      "auth/NOTES.md": "wrong depth",
+      "TEMPLATE.md": "wrong depth",
+    });
+    expect(listSpecFiles(dir)).toEqual([
+      {
+        id: "auth.sign_in.sign_up",
+        file: join(dir, "auth", "sign_in", "sign_up.md"),
+      },
+      {
+        id: "storage.file_buckets.upload",
+        file: join(dir, "storage", "file_buckets", "upload.md"),
+      },
+    ]);
   });
 });
