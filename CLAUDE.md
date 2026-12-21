@@ -187,10 +187,14 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   request and every push to main, with no path filter, because the root config
   covers every file in the repo
 - `capability-matrix-validate.yml` — Runs on push to main, PRs, and nightly;
-  Tier 1: schema/tests/typecheck/structural/Quint models; Tier 2 (PRs +
-  nightly): reference checks against GitHub. Its display name
-  (`Validate Capabilities`) is referenced by `release.yml`'s `workflow_run`
-  trigger — keep them in sync
+  Tier 1: schema/tests/typecheck/structural; Tier 2 (PRs + nightly): reference
+  checks against GitHub. Its display name (`Validate Capabilities`) is
+  referenced by `release.yml`'s `workflow_run` trigger — keep them in sync
+- `capability-matrix-models.yml` (`Capability Models`): runs
+  `bun run check-models` on push to main and on PRs that touch the package. It
+  is a workflow of its own, not a job in `Validate Capabilities`, so a failed
+  download of the Quint Rust evaluator (cached in `~/.quint`) never skips a
+  capability-matrix release
 - `validate-sdk-compliance-<language>.yml` — One **reusable workflow** per
   language (`swift`, `javascript`, `python`, `dart`), called by SDK repos;
   validates `sdk-compliance.yaml` and applies its `api_coverage` policy.

@@ -33,7 +33,6 @@ jobs:
       - run: bun run format-and-lint
       - run: bun run knip
       - run: bun run validate
-      - run: bun run check-models
       - name: Checkout the base branch
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

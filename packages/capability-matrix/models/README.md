@@ -33,8 +33,10 @@ bun run check-models
 ```
 
 The checks run the Quint simulator with the Rust backend and a fixed seed. The
-first run downloads the Rust evaluator to `~/.quint`. A simulation samples
-random traces, so a pass is not a proof.
+first run downloads the Rust evaluator to `~/.quint`. CI runs them in the
+`Capability Models` workflow, which caches that download. It is separate from
+`Validate Capabilities`, so a failed download cannot skip a release. A
+simulation samples random traces, so a pass is not a proof.
 
 For an exhaustive check to a bounded depth, run Apalache. It needs Java 17 or
 later, and Quint downloads it on first use:
