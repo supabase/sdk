@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (2026-12-21)
+
+
+### Features
+
+* **capability-matrix:** add support for Gherkin tests to spec files ([#422](https://github.com/supabase/sdk/issues/422)) ([56cea98](https://github.com/supabase/sdk/commit/56cea98fdf84676a32204e20ae7547c645bb0c29))
+
+
+### Miscellaneous Chores
+
+* release 1.3.0 ([#97](https://github.com/supabase/sdk/issues/97)) ([ee2ef6e](https://github.com/supabase/sdk/commit/ee2ef6e5d2da7fb9b9676b39666ca2152d463dbc))
