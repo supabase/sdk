@@ -40,6 +40,15 @@ export const MODEL_CHECKS: readonly ModelCheck[] = [
     expect: "violates",
   },
   {
+    // A guard that compares the held session with the one at the start
+    // misses a change that returns to it: a refresh that starts with no
+    // session stores its result after a sign-in and a sign-out.
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_state_compare_guard",
+    invariant: "sessionFromLatestSignIn",
+    expect: "violates",
+  },
+  {
     // A guard for sign-out alone lets a stale refresh replace a session
     // signed in while it ran. eventsMatchState misses this; the lineage
     // invariant catches it.
