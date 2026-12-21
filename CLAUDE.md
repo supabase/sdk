@@ -34,6 +34,25 @@ and no monorepo build tooling on top:
   `dart run supabase_typegen`). The CLI dispatches through it, so adding a
   language is a pull request here plus a CLI dependency bump. See its own
   `CLAUDE.md`.
+- `packages/spec-test-sync/`: keeps the spec tests of an SDK in line with the
+  `## Tests` sections of the capability specs. It decides which tests an SDK
+  lacks, and creates and edits its test files. Generating is part of that sync,
+  so the package also holds `SpecTestGenerator`, a visitor over the entries of a
+  spec. What a test looks like in a language is not here: each SDK repo holds
+  its own generator, which only returns text, and its own reader, which finds
+  the tests in a file. Each is JavaScript (a class that extends that base class,
+  a function) or a program in the SDK's language that gets JSON or file paths
+  and prints JSON (`src/command-generator.ts` and `src/test-file-reader.ts`,
+  both through `src/program.ts`). A config is a module, or a YAML or JSON file
+  that names the two programs, so an SDK needs no JavaScript of its own and runs
+  the package with `npx`. It links the parser and the compliance loader from
+  capability-matrix (`link:`), so run `bun install` there first, and its build
+  bundles them into `dist/` for Node. It is published to npm as
+  `@supabase/sdk-spec-test-sync` and holds no specs: `--specs` tells each run
+  which to read, a commit, a tag or a branch of supabase/sdk that it fetches
+  with git (`src/reference.ts`), or the folder of a checkout. So a spec change
+  needs no release of it, and a change to what it bundles from capability-matrix
+  does. See its `README.md`.
 
 Outside `packages/`, `docs/` holds the SDK engineering docs. Start at
 `docs/README.md`. `docs/principles.md` holds the principles that every SDK
@@ -65,7 +84,8 @@ bun test                        # Run full test suite
 bun run typecheck               # TypeScript check (strict, noEmit)
 bun run format-and-lint         # oxfmt --check + oxlint
 bun run knip                    # Unused files, exports, and dependencies
-bun run validate                # Schema + structural checks (offline)
+bun run validate                # Schema, structural and spec test checks (offline)
+bun run validate --require-tests  # + every spec file needs a "## Tests" section
 bun run validate:online         # + reference checks against GitHub (needs GITHUB_TOKEN)
 bun run report                  # Generate JSON parity report
 bun run validate-compliance <file>  # Validate a single SDK compliance file
@@ -103,7 +123,13 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `area.group_namespace.feature`.
 - `specs/` — Optional Markdown specs for individual features, at
   `specs/{area}/{group}/{method}.md`. A spec is additive: it covers only what
-  the SDK layer adds on top of the service's API spec, never the wire itself.
+  the SDK layer adds on top of the service's API spec, never the wire itself. A
+  spec can end with a `## Tests` section: one fenced `gherkin` block whose
+  scenarios are the tests every SDK implements, each with a stable `@id:<slug>`
+  tag. A scenario template (`Scenario Template`, which Gherkin also calls
+  `Scenario Outline`) is one test per `Examples` row, with the slug in the row's
+  `id` cell. The section is optional until `validate` runs with
+  `--require-tests`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -124,6 +150,29 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `api-check.ts` / `check-api-symbols.ts` — blocking public API coverage logic +
   CLI; `additions` mode diffs a PR against its base, while `full` mode
   statically audits one checkout
+- `spec-tests/`: the test checker that `bun run validate` runs on every spec
+  file. `markdown.ts` finds the `## Tests` section and its `gherkin` block,
+  `gherkin.ts` wraps the `@cucumber/gherkin` parser, `parse.ts` applies the
+  rules and returns the test model of `model.ts` or the problems with their
+  lines, and `check.ts` turns those into findings and counts. The model holds
+  one test per id: `parse.ts` turns each `Examples` row of a scenario template
+  into a test with the row's values filled in. Docs and messages say "scenario
+  template"; the code keeps the parser's name for it, outline. The rules are in
+  "Adding tests to a spec file" in `CONTRIBUTING.md`; change both together.
+  `retired.ts` reads `specs/retired-tests.yaml`, the test ids that are never
+  used again, and `validate` fails a spec that uses one. `compare.ts` says
+  whether a test reads the same in two versions of a spec. `diff.ts` and
+  `src/spec-tests-diff-cli.ts` (`bun run check-spec-test-ids <base specs>`)
+  compare the test ids of a pull request with its base: a removed id needs an
+  entry in the retired list, and a test that gained or lost `@mock` needs a new
+  id. `spec-test-sync` uses `retired.ts` and `compare.ts` too. The published
+  `@supabase/sdk-spec-test-sync` is built with a copy of this folder, of
+  `structural.ts` and of `compliance.ts`, and an SDK reads the specs with the
+  copy of its version. So a pull request that changes what one of them accepts
+  or returns also changes `packages/spec-test-sync` (at least a test of the
+  change through a sync), because release-please only counts commits that touch
+  that folder, and is followed by a release of that package. Until the release,
+  a sync to the new specs fails with an error that says the package is behind
 
 ### CI Workflows
 
@@ -162,6 +211,24 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   symbols. Pull requests can read caches only from their own ref and the base
   branch, so a push to the default branch in additions mode (`warm-cache`)
   extracts once and saves them; pull requests only restore the build cache
+- `sync-sdk-compliance.yml`: a **reusable workflow** that SDK repos run on a
+  schedule. It adds the capability ids that an SDK's `sdk-compliance.yaml`
+  lacks, as `not_implemented`, removes the ids that the registry no longer has,
+  and opens a pull request. With the `spec-tests-config` input, the path of the
+  SDK's spec test config, it also runs
+  `npx @supabase/sdk-spec-test-sync@<spec-tests-version> sync --specs _sdk-spec`
+  from the root of the SDK repo, so ids and test changes share one pull request.
+  The package comes from npm, at the exact version the caller names in
+  `spec-tests-version`. The specs are always those of the `_sdk-spec` checkout
+  (at `job.workflow_sha`, with full history). So the caller pins two things: the
+  workflow, which is the specs, and the package. The config is read from the
+  base branch, so the run fails when it is not there. Before the sync it uses
+  the SDK's own action at `.github/actions/spec-tests-setup`, when the SDK has
+  one: that is where an SDK whose generator or reader is a program installs the
+  toolchain and what the program depends on. The job commits every change in the
+  SDK repo (`git add --all`), so anything the run itself writes there must be in
+  `.git/info/exclude`, and anything that action writes there must be ignored by
+  git
 - `postgrest-typegen-validate.yml`: type check, lint, build and tests for
   postgrest-typegen, plus `postgrest-js type tests`, which starts the
   postgrest-js fixture database from supabase-js `master`, generates its types
@@ -195,21 +262,21 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   secret `SDK_MATRIX_SECRET_KEY`) and exports `history.json` for the History
   page. Both history steps warn instead of failing, so the matrix deploys even
   when Supabase is down
-- `release.yml` — release-please for capability-matrix; postgrest-typegen and
-  typegen run release-please from their own workflows, so three components are
-  released in total. The repo root is deliberately not versioned anymore (the
-  historical `vX.Y.Z` tags up to 1.5.0 remain for consumers pinned to them).
-  Both configs set `tag-separator: "/"` because dependabot only recognizes
-  `package/vX.Y.Z` tags; releases before the switch used a `-` separator
-  (`capability-matrix-vX.Y.Z`), which release-please still finds since it
-  matches previous releases by component and version, not by separator.
-  `packages/capability-matrix` (`node`, tags `capability-matrix/vX.Y.Z`) gets a
-  changelog and version bump only, nothing is published; its tags are what SDK
-  repos pin the reusable compliance workflows at, since the compliance logic
-  lives in the package. The symbol extractors are not release-managed at all.
-  `packages/postgrest-typegen` (`node`, tags `postgrest-typegen/vX.Y.Z`)
-  additionally publishes: when its release is created, the
-  `publish-postgrest-typegen` job builds with bun and publishes
+- `release.yml` — release-please for capability-matrix; postgrest-typegen,
+  typegen and spec-test-sync run release-please from their own workflows, so
+  four components are released in total. The repo root is deliberately not
+  versioned anymore (the historical `vX.Y.Z` tags up to 1.5.0 remain for
+  consumers pinned to them). Both configs set `tag-separator: "/"` because
+  dependabot only recognizes `package/vX.Y.Z` tags; releases before the switch
+  used a `-` separator (`capability-matrix-vX.Y.Z`), which release-please still
+  finds since it matches previous releases by component and version, not by
+  separator. `packages/capability-matrix` (`node`, tags
+  `capability-matrix/vX.Y.Z`) gets a changelog and version bump only, nothing is
+  published; its tags are what SDK repos pin the reusable compliance workflows
+  at, since the compliance logic lives in the package. The symbol extractors are
+  not release-managed at all. `packages/postgrest-typegen` (`node`, tags
+  `postgrest-typegen/vX.Y.Z`) additionally publishes: when its release is
+  created, the `publish-postgrest-typegen` job builds with bun and publishes
   `@supabase/postgrest-typegen` to npm via OIDC trusted publishing (no npm
   token; the trusted publisher must be configured on npmjs.com), and the
   `release-typegen` job then waits for npm to serve the version (it can lag the
@@ -229,7 +296,19 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `0.1.0`. On-demand means both workflows run release-please only on
   `workflow_dispatch` or on a push that changes their manifest file, which
   happens only when a release PR merges; merging ordinary `fix:`/`feat:` commits
-  into the package opens no release PR until someone dispatches the workflow
+  into the package opens no release PR until someone dispatches the workflow.
+  `packages/spec-test-sync` (`node`, tags `spec-test-sync/vX.Y.Z`, config
+  `release-please-config.spec-test-sync.json`, workflow
+  `release-spec-test-sync.yml`) is on demand in the same way and publishes
+  `@supabase/sdk-spec-test-sync`: the component and the files are named after
+  the folder, as for capability-matrix, and the npm name differs. Its config
+  holds `"release-as": "0.1.0"` for the first release only: a new component has
+  no tag, so release-please reads the whole history, finds the old
+  `Release-As: 1.3.0` commit (#97) and would propose `1.3.0`. Remove the entry
+  once `0.1.0` is out, or every later release is `0.1.0` again. The first
+  publish also needs the package to exist on npm: publish a placeholder by hand,
+  then add `release-spec-test-sync.yml` as its trusted publisher, with
+  `npm publish` allowed
 - bun installs through `oven-sh/setup-bun` (SHA-pinned, `bun-version: latest`),
   the same convention supabase-js uses. The runtime version deliberately floats;
   only the action itself is pinned, and dependabot's `github-actions` group
@@ -294,6 +373,8 @@ fails and prompts the author to register it.
    spec, written as a contract that names no SDK and is precise enough that two
    implementers would build the same thing. See "Adding a spec file" in
    `CONTRIBUTING.md` for the three tests every sentence passes before a PR.
+5. Optionally end the spec with a `## Tests` section, following "Adding tests to
+   a spec file" in `CONTRIBUTING.md`. `bun run validate` checks it.
 
 ## Commit Style
 
