@@ -66,7 +66,9 @@ The model declares two string variables. `phase` is the state the diagram shows,
 and must be a valid Mermaid state name. `transition` labels the step that led to
 the state, or is `""` for a step the diagram leaves out. Add an invariant that
 keeps `phase` equal to the model's real state, and list it in
-`src/model-checks.ts`.
+`src/model-checks.ts`. List the diagram in `MODEL_DIAGRAMS` there too: a listed
+diagram whose markers no longer parse fails the check, so a damaged marker
+cannot skip it.
 
 `bun run check-models` simulates the module, builds the diagram from the
 transitions the traces contain, and fails when the spec's block differs.

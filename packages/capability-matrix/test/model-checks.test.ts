@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  findUnmatchedDiagrams,
   findUnmatchedModels,
   judge,
   type ModelCheck,
@@ -67,5 +68,42 @@ describe("quintRunArgs", () => {
     expect(args).toContain("--seed=0x1");
     expect(args).toContain("--backend=rust");
     expect(args.at(-1)).toBe("/m/x.qnt");
+  });
+});
+
+describe("findUnmatchedDiagrams", () => {
+  const diagram = {
+    spec: "realtime/a/b.md",
+    model: "models/realtime/a/b.qnt",
+    main: "m",
+  };
+
+  it("reports a listed diagram whose block was not found", () => {
+    expect(findUnmatchedDiagrams([], [diagram])).toEqual({
+      unlisted: [],
+      missing: [diagram],
+    });
+  });
+
+  it("reports a block that is not listed", () => {
+    expect(findUnmatchedDiagrams([diagram], [])).toEqual({
+      unlisted: [diagram],
+      missing: [],
+    });
+  });
+
+  it("treats another module as another diagram", () => {
+    const other = { ...diagram, main: "other" };
+    expect(findUnmatchedDiagrams([other], [diagram])).toEqual({
+      unlisted: [other],
+      missing: [diagram],
+    });
+  });
+
+  it("reports nothing when blocks and the list match", () => {
+    expect(findUnmatchedDiagrams([diagram], [diagram])).toEqual({
+      unlisted: [],
+      missing: [],
+    });
   });
 });

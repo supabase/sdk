@@ -9,9 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  findUnmatchedDiagrams,
   findUnmatchedModels,
   judge,
   MODEL_CHECKS,
+  MODEL_DIAGRAMS,
+  type ModelDiagram,
   quintRunArgs,
   quintTraceArgs,
 } from "./model-checks.js";
@@ -92,12 +95,14 @@ function generateDiagram(model: string, main: string): string {
   }
 }
 
+const foundDiagrams: ModelDiagram[] = [];
 for (const spec of listFiles(specsDir, ".md")) {
   const path = join(specsDir, spec);
   const original = readFileSync(path, "utf8");
   let updated = original;
   // Replace from the last block back, so earlier offsets stay valid.
   for (const block of findDiagramBlocks(original).reverse()) {
+    foundDiagrams.push({ spec, model: block.model, main: block.main });
     const label = `specs/${spec} diagram from ${block.model} ${block.main}`;
     let body: string;
     try {
@@ -121,6 +126,18 @@ for (const spec of listFiles(specsDir, ".md")) {
     }
   }
   if (updated !== original) writeFileSync(path, updated);
+}
+
+const diagrams = findUnmatchedDiagrams(foundDiagrams, MODEL_DIAGRAMS);
+for (const d of diagrams.unlisted) {
+  errors.push(
+    `specs/${d.spec}: diagram from ${d.model} ${d.main} is not listed in MODEL_DIAGRAMS in src/model-checks.ts`,
+  );
+}
+for (const d of diagrams.missing) {
+  errors.push(
+    `specs/${d.spec}: no diagram block from ${d.model} ${d.main}; check its BEGIN and END quint-diagram markers, or remove it from MODEL_DIAGRAMS`,
+  );
 }
 
 if (errors.length > 0) {

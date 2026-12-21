@@ -80,6 +80,44 @@ export const MODEL_CHECKS: readonly ModelCheck[] = [
   },
 ];
 
+/** A spec diagram generated from a model, between quint-diagram markers. */
+export interface ModelDiagram {
+  /** Path under specs/. */
+  spec: string;
+  /** Path from the package root, as the BEGIN marker names it. */
+  model: string;
+  main: string;
+}
+
+/**
+ * Every generated diagram. A listed diagram whose markers no longer parse
+ * fails the check, so removing one means removing it here too.
+ */
+export const MODEL_DIAGRAMS: readonly ModelDiagram[] = [
+  {
+    spec: "realtime/configuration/access_token_callback.md",
+    model: "models/realtime/configuration/access_token_callback.qnt",
+    main: "rt_unthrottled",
+  },
+];
+
+/**
+ * Diagram blocks found in the specs with no entry in MODEL_DIAGRAMS, and
+ * entries with no block, for example because a marker was damaged.
+ */
+export function findUnmatchedDiagrams(
+  found: readonly ModelDiagram[],
+  listed: readonly ModelDiagram[],
+): { unlisted: ModelDiagram[]; missing: ModelDiagram[] } {
+  const key = (d: ModelDiagram) => `${d.spec} ${d.model} ${d.main}`;
+  const foundKeys = new Set(found.map(key));
+  const listedKeys = new Set(listed.map(key));
+  return {
+    unlisted: found.filter((d) => !listedKeys.has(key(d))),
+    missing: listed.filter((d) => !foundKeys.has(key(d))),
+  };
+}
+
 /** Fixed so that a run is reproducible. */
 const SIMULATION = { maxSteps: 14, maxSamples: 20000, seed: "0x1" };
 
