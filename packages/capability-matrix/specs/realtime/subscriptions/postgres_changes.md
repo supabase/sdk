@@ -79,12 +79,20 @@ the records that event carries.
 ### Column values
 
 The new record and the old record are the JSON objects the server sent in
-`data.record` and `data.old_record`, with every value unchanged. The server
-already encodes each value by its column type with `to_jsonb`
+`data.record` and `data.old_record`, with every value unchanged except as stated
+below. The server already encodes each value by its column type with `to_jsonb`
 ([`realtime.cast`](https://github.com/supabase/realtime/blob/8d705a888a168101ff4e3abb2dc3fa65417491bb/lib/realtime/tenants/repo/migrations/20261207120000_fix_apply_rls_visibility_rescan.ex#L76-L92)),
 so an array arrives as a JSON array and a `jsonb` value as its JSON. The SDK
 does not decode a value a second time by `data.columns`: that would turn a
 `jsonb` string `"12"` into the number `12`.
+
+The one exception is a language whose JSON decoder tells integers from floating
+point numbers. There, a value of a `float4` or `float8` column, and each element
+of a `_float4` or `_float8` array, is a floating point number, because Postgres
+writes a whole float without a fraction, such as `5`. The SDK finds the column
+type in `data.columns`, which lists each column's `name` and its `type` as the
+Postgres type name. A `numeric` value stays as the decoder reads it: its JSON
+keeps the value's scale, such as `5.00` for `numeric(10,2)`.
 
 ### Server errors
 
@@ -250,6 +258,7 @@ Feature: realtime.subscriptions.postgres_changes
       | id                   | type      | literal               | received                                   |
       | value_bool           | bool      | true                  | the boolean true                           |
       | value_int8           | int8      | 9007199254740         | the integer 9007199254740                  |
+      | value_float8_whole   | float8    | 5                     | the floating point number 5                |
       | value_jsonb          | jsonb     | '{"a": [1, "b"]}'     | the object with "a" set to the list 1, "b" |
       | value_jsonb_string   | jsonb     | '"12"'                | the string "12"                            |
       | value_timestamp      | timestamp | '2024-01-02 03:04:05' | the string "2024-01-02T03:04:05"           |
