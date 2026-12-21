@@ -5,6 +5,7 @@
     "": {
       "name": "@supabase/capability-matrix-validator",
       "dependencies": {
+        "@cucumber/gherkin": "^43.0.0",
         "@supabase/supabase-js": "^2.120.0",
         "ajv": "^8.17.1",
         "ajv-formats": "^3.0.1",
@@ -25,6 +26,10 @@
     },
   },
   "packages": {
+    "@cucumber/gherkin": ["@cucumber/gherkin@43.1.1", "", { "dependencies": { "@cucumber/messages": ">=34.0.0 <36" } }, "sha512-kGVUDx9jAkp7f2kCJ24+tRdudTn/OVbfsRX5ejQdRfU2dkfzyZ109ZkQgU/KDTswmtJ58dEKWal/Jjbi2Y9cIA=="],
+
+    "@cucumber/messages": ["@cucumber/messages@35.0.0", "", {}, "sha512-lubB5srgXxXwz9uVIJXdk4dm+CdKj7qfrGNHqFvlBtt4wrUb9413KBOJUpdUWTasJmQe9pYAa2rYNIl3yfW4Ag=="],
+
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.3", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@2.0.0-beta.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-ayb/PyyLzpwRyFVxeC0uoEHu59QlB1iWGcGsOpXQcaB/Dc+uGfBmNmpCHp3HmTT0t8lSsMmg3j7+tdJW/TlHjQ=="],

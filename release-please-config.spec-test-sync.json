@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "separate-pull-requests": true,
+  "tag-separator": "/",
+  "packages": {
+    "packages/spec-test-sync": {
+      "release-type": "node",
+      "package-name": "@supabase/sdk-spec-test-sync",
+      "component": "spec-test-sync",
+      "bump-minor-pre-major": true
+    }
+  }
+}
