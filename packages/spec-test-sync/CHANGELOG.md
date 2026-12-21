@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/supabase/sdk/compare/spec-test-sync/v0.1.0...spec-test-sync/v0.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **spec-test-sync:** keep the spec-tests binary in the published package ([#474](https://github.com/supabase/sdk/issues/474)) ([8887ec1](https://github.com/supabase/sdk/commit/8887ec1eb6a9875a55521d8bf43911457cdc2098))
+
 ## 0.1.0 (2026-12-21)
 
 
