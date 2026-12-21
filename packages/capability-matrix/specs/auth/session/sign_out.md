@@ -139,6 +139,13 @@ asked to sign this device out, so the reason is user-initiated, not
 session-expired. The error tells the app that the other sessions were not
 revoked.
 
+The refresh follows
+[A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change).
+When another change of the held session applied while it ran, such as a sign-in
+that stored a new session, the SDK keeps the session the client holds, stores
+and removes nothing, emits no event, sends no logout request, and returns the
+error the refresh fails with.
+
 Removing the local session, after a successful answer or a rejected refresh,
 clears all auth state the SDK persists for the user: the stored session, every
 stored PKCE code verifier, and any separately stored copy of the user object.
@@ -177,6 +184,8 @@ flowchart TB
     RX --> ER(["Return refresh error"])
     RF -- network failure, 5xx --> K1["Keep local session"]
     K1 --> ER
+    RF -- another change of the held session applied while it ran --> K3["Keep the held session. No events emitted."]
+    K3 --> ER
     L -- 204, 403 user_not_found --> RM["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
     RM --> OK
     L -- 403 session_not_found, network failure, 5xx, anything else --> K2["Keep local session. No events emitted."]
@@ -195,7 +204,11 @@ before any authenticated call. When the server rejects that refresh with a
 `4xx`, Refresh Session has already removed the local session and emitted the
 sign-out event with the session-expired reason by the time sign-out sees the
 error. Sign-out only returns the error. This is the only way this scope ends
-with no local session.
+with no local session. When another change of the held session applied while the
+refresh ran, Refresh Session discards its answer under
+[A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change),
+and sign-out sends no logout request and returns the error the refresh fails
+with.
 
 Unlike `global`, the reason stays session-expired. The user asked to end the
 other sessions, not this one, and this session has expired on its own.
@@ -219,6 +232,7 @@ flowchart TB
     RF -- 4xx --> RX["Removes local session.<br>Emit (SIGNED_OUT, session-expired)"]
     RX --> ER(["Return refresh error"])
     RF -- network failure, 5xx --> ER
+    RF -- another change of the held session applied while it ran --> ER
     L -- 204, 403 user_not_found --> OK(["Return success. Local session untouched."])
     L -- 403 session_not_found, network failure,<br>5xx, anything else --> E(["Return error. Local session untouched."])
 ```

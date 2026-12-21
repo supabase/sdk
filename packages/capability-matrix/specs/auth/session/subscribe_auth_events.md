@@ -151,7 +151,7 @@ reads that purpose to choose the event.
 flowchart TD
     R[Refresh rejected with a code under Errors] --> I{Did it run during initialization?}
     I -- yes --> I1[INITIAL_SESSION with no session and session-expired, no SIGNED_OUT]
-    I -- no --> H{Does the client still hold the session it held when the refresh started?}
+    I -- no --> H{Did no other change of the held session apply while it ran?}
     H -- no --> D[No event, the held session stays]
     H -- yes --> T{Does the held access token have 30 s or less left?}
     T -- yes --> S[SIGNED_OUT with a sign-out reason]
@@ -160,14 +160,14 @@ flowchart TD
 
 ### A refresh that overlaps another change
 
-A refresh that starts after initialization finishes applies its answer only
-while the client still holds the session it held when the refresh started. The
-SDK compares the two sessions by refresh token, and holding no session is a
-state of its own, so a refresh that started with no session applies its answer
-only while the client still holds none. A sign-in, a sign-up, setting a session,
-a sign-out, a code exchange or OTP verification that stores a session, and a
-refresh by another client that shares the same storage each change the held
-session. When the held session has changed, the SDK discards the answer:
+A refresh that starts after initialization finishes applies its answer only when
+no other change of the held session applied while it ran. A sign-in, a sign-up,
+setting a session, a sign-out, a code exchange or OTP verification that stores a
+session, and a refresh by another client that shares the same storage each
+change the held session. A change counts even when a later one brings the client
+back to the state the refresh started from: a refresh that started with no
+session, during which the app signed in and then signed out, still discards its
+answer. When another change applied, the SDK discards the answer:
 
 - After a success, the SDK stores nothing and emits no event. The session the
   client holds stays, and so does the event its change produced.
@@ -199,9 +199,10 @@ cover are those that never write the stored session, such as the one
   Any other answer to a refresh is a failure without a rejection. The one
   exception is the refresh that [Sign Out](sign_out.md) runs before
   `POST /logout` under `global` or `others`: there any `4xx` ends the session
-  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope. When
-  Refresh Session (`auth.session.refresh_session`) defines this list, it takes
-  the list over, and this file links to it.
+  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope, unless
+  another change of the held session applied while it ran. When Refresh Session
+  (`auth.session.refresh_session`) defines this list, it takes the list over,
+  and this file links to it.
 
 - `session_not_found` or `user_not_found` (`403`) on any call the SDK authorized
   with the held session's access token, other than `POST /logout`: the SDK
