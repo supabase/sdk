@@ -302,8 +302,8 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `release-spec-test-sync.yml`) is on demand in the same way and publishes
   `@supabase/sdk-spec-test-sync`: the component and the files are named after
   the folder, as for capability-matrix, and the npm name differs. Its publish
-  needs `release-spec-test-sync.yml` set as the trusted publisher of the
-  package on npmjs.com, with `npm publish` allowed
+  needs `release-spec-test-sync.yml` set as the trusted publisher of the package
+  on npmjs.com, with `npm publish` allowed
 - bun installs through `oven-sh/setup-bun` (SHA-pinned, `bun-version: latest`),
   the same convention supabase-js uses. The runtime version deliberately floats;
   only the action itself is pinned, and dependabot's `github-actions` group
