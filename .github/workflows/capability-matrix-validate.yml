@@ -33,6 +33,7 @@ jobs:
       - run: bun run format-and-lint
       - run: bun run knip
       - run: bun run validate
+      - run: bun run check-models
 
   dart-parser:
     name: Dart parser (format, analyze, test)

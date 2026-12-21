@@ -67,6 +67,7 @@ bun run format-and-lint         # oxfmt --check + oxlint
 bun run knip                    # Unused files, exports, and dependencies
 bun run validate                # Schema + structural checks (offline)
 bun run validate:online         # + reference checks against GitHub (needs GITHUB_TOKEN)
+bun run check-models            # Quint model checks under models/
 bun run report                  # Generate JSON parity report
 bun run validate-compliance <file>  # Validate a single SDK compliance file
 bun run aggregate               # Fetch all SDK compliance files via GitHub API
@@ -104,6 +105,12 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `specs/` — Optional Markdown specs for individual features, at
   `specs/{area}/{group}/{method}.md`. A spec is additive: it covers only what
   the SDK layer adds on top of the service's API spec, never the wire itself.
+- `models/` — Optional Quint models of stateful specs, at
+  `models/{area}/{group}/{method}.qnt`. `src/model-checks.ts` lists each check,
+  including variants that must violate their invariant; `bun run check-models`
+  runs them. A spec's state diagram between `<!-- BEGIN quint-diagram … -->`
+  markers is generated from its model: edit the model and run
+  `bun run check-models --write`, never the diagram. See `models/README.md`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -131,9 +138,10 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   request and every push to main, with no path filter, because the root config
   covers every file in the repo
 - `capability-matrix-validate.yml` — Runs on push to main, PRs, and nightly;
-  Tier 1: schema/tests/typecheck/structural; Tier 2 (PRs + nightly): reference
-  checks against GitHub. Its display name (`Validate Capabilities`) is
-  referenced by `release.yml`'s `workflow_run` trigger — keep them in sync
+  Tier 1: schema/tests/typecheck/structural/Quint models; Tier 2 (PRs +
+  nightly): reference checks against GitHub. Its display name
+  (`Validate Capabilities`) is referenced by `release.yml`'s `workflow_run`
+  trigger — keep them in sync
 - `validate-sdk-compliance-<language>.yml` — One **reusable workflow** per
   language (`swift`, `javascript`, `python`, `dart`), called by SDK repos;
   validates `sdk-compliance.yaml` and applies its `api_coverage` policy.
