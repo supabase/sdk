@@ -87,13 +87,13 @@ does not decode a value a second time by `data.columns`: that would turn a
 `jsonb` string `"12"` into the number `12`.
 
 The one exception is a language whose JSON decoder tells integers from floating
-point numbers. There, a value of a `float4` or `float8` column, and each element
-of a `_float4` or `_float8` array, is a floating point number when it is a
-number, because Postgres writes a whole float without a fraction, such as `5`.
-The SDK finds the column type in `data.columns`, which lists each column's
-`name` and its `type` as the Postgres type name. A `numeric` value stays as the
-decoder reads it: its JSON keeps the value's scale, such as `5.00` for
-`numeric(10,2)`.
+point numbers. There, a number in a `float4` or `float8` column, or in a
+`_float4` or `_float8` array at any depth, is a floating point number, because
+Postgres writes a whole float without a fraction, such as `5`. A `null` stays
+`null`. The SDK finds the column type in `data.columns`, which lists each
+column's `name` and its `type` as the Postgres type name. A `numeric` value
+stays as the decoder reads it: its JSON keeps the value's scale, such as `5.00`
+for `numeric(10,2)`.
 
 ### Server errors
 
