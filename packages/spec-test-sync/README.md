@@ -46,8 +46,8 @@ packages/spec_test/
 It runs the package with `npx`, from anywhere in its repository:
 
 ```bash
-npx @supabase/sdk-spec-test-sync@0.1.0 sync --specs main --config packages/spec_test/spec_tests.yaml
-npx @supabase/sdk-spec-test-sync@0.1.0 check --specs main --config packages/spec_test/spec_tests.yaml
+npx @supabase/sdk-spec-test-sync@0.1.1 sync --specs main --config packages/spec_test/spec_tests.yaml
+npx @supabase/sdk-spec-test-sync@0.1.1 check --specs main --config packages/spec_test/spec_tests.yaml
 ```
 
 Name the version, so that a run is the same on every machine. The package is
@@ -78,7 +78,7 @@ tools/spec-tests/
     "check": "spec-tests check --specs main"
   },
   "devDependencies": {
-    "@supabase/sdk-spec-test-sync": "0.1.0"
+    "@supabase/sdk-spec-test-sync": "0.1.1"
   }
 }
 ```
@@ -304,7 +304,7 @@ jobs:
     uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@<commit>
     with:
       spec-tests-config: packages/spec_test/spec_tests.yaml
-      spec-tests-version: 0.1.0
+      spec-tests-version: 0.1.1
 ```
 
 - The run reads the specs of the commit the caller pins the workflow at: it

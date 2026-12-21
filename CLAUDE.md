@@ -301,14 +301,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `release-please-config.spec-test-sync.json`, workflow
   `release-spec-test-sync.yml`) is on demand in the same way and publishes
   `@supabase/sdk-spec-test-sync`: the component and the files are named after
-  the folder, as for capability-matrix, and the npm name differs. Its config
-  holds `"release-as": "0.1.0"` for the first release only: a new component has
-  no tag, so release-please reads the whole history, finds the old
-  `Release-As: 1.3.0` commit (#97) and would propose `1.3.0`. Remove the entry
-  once `0.1.0` is out, or every later release is `0.1.0` again. The first
-  publish also needs the package to exist on npm: publish a placeholder by hand,
-  then add `release-spec-test-sync.yml` as its trusted publisher, with
-  `npm publish` allowed
+  the folder, as for capability-matrix, and the npm name differs. Its publish
+  needs `release-spec-test-sync.yml` set as the trusted publisher of the
+  package on npmjs.com, with `npm publish` allowed
 - bun installs through `oven-sh/setup-bun` (SHA-pinned, `bun-version: latest`),
   the same convention supabase-js uses. The runtime version deliberately floats;
   only the action itself is pinned, and dependabot's `github-actions` group
