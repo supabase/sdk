@@ -27,10 +27,25 @@ export const MODEL_CHECKS: readonly ModelCheck[] = [
     expect: "holds",
   },
   {
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_guarded",
+    invariant: "sessionFromLatestSignIn",
+    expect: "holds",
+  },
+  {
     // sign_out.md: a refresh in flight must not write a session back.
     file: "auth/session/subscribe_auth_events.qnt",
     main: "auth_unguarded",
     invariant: "eventsMatchState",
+    expect: "violates",
+  },
+  {
+    // A guard for sign-out alone lets a stale refresh replace a session
+    // signed in while it ran. eventsMatchState misses this; the lineage
+    // invariant catches it.
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_signout_guard_only",
+    invariant: "sessionFromLatestSignIn",
     expect: "violates",
   },
   {
