@@ -150,7 +150,7 @@ describe("the package, as npm publishes it", () => {
       ) as Record<string, unknown>;
       expect(manifest).toMatchObject({
         name: NAME,
-        bin: { "spec-tests": "./dist/cli.js" },
+        bin: { "spec-tests": "dist/cli.js" },
       });
       expect(manifest).not.toHaveProperty("private");
       expect(manifest).not.toHaveProperty("dependencies");

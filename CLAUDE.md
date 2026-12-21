@@ -265,18 +265,18 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
 - `release.yml` — release-please for capability-matrix; postgrest-typegen,
   typegen and spec-test-sync run release-please from their own workflows, so
   four components are released in total. The repo root is deliberately not
-  versioned anymore (the historical `vX.Y.Z` tags up to 1.5.0 remain for
-  consumers pinned to them). Both configs set `tag-separator: "/"` because
-  dependabot only recognizes `package/vX.Y.Z` tags; releases before the switch
-  used a `-` separator (`capability-matrix-vX.Y.Z`), which release-please still
-  finds since it matches previous releases by component and version, not by
-  separator. `packages/capability-matrix` (`node`, tags
-  `capability-matrix/vX.Y.Z`) gets a changelog and version bump only, nothing is
-  published; its tags are what SDK repos pin the reusable compliance workflows
-  at, since the compliance logic lives in the package. The symbol extractors are
-  not release-managed at all. `packages/postgrest-typegen` (`node`, tags
-  `postgrest-typegen/vX.Y.Z`) additionally publishes: when its release is
-  created, the `publish-postgrest-typegen` job builds with bun and publishes
+  versioned anymore (the historical root `vX.Y.Z` tags remain for consumers
+  pinned to them). Both configs set `tag-separator: "/"` because dependabot only
+  recognizes `package/vX.Y.Z` tags; releases before the switch used a `-`
+  separator (`capability-matrix-vX.Y.Z`), which release-please still finds since
+  it matches previous releases by component and version, not by separator.
+  `packages/capability-matrix` (`node`, tags `capability-matrix/vX.Y.Z`) gets a
+  changelog and version bump only, nothing is published; its tags are what SDK
+  repos pin the reusable compliance workflows at, since the compliance logic
+  lives in the package. The symbol extractors are not release-managed at all.
+  `packages/postgrest-typegen` (`node`, tags `postgrest-typegen/vX.Y.Z`)
+  additionally publishes: when its release is created, the
+  `publish-postgrest-typegen` job builds with bun and publishes
   `@supabase/postgrest-typegen` to npm via OIDC trusted publishing (no npm
   token; the trusted publisher must be configured on npmjs.com), and the
   `release-typegen` job then waits for npm to serve the version (it can lag the
@@ -292,8 +292,7 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   branch they were opened against. `packages/typegen` (`node`, tags
   `typegen/vX.Y.Z`, config `release-please-config.typegen.json`, workflow
   `release-typegen.yml`) follows the same on-demand pattern and publishes
-  `@supabase/typegen`; its manifest starts at `0.0.0` so the first release is
-  `0.1.0`. On-demand means both workflows run release-please only on
+  `@supabase/typegen`. On-demand means both workflows run release-please only on
   `workflow_dispatch` or on a push that changes their manifest file, which
   happens only when a release PR merges; merging ordinary `fix:`/`feat:` commits
   into the package opens no release PR until someone dispatches the workflow.
@@ -301,14 +300,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `release-please-config.spec-test-sync.json`, workflow
   `release-spec-test-sync.yml`) is on demand in the same way and publishes
   `@supabase/sdk-spec-test-sync`: the component and the files are named after
-  the folder, as for capability-matrix, and the npm name differs. Its config
-  holds `"release-as": "0.1.0"` for the first release only: a new component has
-  no tag, so release-please reads the whole history, finds the old
-  `Release-As: 1.3.0` commit (#97) and would propose `1.3.0`. Remove the entry
-  once `0.1.0` is out, or every later release is `0.1.0` again. The first
-  publish also needs the package to exist on npm: publish a placeholder by hand,
-  then add `release-spec-test-sync.yml` as its trusted publisher, with
-  `npm publish` allowed
+  the folder, as for capability-matrix, and the npm name differs. Its publish
+  needs `release-spec-test-sync.yml` set as the trusted publisher of the package
+  on npmjs.com, with `npm publish` allowed
 - bun installs through `oven-sh/setup-bun` (SHA-pinned, `bun-version: latest`),
   the same convention supabase-js uses. The runtime version deliberately floats;
   only the action itself is pinned, and dependabot's `github-actions` group

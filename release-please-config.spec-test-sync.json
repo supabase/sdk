@@ -7,8 +7,7 @@
       "release-type": "node",
       "package-name": "@supabase/sdk-spec-test-sync",
       "component": "spec-test-sync",
-      "bump-minor-pre-major": true,
-      "release-as": "0.1.0"
+      "bump-minor-pre-major": true
     }
   }
 }

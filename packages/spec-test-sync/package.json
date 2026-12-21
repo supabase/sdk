@@ -13,11 +13,11 @@
   "author": "Supabase",
   "repository": {
     "type": "git",
-    "url": "https://github.com/supabase/sdk.git",
+    "url": "git+https://github.com/supabase/sdk.git",
     "directory": "packages/spec-test-sync"
   },
   "bin": {
-    "spec-tests": "./dist/cli.js"
+    "spec-tests": "dist/cli.js"
   },
   "files": [
     "dist",

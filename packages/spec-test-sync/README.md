@@ -46,8 +46,8 @@ packages/spec_test/
 It runs the package with `npx`, from anywhere in its repository:
 
 ```bash
-npx @supabase/sdk-spec-test-sync@0.1.0 sync --specs main --config packages/spec_test/spec_tests.yaml
-npx @supabase/sdk-spec-test-sync@0.1.0 check --specs main --config packages/spec_test/spec_tests.yaml
+npx @supabase/sdk-spec-test-sync@<version> sync --specs main --config packages/spec_test/spec_tests.yaml
+npx @supabase/sdk-spec-test-sync@<version> check --specs main --config packages/spec_test/spec_tests.yaml
 ```
 
 Name the version, so that a run is the same on every machine. The package is
@@ -78,7 +78,7 @@ tools/spec-tests/
     "check": "spec-tests check --specs main"
   },
   "devDependencies": {
-    "@supabase/sdk-spec-test-sync": "0.1.0"
+    "@supabase/sdk-spec-test-sync": "<version>"
   }
 }
 ```
@@ -153,7 +153,7 @@ adds or moves.
 | Reference                            | What a run reads                                                        |
 | ------------------------------------ | ----------------------------------------------------------------------- |
 | A commit, by all 40 characters       | supabase/sdk at that commit                                             |
-| A tag, as `capability-matrix/v2.6.0` | supabase/sdk at that release                                            |
+| A tag, as `capability-matrix/vX.Y.Z` | supabase/sdk at that release                                            |
 | A branch, as `main`                  | supabase/sdk at the tip of that branch                                  |
 | A folder                             | The checkout of supabase/sdk in that folder, with what is not committed |
 
@@ -176,9 +176,9 @@ has at the commit of the specs:
 
 ```
 spec-tests: Cannot read the specs of supabase/sdk at <commit>. This is
-@supabase/sdk-spec-test-sync 0.3.1 and that commit has 0.5.0, so its specs are
+@supabase/sdk-spec-test-sync <version> and that commit has <newer version>, so its specs are
 probably written for a newer parser. Update @supabase/sdk-spec-test-sync to
-0.5.0 or newer and run again.
+<newer version> or newer and run again.
   - packages/capability-matrix/specs/auth/session/sign_out.md:212: ...
 ```
 
@@ -304,7 +304,7 @@ jobs:
     uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@<commit>
     with:
       spec-tests-config: packages/spec_test/spec_tests.yaml
-      spec-tests-version: 0.1.0
+      spec-tests-version: <version>
 ```
 
 - The run reads the specs of the commit the caller pins the workflow at: it
