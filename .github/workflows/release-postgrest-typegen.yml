@@ -27,7 +27,7 @@ jobs:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
 
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           config-file: release-please-config.postgrest-typegen.json
@@ -161,7 +161,7 @@ jobs:
       - name: Open the typegen release pull request
         if: steps.bump.outputs.changed == 'true'
         id: release-pr
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           config-file: release-please-config.typegen.json
           manifest-file: .release-please-manifest.typegen.json
