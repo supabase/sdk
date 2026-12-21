@@ -179,11 +179,12 @@ flowchart TB
     C0 --> OK(["Return success"])
     S -- yes --> X{"Access Token expired?"}
     X -- no --> L["POST /logout?scope=global"]
-    X -- yes --> RF["Refresh Access Token<br>(new session stored)"]
+    X -- yes --> RF["Refresh Access Token"]
     RF -- ok, 4xx --> O{"Another change of the held session applied while it ran?"}
     O -- yes --> K3["Keep the held session. No events emitted."]
     K3 --> ER
-    O -- no, ok --> L
+    O -- no, ok --> ST["Store the new session"]
+    ST --> L
     O -- no, 4xx --> RX["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
     RX --> ER(["Return refresh error"])
     RF -- network failure, 5xx --> K1["Keep local session"]

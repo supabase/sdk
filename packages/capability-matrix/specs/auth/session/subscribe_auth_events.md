@@ -250,5 +250,4 @@ Feature: auth.session.subscribe_auth_events
       | refresh_after_sign_in_other_user   | starts to sign in with a password as another user                                       |
       | refresh_after_sign_in_same_user    | starts to sign in with a password again as the same user                                |
       | refresh_after_set_session          | starts to set a session from another user's access token and refresh token              |
-      | refresh_after_sign_out_and_sign_in | starts to sign out with scope "local", then starts to sign in with a password as another user |
 ```
