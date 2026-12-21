@@ -88,11 +88,12 @@ does not decode a value a second time by `data.columns`: that would turn a
 
 The one exception is a language whose JSON decoder tells integers from floating
 point numbers. There, a value of a `float4` or `float8` column, and each element
-of a `_float4` or `_float8` array, is a floating point number, because Postgres
-writes a whole float without a fraction, such as `5`. The SDK finds the column
-type in `data.columns`, which lists each column's `name` and its `type` as the
-Postgres type name. A `numeric` value stays as the decoder reads it: its JSON
-keeps the value's scale, such as `5.00` for `numeric(10,2)`.
+of a `_float4` or `_float8` array, is a floating point number when it is a
+number, because Postgres writes a whole float without a fraction, such as `5`.
+The SDK finds the column type in `data.columns`, which lists each column's
+`name` and its `type` as the Postgres type name. A `numeric` value stays as the
+decoder reads it: its JSON keeps the value's scale, such as `5.00` for
+`numeric(10,2)`.
 
 ### Server errors
 
@@ -160,7 +161,7 @@ Feature: realtime.subscriptions.postgres_changes
   @id:insert_payload
   Scenario: An insert reaches an INSERT binding with the new record
     Given a channel with a binding for event "INSERT" on schema "public" and table "items"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row with name "a" is inserted into "public.items"
     Then the callback is called once
     And the payload has event type "INSERT", schema "public", and table "items"
@@ -172,7 +173,7 @@ Feature: realtime.subscriptions.postgres_changes
     Given the table "public.items" has replica identity full
     And a row with name "a" in "public.items"
     And a channel with a binding for event "UPDATE" on schema "public" and table "items"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When the row's name is updated to "b"
     Then the callback is called once with event type "UPDATE"
     And the new record has name "b"
@@ -182,7 +183,7 @@ Feature: realtime.subscriptions.postgres_changes
   Scenario: A delete carries the old record only
     Given a row with name "a" in "public.items"
     And a channel with a binding for event "DELETE" on schema "public" and table "items"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When the row is deleted
     Then the callback is called once with event type "DELETE"
     And the old record holds the row's "id"
@@ -191,14 +192,14 @@ Feature: realtime.subscriptions.postgres_changes
   @id:wildcard_event
   Scenario: A binding for every event gets all three in order
     Given a channel with a binding for event "*" on schema "public" and table "items"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row is inserted into "public.items", then updated, then deleted
     Then the callback is called three times, with event types "INSERT", "UPDATE", and "DELETE" in that order
 
   @id:route_by_event
   Scenario: A change reaches only the bindings for its event
     Given a channel with a binding A for event "INSERT" and a binding B for event "DELETE", both on schema "public" and table "items"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row is inserted into "public.items"
     Then the callback of binding A is called once
     And the callback of binding B is not called
@@ -207,7 +208,7 @@ Feature: realtime.subscriptions.postgres_changes
   Scenario: A change reaches only the bindings for its table
     Given a table "public.others" with a column "id" of type bigint as an identity primary key, in the publication "supabase_realtime", with row level security disabled
     And a channel with a binding A for event "INSERT" on table "items" and a binding B for event "INSERT" on table "others", both on schema "public"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row is inserted into "public.items"
     Then the callback of binding A is called once
     And the callback of binding B is not called
@@ -218,6 +219,7 @@ Feature: realtime.subscriptions.postgres_changes
     When the app subscribes to the channel
     Then the join's "config.postgres_changes" has one entry
     And the subscribe call succeeds
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row is inserted into "public.items"
     Then each callback is called once
 
@@ -250,7 +252,7 @@ Feature: realtime.subscriptions.postgres_changes
     And the table "public.typed" is in the publication "supabase_realtime"
     And the table "public.typed" has row level security disabled
     And a channel with a binding for event "INSERT" on schema "public" and table "typed"
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When a row with "v" set to the SQL literal <literal> is inserted into "public.typed"
     Then the new record's "v" is <received>
 

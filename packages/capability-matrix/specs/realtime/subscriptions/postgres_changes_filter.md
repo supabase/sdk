@@ -62,7 +62,7 @@ Feature: realtime.subscriptions.postgres_changes_filter
 
   Scenario Template: The filter string <filter> delivers only matching rows
     Given a channel with a binding for event "INSERT" on schema "public" and table "items" with the filter string <filter>
-    And the channel is subscribed
+    And the channel got the server's "system" message with extension "postgres_changes" and status "ok"
     When rows with names "a", "b", "a,b", and "c" are inserted into "public.items" in that order
     Then the callback is called with the rows named <delivered>, in that order
 
