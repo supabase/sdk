@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.0.0...capability-matrix/v3.1.0) (2026-12-21)
+
+
+### Features
+
+* **capability-matrix:** add support for Gherkin tests to spec files ([#422](https://github.com/supabase/sdk/issues/422)) ([56cea98](https://github.com/supabase/sdk/commit/56cea98fdf84676a32204e20ae7547c645bb0c29))
+* **storage:** add multipart upload abort action to bucket lifecycle ([#471](https://github.com/supabase/sdk/issues/471)) ([90750f7](https://github.com/supabase/sdk/commit/90750f70f266b3d02ae2cafbb119cf04e3abad82))
+
 ## [3.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.6.0...capability-matrix/v3.0.0) (2026-12-14)
 
 
