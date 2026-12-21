@@ -207,11 +207,11 @@ those that never write the stored session, such as the one
 
   Any other answer to a refresh is a failure without a rejection. The one
   exception is the refresh that [Sign Out](sign_out.md) runs before
-  `POST /logout` under `global` or `others`: there any `4xx` ends the session
-  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope, unless
-  another change of the held session applied while it ran. When Refresh Session
-  (`auth.session.refresh_session`) defines this list, it takes the list over,
-  and this file links to it.
+  `POST /logout` under `global` or `others`: there any `4xx` (other than 429)
+  ends the session and emits `SIGNED_OUT`, with the reason Sign Out defines per
+  scope, unless another change of the held session applied while it ran. When
+  Refresh Session (`auth.session.refresh_session`) defines this list, it takes
+  the list over, and this file links to it.
 
 - `session_not_found` or `user_not_found` (`403`) on any call the SDK authorized
   with the held session's access token, other than `POST /logout`: the SDK

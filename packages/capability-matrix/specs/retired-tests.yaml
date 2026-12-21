@@ -11,4 +11,10 @@
 #       replaced_by: auth.session.sign_out.local_without_session   # optional
 #
 # See "Retiring a test" in CONTRIBUTING.md.
-retired: []
+retired:
+  - id: auth.session.sign_out.global_refresh_429
+    date: 2026-12-21
+    replaced_by: auth.session.sign_out.global_refresh_rate_limited
+  - id: auth.session.sign_out.others_refresh_429
+    date: 2026-12-21
+    replaced_by: auth.session.sign_out.others_refresh_rate_limited

@@ -54,7 +54,7 @@ remove the local session. Already signed out follows the success column.
 All three return the error on failure. The last column covers a failed logout
 request only. A refresh the server rejects before the request also removes the
 local session under `global` and `others`. The scope sections say how, and with
-which reason.
+which reason. A `429` is not a rejection, see Refresh answers under Errors.
 
 ### `local`
 
@@ -132,12 +132,17 @@ the new session, as Refresh Session (`auth.session.refresh_session`) does. The
 SDK must store it, because it keeps the local session if the logout then fails,
 and the refresh has replaced the stored refresh token. Sign-out handles a
 rejected refresh itself, though. When the server rejects the refresh with a
-`4xx`, including `400 refresh_token_already_used`, the stored refresh token
-cannot be used again, so the SDK removes the local session, emits the sign-out
-event with the user-initiated reason, and returns the refresh error. The user
-asked to sign this device out, so the reason is user-initiated, not
-session-expired. The error tells the app that the other sessions were not
+`4xx` other than `429`, including `400 refresh_token_already_used`, the stored
+refresh token cannot be used again, so the SDK removes the local session, emits
+the sign-out event with the user-initiated reason, and returns the refresh
+error. The user asked to sign this device out, so the reason is user-initiated,
+not session-expired. The error tells the app that the other sessions were not
 revoked.
+
+A `429` rejects nothing. Auth checks its rate limit before it reads the refresh
+token, so the token still works. The SDK keeps the local session, as on a `5xx`
+or a network failure, and returns the refresh error, so the user can retry the
+sign-out.
 
 The refresh follows
 [A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change).
@@ -180,14 +185,14 @@ flowchart TB
     S -- yes --> X{"Access Token expired?"}
     X -- no --> L["POST /logout?scope=global"]
     X -- yes --> RF["Refresh Access Token"]
-    RF -- ok, 4xx --> O{"Another change of the held session applied while it ran?"}
+    RF -- ok, 4xx (not 429) --> O{"Another change of the held session applied while it ran?"}
     O -- yes --> K3["Keep the held session. No events emitted."]
     K3 --> ER
     O -- no, ok --> ST["Store the new session"]
     ST --> L
-    O -- no, 4xx --> RX["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
+    O -- no, 4xx (not 429) --> RX["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
     RX --> ER(["Return refresh error"])
-    RF -- network failure, 5xx --> K1["Keep local session"]
+    RF -- network failure, 429, 5xx --> K1["Keep local session"]
     K1 --> ER
     L -- 204, 403 user_not_found --> RM["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
     RM --> OK
@@ -203,15 +208,17 @@ event.
 
 When the stored access token has expired, the SDK refreshes it first through
 Refresh Session (`auth.session.refresh_session`), the same refresh that runs
-before any authenticated call. When the server rejects that refresh with a
-`4xx`, Refresh Session has already removed the local session and emitted the
-sign-out event with the session-expired reason by the time sign-out sees the
-error. Sign-out only returns the error. This is the only way this scope ends
-with no local session. When another change of the held session applied while the
-refresh ran, Refresh Session discards its answer under
+before any authenticated call. When the server rejects that refresh with a `4xx`
+(other than 429), Refresh Session has already removed the local session and
+emitted the sign-out event with the session-expired reason by the time sign-out
+sees the error. Sign-out only returns the error. This is the only way this scope
+ends with no local session. When another change of the held session applied
+while the refresh ran, Refresh Session discards its answer under
 [A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change),
 and sign-out sends no logout request. It fails with the session-changed error
-after a successful refresh, and with the server's error after a rejected one.
+after a successful refresh, and with the server's error after a rejected one. A
+`429`, a `5xx` or a network failure leaves the session stored, and sign-out
+returns the refresh error.
 
 Unlike `global`, the reason stays session-expired. The user asked to end the
 other sessions, not this one, and this session has expired on its own.
@@ -231,12 +238,12 @@ flowchart TB
     S -- yes --> X{"Access token expired?"}
     X -- no --> L["POST /logout?scope=others"]
     X -- yes --> RF["Regular session refresh"]
-    RF -- ok, 4xx --> O{"Another change of the held session applied while it ran?"}
+    RF -- ok, 4xx (not 429) --> O{"Another change of the held session applied while it ran?"}
     O -- yes --> ER
     O -- no, ok --> L
-    O -- no, 4xx --> RX["Removes local session.<br>Emit (SIGNED_OUT, session-expired)"]
+    O -- no, 4xx (not 429) --> RX["Removes local session.<br>Emit (SIGNED_OUT, session-expired)"]
     RX --> ER(["Return refresh error"])
-    RF -- network failure, 5xx --> ER
+    RF -- network failure, 429, 5xx --> ER
     L -- 204, 403 user_not_found --> OK(["Return success. Local session untouched."])
     L -- 403 session_not_found, network failure,<br>5xx, anything else --> E(["Return error. Local session untouched."])
 ```
@@ -294,6 +301,7 @@ happens to the local session on a failure is up to each scope section.
 | `400` `session_not_found`          | Already signed out | Failure  | Failure  |
 | `400` `session_expired`            | Already signed out | Failure  | Failure  |
 | `400` `refresh_token_already_used` | Failure            | Failure  | Failure  |
+| `429`                              | Failure            | Failure  | Failure  |
 | Any other `4xx`                    | Failure            | Failure  | Failure  |
 | `5xx` or a network failure         | Failure            | Failure  | Failure  |
 
@@ -311,6 +319,9 @@ The reason for each row:
   session is therefore still left to revoke. Under `global` and `others` the
   stored refresh token is spent all the same, so the local session is removed as
   for any other `4xx`.
+- `429`: Auth checks its rate limit for token refreshes before it reads the
+  refresh token. The server never judged the token, so `global` and `others`
+  keep the local session, as for a `5xx`.
 - `5xx` or a network failure: the server never judged the refresh token, so the
   session may still be alive.
 
@@ -807,7 +818,6 @@ Feature: auth.session.sign_out
     Examples:
       | id                               | answer                |
       | global_refresh_session_not_found | 400 session_not_found |
-      | global_refresh_429               | 429                   |
 
   @mock
   Scenario Template: Sign-out of the other sessions removes the session on refresh answer <answer>
@@ -823,7 +833,6 @@ Feature: auth.session.sign_out
     Examples:
       | id                               | answer                |
       | others_refresh_session_not_found | 400 session_not_found |
-      | others_refresh_429               | 429                   |
 
   @mock
   Scenario Template: Sign-out with scope <scope> keeps the session if the refresh fails with <failure>
@@ -837,8 +846,10 @@ Feature: auth.session.sign_out
 
     Examples:
       | id                             | scope  | failure           |
+      | global_refresh_rate_limited    | global | 429               |
       | global_refresh_500             | global | 500               |
       | global_refresh_network_failure | global | a network failure |
+      | others_refresh_rate_limited    | others | 429               |
       | others_refresh_500             | others | 500               |
       | others_refresh_network_failure | others | a network failure |
 
