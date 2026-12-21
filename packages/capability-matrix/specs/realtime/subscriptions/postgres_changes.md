@@ -78,25 +78,13 @@ the records that event carries.
 
 ### Column values
 
-`data.columns` lists the table's columns as `name` and `type`, where `type` is
-the Postgres type name (`pg_type.typname`, for example `int4` or `_int4`). The
-SDK decodes each value of a record by the type of the column with the same name.
-A value whose column is not listed, and every `null`, stays as it is.
-
-| Column type                                       | Value from the server                                                                                  | Value the callback gets                                                   |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `bool`                                            | `"t"` or `"f"`                                                                                         | `true` or `false`                                                         |
-| `int2`, `int4`, `int8`, `oid`                     | a string of an optional sign and decimal digits                                                        | an integer                                                                |
-| `float4`, `float8`, `numeric`                     | a string that is a decimal number, with an optional exponent                                           | a floating point number                                                   |
-| `json`, `jsonb`                                   | a string that parses as JSON                                                                           | the parsed JSON value                                                     |
-| `timestamp`                                       | a string                                                                                               | the string with its first space replaced by `T`                           |
-| a name that starts with `_`, an array of the rest | a string in the [Postgres array syntax](https://www.postgresql.org/docs/current/arrays.html#ARRAYS-IO) | a list, nested per dimension, of the elements decoded by the element type |
-| any other type                                    | any                                                                                                    | unchanged                                                                 |
-
-Any other value stays as it is, including a JSON number or boolean the server
-already sent typed, and a string that does not have the form in its row. In an
-array, an unquoted `NULL` element is `null`, and a quoted element loses its
-quotes and backslash escapes before it is decoded.
+The new record and the old record are the JSON objects the server sent in
+`data.record` and `data.old_record`, with every value unchanged. The server
+already encodes each value by its column type with `to_jsonb`
+([`realtime.cast`](https://github.com/supabase/realtime/blob/8d705a888a168101ff4e3abb2dc3fa65417491bb/lib/realtime/tenants/repo/migrations/20261207120000_fix_apply_rls_visibility_rescan.ex#L76-L92)),
+so an array arrives as a JSON array and a `jsonb` value as its JSON. The SDK
+does not decode a value a second time by `data.columns`: that would turn a
+`jsonb` string `"12"` into the number `12`.
 
 ### Server errors
 
@@ -123,15 +111,15 @@ sequenceDiagram
     SDK->>SDK: match entry i to binding i
     Server-->>SDK: system, extension postgres_changes, status ok or error
     Server-->>SDK: postgres_changes, ids and data
-    SDK->>App: callbacks of the bindings in ids, with the decoded payload
+    SDK->>App: callbacks of the bindings in ids, with the payload
 ```
 
 ## Errors
 
-- A binding added while the channel is joining or joined: the SDK raises its own
-  error and does not register the binding. The server reads the bindings only
-  from the join, so the binding would get no changes, and it would make the next
-  rejoin's reply lack a binding.
+- A binding added after the app subscribed and before it unsubscribed, in any
+  channel state: the SDK raises its own error and does not register the binding.
+  A rejoin sends the list from the subscribe, so the binding would get no
+  changes.
 
 ## Notes
 
@@ -249,25 +237,25 @@ Feature: realtime.subscriptions.postgres_changes
     Then the call fails with the SDK's own error
     And no message is sent
 
-  Scenario Template: A <type> column value is decoded
+  Scenario Template: A <type> column value arrives as the server encodes it
     Given a table "public.typed" with a column "id" of type bigint as an identity primary key and a column "v" of type <type>
     And the table "public.typed" is in the publication "supabase_realtime"
     And the table "public.typed" has row level security disabled
     And a channel with a binding for event "INSERT" on schema "public" and table "typed"
     And the channel is subscribed
     When a row with "v" set to the SQL literal <literal> is inserted into "public.typed"
-    Then the new record's "v" is <decoded>
+    Then the new record's "v" is <received>
 
     Examples: Column types
-      | id                    | type      | literal               | decoded                                    |
-      | decode_bool           | bool      | true                  | the boolean true                           |
-      | decode_int8           | int8      | 9007199254740         | the integer 9007199254740                  |
-      | decode_jsonb          | jsonb     | '{"a": [1, "b"]}'     | the object with "a" set to the list 1, "b" |
-      | decode_jsonb_string   | jsonb     | '"12"'                | the string "12"                            |
-      | decode_timestamp      | timestamp | '2024-01-02 03:04:05' | the string "2024-01-02T03:04:05"           |
-      | decode_int4_array     | int4[]    | '{1,2}'               | the list of integers 1, 2                  |
-      | decode_bool_array     | bool[]    | '{t,f}'               | the list of booleans true, false           |
-      | decode_nested_array   | int4[]    | '{{1,2},{3,4}}'       | the list of lists 1, 2 and 3, 4            |
-      | decode_text_array     | text[]    | '{"a,b",NULL}'        | the list of the string "a,b" and null      |
-      | decode_text_unchanged | text      | 'NULL'                | the string "NULL"                          |
+      | id                   | type      | literal               | received                                   |
+      | value_bool           | bool      | true                  | the boolean true                           |
+      | value_int8           | int8      | 9007199254740         | the integer 9007199254740                  |
+      | value_jsonb          | jsonb     | '{"a": [1, "b"]}'     | the object with "a" set to the list 1, "b" |
+      | value_jsonb_string   | jsonb     | '"12"'                | the string "12"                            |
+      | value_timestamp      | timestamp | '2024-01-02 03:04:05' | the string "2024-01-02T03:04:05"           |
+      | value_int4_array     | int4[]    | '{1,2}'               | the list of integers 1, 2                  |
+      | value_bool_array     | bool[]    | '{t,f}'               | the list of booleans true, false           |
+      | value_nested_array   | int4[]    | '{{1,2},{3,4}}'       | the list of lists 1, 2 and 3, 4            |
+      | value_text_array     | text[]    | '{"a,b",NULL}'        | the list of the string "a,b" and null      |
+      | value_text_unchanged | text      | 'NULL'                | the string "NULL"                          |
 ```

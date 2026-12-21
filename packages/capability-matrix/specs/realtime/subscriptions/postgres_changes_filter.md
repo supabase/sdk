@@ -27,14 +27,15 @@ produces this form, so that the server reads back the values the app passed:
 - The operator is one of `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `in`, `like`,
   `ilike`, `is`, `match`, `imatch`, and `isdistinct`. A negated condition puts
   `not.` before the operator.
-- A value is written as its text: `null` for a null value, and `true` and
-  `false` for booleans. A text that contains `,`, `(`, `)`, `"`, or `\`, or that
-  starts or ends with whitespace, is wrapped in `"`, with each `\` and `"` in it
-  escaped by a `\`.
+- A value is written as its text: `true` and `false` for booleans. A text that
+  contains `,`, `(`, `)`, `"`, or `\`, or that starts or ends with whitespace,
+  is wrapped in `"`, with each `\` and `"` in it escaped by a `\`.
 - The value of `in` is `(` followed by the values, each written as above and
-  separated by `,`, followed by `)`.
+  separated by `,`, followed by `)`. The server reads it as a Postgres array, so
+  a text that is empty, contains `{` or `}`, or equals `null` in any letter case
+  is also wrapped in `"`.
 - The value of `is` is one of `null`, `true`, `false`, and `unknown`, never
-  quoted.
+  quoted. `is` is the only operator that takes a null value.
 
 ## Related
 
