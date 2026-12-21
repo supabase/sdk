@@ -136,7 +136,9 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   including variants that must violate their invariant; `bun run check-models`
   runs them. A spec's state diagram between `<!-- BEGIN quint-diagram … -->`
   markers is generated from its model: edit the model and run
-  `bun run check-models --write`, never the diagram. See `models/README.md`.
+  `bun run check-models --write`, never the diagram. The Quint CLI has its own
+  `package.json` and `bun.lock` in `models/`, so the package install that SDK
+  compliance workflows run does not pull it in. See `models/README.md`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -323,18 +325,19 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   griffe parses with the running interpreter and a floating version would change
   what parses
 - `dependabot.yml` — every JavaScript package commits a `bun.lock`, so a single
-  `bun` entry globs `/packages/*`; the Dart, Go and Python extractors have their
-  own `pub`, `gomod` and `uv` entries. Do not move them back to the `npm`
-  ecosystem: it rewrites `package.json` without touching `bun.lock`, which
-  leaves the lockfile stale and fails every `bun install --frozen-lockfile`
-  step. `oxfmt` is ignored there on purpose: postgrest-typegen formats its
-  generated output with it, so a bump changes generated code and must be done
-  manually in all JavaScript packages and the root `package.json` together. The
-  root is not a dependabot directory, since `oxfmt` is its only dependency.
-  `@supabase/postgrest-typegen` is ignored too, since the postgrest-typegen
-  release workflow bumps it in the typegen release pull request. Every entry
-  sets a 7-day `cooldown`, so dependabot only proposes versions that have been
-  published for at least a week.
+  `bun` entry globs `/packages/*`, plus `/packages/capability-matrix/models`,
+  which has its own install for the Quint CLI; the Dart, Go and Python
+  extractors have their own `pub`, `gomod` and `uv` entries. Do not move them
+  back to the `npm` ecosystem: it rewrites `package.json` without touching
+  `bun.lock`, which leaves the lockfile stale and fails every
+  `bun install --frozen-lockfile` step. `oxfmt` is ignored there on purpose:
+  postgrest-typegen formats its generated output with it, so a bump changes
+  generated code and must be done manually in all JavaScript packages and the
+  root `package.json` together. The root is not a dependabot directory, since
+  `oxfmt` is its only dependency. `@supabase/postgrest-typegen` is ignored too,
+  since the postgrest-typegen release workflow bumps it in the typegen release
+  pull request. Every entry sets a 7-day `cooldown`, so dependabot only proposes
+  versions that have been published for at least a week.
 
 ## Feature IDs
 

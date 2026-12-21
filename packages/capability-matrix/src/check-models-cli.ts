@@ -26,18 +26,24 @@ const write = process.argv.includes("--write");
 const root = resolve(import.meta.dir, "..");
 const modelsDir = join(root, "models");
 const specsDir = join(root, "specs");
-const quint = join(root, "node_modules", ".bin", "quint");
+// models/ has its own install, so the capability-matrix install (which SDK
+// compliance workflows also run) does not pull in Quint.
+const quint = join(modelsDir, "node_modules", ".bin", "quint");
 
 function listFiles(dir: string, extension: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(extension))
-    .map((f) => f.split("\\").join("/"));
+    .map((f) => f.split("\\").join("/"))
+    .filter(
+      (f) => f.endsWith(extension) && !f.split("/").includes("node_modules"),
+    );
 }
 
 function runQuint(args: string[]): { status: number; output: string } {
   const result = spawnSync(quint, args, { encoding: "utf8" });
   if (result.error) {
-    console.error(`Failed to run quint: ${result.error.message}`);
+    console.error(
+      `Failed to run quint: ${result.error.message}. Run \`bun install\` in models/ first.`,
+    );
     process.exit(1);
   }
   return {

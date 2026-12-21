@@ -30,11 +30,16 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
+      # The Quint CLI has an install of its own in models/, so the shared
+      # capability-matrix install, which SDK compliance workflows run, does
+      # not pull it in.
+      - run: bun install --frozen-lockfile
+        working-directory: packages/capability-matrix/models
       # Quint downloads its Rust evaluator to ~/.quint on first use. The
-      # lockfile pins the Quint version, so it keys the cache.
+      # models lockfile pins the Quint version, so it keys the cache.
       - name: Cache the Quint evaluator
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.quint
-          key: quint-${{ runner.os }}-${{ hashFiles('packages/capability-matrix/bun.lock') }}
+          key: quint-${{ runner.os }}-${{ hashFiles('packages/capability-matrix/models/bun.lock') }}
       - run: bun run check-models

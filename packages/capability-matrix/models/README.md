@@ -28,9 +28,15 @@ fail, such as the model without a guard the spec requires. It shows that the
 invariant catches the bug. Every `.qnt` file needs at least one check.
 
 ```bash
-cd packages/capability-matrix
+cd packages/capability-matrix/models
+bun install                     # the Quint CLI, once
+cd ..
 bun run check-models
 ```
+
+The Quint CLI has its own `package.json` and `bun.lock` here. The
+capability-matrix install, which the SDK compliance workflows also run, does not
+pull it in.
 
 The checks run the Quint simulator with the Rust backend and a fixed seed. The
 first run downloads the Rust evaluator to `~/.quint`. CI runs them in the
@@ -42,7 +48,7 @@ For an exhaustive check to a bounded depth, run Apalache. It needs Java 17 or
 later, and Quint downloads it on first use:
 
 ```bash
-npx quint verify --main=auth_guarded --invariant=eventsMatchState \
+models/node_modules/.bin/quint verify --main=auth_guarded --invariant=eventsMatchState \
   --max-steps=7 models/auth/session/subscribe_auth_events.qnt
 ```
 
