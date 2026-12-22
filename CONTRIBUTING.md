@@ -407,7 +407,9 @@ upgraded in all of them together.
 
 - Keep PRs focused on one concern. A new capability and its spec belong in the
   same PR and the same `feat` commit. A spec on its own, new or changed, is
-  `docs`. Unrelated capabilities and tooling changes get their own PRs.
+  `feat` or `fix`, with a `!` when it is breaking: see
+  [Spec changes](#spec-changes). Unrelated capabilities and tooling changes get
+  their own PRs.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit
   messages and PR titles.
 - Describe the user-visible change in the PR body. For new features, link the
@@ -420,7 +422,7 @@ upgraded in all of them together.
 | ---------- | --------------------------------------------------------------------------------------- |
 | `feat`     | A new capability, or a new feature in the validator/site.                               |
 | `fix`      | A bug fix in the validator, site, schema, or a correction to capability data.           |
-| `docs`     | Documentation-only changes: spec files, README, CONTRIBUTING, CLAUDE.md, skills.        |
+| `docs`     | Documentation-only changes: README, CONTRIBUTING, CLAUDE.md, `docs/`, skills.           |
 | `chore`    | Maintenance that doesn't change behavior — deps, tooling config, repo housekeeping.     |
 | `refactor` | Code change in a package under `packages/` that neither fixes a bug nor adds a feature. |
 | `test`     | Adding or updating tests in `packages/capability-matrix/test/`.                         |
@@ -430,12 +432,31 @@ Breaking changes (e.g. renaming a feature ID, changing the schema in an
 incompatible way) must be flagged with `!` after the type and scope:
 `feat(auth)!: rename auth.sign_in.signup → auth.sign_in.sign_up`.
 
+### Spec changes
+
+A spec change is never `docs`. The tests in a spec are what every SDK
+implements, so a change to one changes what an SDK has to do, and it has to
+reach the SDKs in a release of the capability matrix. release-please hides
+`docs` commits, so a spec change typed `docs` releases nothing. Type it by what
+it does to the tests:
+
+- `feat`: the spec adds a requirement or a test: a new spec file, a new
+  scenario, a new row in an `Examples` table.
+- `fix`: the spec is corrected without changing what its tests require: a wrong
+  or ambiguous sentence, a typo, a detail that was missing.
+- `!` after either type: the change is breaking, which means an SDK that passed
+  before can fail now. That is the case when an id goes into
+  [`retired-tests.yaml`](./packages/capability-matrix/specs/retired-tests.yaml)
+  (see [Retiring a test](#retiring-a-test)), and when a feature is renamed.
+
+Use the area as the scope, as in `fix(auth)` or `feat(realtime)!`.
+
 ### Scopes
 
 The scope names the part of the repository a change touches:
 
 - Registry content (`capabilities/<area>.yaml` and `specs/<area>/`): the area,
-  as in `feat(auth)` or `docs(storage)`. The changelog is per package, so the
+  as in `feat(auth)` or `fix(storage)`. The changelog is per package, so the
   area is what tells its reader which part of the registry moved.
 - A package's own tooling, tests, or documentation: the package directory name,
   as in `fix(postgrest-typegen)` or `docs(capability-matrix)`.

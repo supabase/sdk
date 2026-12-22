@@ -273,10 +273,12 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `packages/capability-matrix` (`node`, tags `capability-matrix/vX.Y.Z`) gets a
   changelog and version bump only, nothing is published; its tags are what SDK
   repos pin the reusable compliance workflows at, since the compliance logic
-  lives in the package. The symbol extractors are not release-managed at all.
-  `packages/postgrest-typegen` (`node`, tags `postgrest-typegen/vX.Y.Z`)
-  additionally publishes: when its release is created, the
-  `publish-postgrest-typegen` job builds with bun and publishes
+  lives in the package. release-please hides `docs` commits, so a spec change
+  typed `docs` never opens a release pull request: spec changes are `feat`,
+  `fix` or breaking (see "Commit Style"). The symbol extractors are not
+  release-managed at all. `packages/postgrest-typegen` (`node`, tags
+  `postgrest-typegen/vX.Y.Z`) additionally publishes: when its release is
+  created, the `publish-postgrest-typegen` job builds with bun and publishes
   `@supabase/postgrest-typegen` to npm via OIDC trusted publishing (no npm
   token; the trusted publisher must be configured on npmjs.com), and the
   `release-typegen` job then waits for npm to serve the version (it can lag the
@@ -374,8 +376,13 @@ fails and prompts the author to register it.
 
 Conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`,
 `ci:`. Scope is the registry area for capability and spec changes (`feat(auth)`,
-`docs(storage)`), the package directory name for a package's own tooling or docs
+`fix(storage)`), the package directory name for a package's own tooling or docs
 (`fix(postgrest-typegen)`), and absent for anything outside a package. A new
-capability and its spec go in one `feat` commit. A spec on its own is `docs`.
-Use `feat(<area>)!:` for breaking changes to feature IDs (which affect all SDK
-compliance files referencing those IDs).
+capability and its spec go in one `feat` commit. A spec on its own is never
+`docs`, because the tests in it are what every SDK implements and a change has
+to be released: it is `feat` when it adds a requirement or a test, and `fix`
+when it corrects one without changing what a test requires. Use `feat(<area>)!:`
+or `fix(<area>)!:` for breaking changes, meaning an SDK that passed before can
+fail now: a test id goes into `specs/retired-tests.yaml`, or a feature ID is
+renamed (which also affects all SDK compliance files referencing it). See "Spec
+changes" in `CONTRIBUTING.md`.
