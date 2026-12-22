@@ -36,7 +36,8 @@ that is waiting.
 ```mermaid
 stateDiagram-v2
     [*] --> Connecting: connect
-    Connecting --> Open: socket opens, attempt = 0
+    Connecting --> Open: socket opens
+    Open --> Open: first heartbeat reply, attempt = 0
     Connecting --> Waiting: socket fails to open, attempt + 1
     Open --> Waiting: close the app did not ask for, attempt + 1
     Waiting --> Connecting: delay for attempt ends
@@ -48,10 +49,17 @@ stateDiagram-v2
 
 ### Attempt count
 
-Attempt numbers start at 1. The attempt count resets to 0 when a socket opens.
-The open event is the reset point, not a successful channel join. So the first
-reconnect after a connection that was open is always attempt 1, whatever
-happened before that connection.
+Attempt numbers start at 1. The attempt count resets to 0 when the first reply
+to a heartbeat arrives on a socket, with status `ok` or `error` (see
+[Heartbeat Interval Configuration](../configuration/heartbeat_interval.md)). The
+open event alone does not reset it, and neither does a successful channel join.
+So the first reconnect after a connection that answered a heartbeat is always
+attempt 1, whatever happened before that connection.
+
+A socket that closes before any heartbeat reply counts as a failed attempt, like
+one that fails to open. During an auth outage, for example, every socket can
+open and then close at once because the access token callback fails. The delays
+keep growing in that case, instead of every client reconnecting within a second.
 
 ### Delay
 
