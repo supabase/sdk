@@ -184,6 +184,22 @@ each SDK repo's `dependabot.yml` (`package-ecosystem: github-actions`). Avoid
 pinning to `@main`: it floats, so every consumer would pick up a change the
 moment it lands on this repo, without going through that consumer's own review.
 
+### Releasing a spec-only change
+
+release-please opens a release PR only for commits that the changelog lists:
+`feat`, `fix` and breaking changes. A change that only edits specs is `docs`, so
+it opens none, and the SDKs cannot pick it up until a later `feat` or `fix`
+releases it.
+
+To ship it sooner, merge a PR that touches a file under
+`packages/capability-matrix/` and ends its description with a
+`Release-As: X.Y.Z` footer. This repo squash-merges with the PR description as
+the commit message, and release-please reads the footer only from the last
+paragraph, so no prose may follow it (a trailer such as `Co-authored-by:` is
+fine). The footer also keeps the `docs` commit in the changelog, so
+release-please opens the release PR at that version. Merge it to create the tag,
+then bump the `uses:` pins in the SDK repos.
+
 ## Local development
 
 ```bash
