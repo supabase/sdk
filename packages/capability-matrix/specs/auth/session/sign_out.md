@@ -843,15 +843,16 @@ Feature: auth.session.sign_out
     Then the call fails with the refresh error
     And no logout request is sent
     And the session is still stored
+    And no sign-out event is emitted
 
     Examples:
-      | id                             | scope  | failure           |
-      | global_refresh_rate_limited    | global | 429               |
-      | global_refresh_500             | global | 500               |
-      | global_refresh_network_failure | global | a network failure |
-      | others_refresh_rate_limited    | others | 429               |
-      | others_refresh_500             | others | 500               |
-      | others_refresh_network_failure | others | a network failure |
+      | id                                           | scope  | failure           |
+      | global_refresh_rate_limited                  | global | 429               |
+      | global_refresh_500_keeps_session             | global | 500               |
+      | global_refresh_network_failure_keeps_session | global | a network failure |
+      | others_refresh_rate_limited                  | others | 429               |
+      | others_refresh_500_keeps_session             | others | 500               |
+      | others_refresh_network_failure_keeps_session | others | a network failure |
 
   # A token refresh that overlaps the sign-out
 

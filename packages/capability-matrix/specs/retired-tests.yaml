@@ -18,3 +18,15 @@ retired:
   - id: auth.session.sign_out.others_refresh_429
     date: 2026-12-21
     replaced_by: auth.session.sign_out.others_refresh_rate_limited
+  - id: auth.session.sign_out.global_refresh_500
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.global_refresh_500_keeps_session
+  - id: auth.session.sign_out.global_refresh_network_failure
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.global_refresh_network_failure_keeps_session
+  - id: auth.session.sign_out.others_refresh_500
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.others_refresh_500_keeps_session
+  - id: auth.session.sign_out.others_refresh_network_failure
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.others_refresh_network_failure_keeps_session
