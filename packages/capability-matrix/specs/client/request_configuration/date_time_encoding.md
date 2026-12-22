@@ -138,3 +138,143 @@ space between date and time as `%20`.
   applies to
 - Invoke Function (`functions.invocation.invoke`): query parameters and bodies
   this encoding applies to
+
+## Tests
+
+```gherkin
+Feature: client.request_configuration.date_time_encoding
+
+  Background:
+    Given the device's local time zone is "Europe/Berlin"
+    And a table "public.events" with a column "id" of type bigint as an identity primary key and columns "ts" of type timestamptz, "tsn" of type timestamp, "d" of type date, "t" of type time, and "ttz" of type timetz, all nullable
+    And the table "public.events" has row level security disabled
+
+  Scenario Template: A point in time written to a <type> column with generated types
+    Given generated types for "public.events"
+    When the app inserts a row with "<column>" set to the point in time <value> in "Europe/Berlin"
+    Then the request body's "<column>" is the string "<sent>"
+    And the row's "<column>" cast to text in SQL is "<stored>"
+
+    Examples: Known types
+      | id                 | type        | column | value               | sent                 | stored                 |
+      | typed_timestamptz  | timestamptz | ts     | 2026-10-22 10:30:00 | 2026-10-22T08:30:00Z | 2026-10-22 08:30:00+00 |
+      | typed_timestamp    | timestamp   | tsn    | 2026-10-22 10:30:00 | 2026-10-22T08:30:00Z | 2026-10-22 08:30:00    |
+      | typed_date         | date        | d      | 2026-10-22 00:30:00 | 2026-10-22           | 2026-10-22             |
+      | typed_time         | time        | t      | 2026-10-22 10:30:00 | 10:30:00             | 10:30:00               |
+      | typed_timetz       | timetz      | ttz    | 2026-10-22 10:30:00 | 10:30:00+02:00       | 10:30:00+02            |
+
+  Scenario Template: A point in time written to a <type> column without generated types
+    Given no generated types
+    When the app inserts a row with "<column>" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    Then the request body's "<column>" is the string "2026-10-22 08:30:00Z"
+    And the row's "<column>" cast to text in SQL is "<stored>"
+
+    Examples: Unknown types
+      | id                   | type        | column | stored                 |
+      | untyped_timestamptz  | timestamptz | ts     | 2026-10-22 08:30:00+00 |
+      | untyped_timestamp    | timestamp   | tsn    | 2026-10-22 08:30:00    |
+      | untyped_date         | date        | d      | 2026-10-22             |
+      | untyped_time         | time        | t      | 08:30:00               |
+      | untyped_timetz       | timetz      | ttz    | 08:30:00+00            |
+
+  @id:zoneless_to_timestamp
+  Scenario: A date and time without a zone keeps its fields in a timestamp column
+    Given generated types for "public.events"
+    When the app inserts a row with "tsn" set to the date and time without a zone 2026-10-22 10:30:00
+    Then the request body's "tsn" is the string "2026-10-22T10:30:00"
+    And the row's "tsn" cast to text in SQL is "2026-10-22 10:30:00"
+
+  Scenario Template: A date and time without a zone sent as an instant reads the device's zone
+    Given generated types for "public.events"
+    When the app inserts a row with "ts" set to the date and time without a zone <value>
+    Then the request body's "ts" is the string "<sent>"
+
+    Examples: Daylight saving changes in Europe/Berlin
+      | id                   | value               | sent                 |
+      | zoneless_instant     | 2026-10-22 10:30:00 | 2026-10-22T08:30:00Z |
+      | zoneless_repeated    | 2026-10-25 02:30:00 | 2026-10-25T00:30:00Z |
+      | zoneless_skipped     | 2026-03-29 02:30:00 | 2026-03-29T01:30:00Z |
+
+  Scenario Template: Fractional seconds drop trailing zeros
+    Given generated types for "public.events"
+    When the app inserts a row with "ts" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin" plus <fraction> seconds
+    Then the request body's "ts" is the string "<sent>"
+
+    Examples: Fractions
+      | id                | fraction | sent                     |
+      | fraction_zero     | 0        | 2026-10-22T08:30:00Z     |
+      | fraction_half     | 0.5      | 2026-10-22T08:30:00.5Z   |
+      | fraction_quarter  | 0.25     | 2026-10-22T08:30:00.25Z  |
+      | fraction_milli    | 0.001    | 2026-10-22T08:30:00.001Z |
+
+  @id:date_only_any_target
+  Scenario: A date-only value is sent as its date whatever the target type
+    Given generated types for "public.events"
+    When the app inserts a row with "ts" set to the date-only value 2026-10-22
+    Then the request body's "ts" is the string "2026-10-22"
+    And the row's "ts" cast to text in SQL is "2026-10-22 00:00:00+00"
+
+  @id:time_only
+  Scenario: A time-only value is sent as its time of day
+    Given generated types for "public.events"
+    When the app inserts a row with "t" set to the time-only value 10:30:00
+    Then the request body's "t" is the string "10:30:00"
+    And the row's "t" cast to text in SQL is "10:30:00"
+
+  Scenario Template: A string is sent unchanged
+    Given no generated types
+    When the app inserts a row with "ts" set to the string "<value>"
+    Then the request body's "ts" is the string "<value>"
+
+    Examples: Strings and special values
+      | id               | value                     |
+      | string_now       | now                       |
+      | string_infinity  | infinity                  |
+      | string_minus_inf | -infinity                 |
+      | string_verbatim  | 2026-10-22T10:30:00+02:00 |
+
+  @id:filter_unknown_type
+  Scenario: A point in time in a filter without generated types
+    Given no generated types
+    And a row in "public.events" with "ts" set by SQL to '2026-10-22 08:30:00+00'
+    When the app selects from "public.events" with a "gte" filter on "ts" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    Then the query string's "ts" value decodes to "gte.2026-10-22 08:30:00Z"
+    And the space in that value is percent-encoded as %20
+    And the row is returned
+
+  @id:filter_timetz_offset
+  Scenario: The plus sign of an offset in a filter is percent-encoded
+    Given generated types for "public.events"
+    And a row in "public.events" with "ttz" set by SQL to '10:30:00+02'
+    When the app selects from "public.events" with an "eq" filter on "ttz" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    Then the query string's "ttz" value decodes to "eq.10:30:00+02:00"
+    And the plus sign in that value is percent-encoded as %2B
+    And the row is returned
+
+  @id:rpc_date_argument
+  Scenario: A function argument of type date with generated types
+    Given a function "public.day_of(d date) returns date" that returns its argument
+    And generated types for "public.day_of"
+    When the app calls "day_of" with "d" set to the point in time 2026-10-22 00:30:00 in "Europe/Berlin"
+    Then the request body's "d" is the string "2026-10-22"
+    And the call returns the string "2026-10-22"
+
+  @id:realtime_filter
+  Scenario: A point in time in a Postgres changes filter
+    Given the table "public.events" is in the publication "supabase_realtime"
+    And a channel with a binding for event "INSERT" on schema "public" and table "events" with a "gte" filter on "ts" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    When the app subscribes to the channel
+    Then the join's binding has the filter "ts=gte.2026-10-22 08:30:00Z"
+
+  @id:function_query_parameter
+  Scenario: A point in time in an Edge Function query parameter
+    Given an Edge Function "echo" that answers with the query string it received
+    When the app invokes "echo" with the query parameter "at" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    Then the function receives "at" as "2026-10-22T08:30:00Z"
+
+  @id:function_body
+  Scenario: A point in time in an Edge Function body
+    Given an Edge Function "echo" that answers with the JSON body it received
+    When the app invokes "echo" with the JSON body field "at" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
+    Then the function receives "at" as the string "2026-10-22T08:30:00Z"
+```
