@@ -139,6 +139,14 @@ asked to sign this device out, so the reason is user-initiated, not
 session-expired. The error tells the app that the other sessions were not
 revoked.
 
+The refresh follows
+[A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change).
+When another change of the held session applied while it ran, such as a sign-in
+that stored a new session, the SDK keeps the session the client holds, stores
+and removes nothing, emits no event, and sends no logout request. Sign-out then
+fails with the session-changed error after a successful refresh, and with the
+server's error after a rejected one.
+
 Removing the local session, after a successful answer or a rejected refresh,
 clears all auth state the SDK persists for the user: the stored session, every
 stored PKCE code verifier, and any separately stored copy of the user object.
@@ -171,9 +179,13 @@ flowchart TB
     C0 --> OK(["Return success"])
     S -- yes --> X{"Access Token expired?"}
     X -- no --> L["POST /logout?scope=global"]
-    X -- yes --> RF["Refresh Access Token<br>(new session stored)"]
-    RF -- ok --> L
-    RF -- 4xx --> RX["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
+    X -- yes --> RF["Refresh Access Token"]
+    RF -- ok, 4xx --> O{"Another change of the held session applied while it ran?"}
+    O -- yes --> K3["Keep the held session. No events emitted."]
+    K3 --> ER
+    O -- no, ok --> ST["Store the new session"]
+    ST --> L
+    O -- no, 4xx --> RX["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
     RX --> ER(["Return refresh error"])
     RF -- network failure, 5xx --> K1["Keep local session"]
     K1 --> ER
@@ -195,7 +207,11 @@ before any authenticated call. When the server rejects that refresh with a
 `4xx`, Refresh Session has already removed the local session and emitted the
 sign-out event with the session-expired reason by the time sign-out sees the
 error. Sign-out only returns the error. This is the only way this scope ends
-with no local session.
+with no local session. When another change of the held session applied while the
+refresh ran, Refresh Session discards its answer under
+[A refresh that overlaps another change](subscribe_auth_events.md#a-refresh-that-overlaps-another-change),
+and sign-out sends no logout request. It fails with the session-changed error
+after a successful refresh, and with the server's error after a rejected one.
 
 Unlike `global`, the reason stays session-expired. The user asked to end the
 other sessions, not this one, and this session has expired on its own.
@@ -215,8 +231,10 @@ flowchart TB
     S -- yes --> X{"Access token expired?"}
     X -- no --> L["POST /logout?scope=others"]
     X -- yes --> RF["Regular session refresh"]
-    RF -- ok --> L
-    RF -- 4xx --> RX["Removes local session.<br>Emit (SIGNED_OUT, session-expired)"]
+    RF -- ok, 4xx --> O{"Another change of the held session applied while it ran?"}
+    O -- yes --> ER
+    O -- no, ok --> L
+    O -- no, 4xx --> RX["Removes local session.<br>Emit (SIGNED_OUT, session-expired)"]
     RX --> ER(["Return refresh error"])
     RF -- network failure, 5xx --> ER
     L -- 204, 403 user_not_found --> OK(["Return success. Local session untouched."])

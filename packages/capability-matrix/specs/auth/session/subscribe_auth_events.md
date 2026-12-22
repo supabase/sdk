@@ -132,6 +132,7 @@ sequenceDiagram
 | A refresh of a refresh token the app supplies, other than the stored session's, that succeeds for another user or with no stored session          | `SIGNED_IN`                                                                   |
 | A refresh of a refresh token the app supplies, other than the stored session's, that fails                                                        | none                                                                          |
 | A refresh another capability runs without reading or writing the stored session                                                                   | none                                                                          |
+| A refresh whose answer the SDK discards, under [A refresh that overlaps another change](#a-refresh-that-overlaps-another-change)                  | none                                                                          |
 | Update the user                                                                                                                                   | `USER_UPDATED`                                                                |
 | Link an identity with an ID token                                                                                                                 | `USER_UPDATED`                                                                |
 | Unlink an identity                                                                                                                                | none                                                                          |
@@ -150,10 +151,47 @@ reads that purpose to choose the event.
 flowchart TD
     R[Refresh rejected with a code under Errors] --> I{Did it run during initialization?}
     I -- yes --> I1[INITIAL_SESSION with no session and session-expired, no SIGNED_OUT]
-    I -- no --> T{Does the held access token have 30 s or less left?}
+    I -- no --> H{Did no other change of the held session apply while it ran?}
+    H -- no --> D[No event, the held session stays]
+    H -- yes --> T{Does the held access token have 30 s or less left?}
     T -- yes --> S[SIGNED_OUT with a sign-out reason]
     T -- no --> N[No event, the session stays]
 ```
+
+### A refresh that overlaps another change
+
+A refresh that starts after initialization finishes applies its answer only when
+no other change of the held session applied while it ran. A change of the held
+session is a step that stores a session with another refresh token, or removes
+the held session: a sign-in, a sign-up or verification that returns a session,
+setting a session, a code exchange, an MFA verification, a sign-out with scope
+`global` or `local`, and a refresh by another client that shares the same
+storage. A step that keeps the refresh token, such as an update of the user, is
+not a change. Neither is a step that stores nothing, such as a sign-up that
+returns no session or a sign-out with scope `others`. A change counts even when
+a later one brings the client back to the state the refresh started from: a
+refresh that started with no session, during which the app signed in and then
+signed out, still discards its answer. When another change applied, the SDK
+discards the answer:
+
+- After a success, the SDK stores nothing and emits no event. The session the
+  client holds stays, and so does the event its change produced.
+- After a rejection with a code under [Errors](#errors), the SDK removes nothing
+  and emits no event, whatever time the held access token has left.
+- The call that ran the refresh fails: a refresh the app called, or an operation
+  that refreshes first, such as a sign-out with scope `global` or `others`.
+  After a success it fails with the session-changed error: an error of the SDK's
+  own, not the server's error type, that tells the app the session changed while
+  the refresh ran. After a rejection it fails with the server's error.
+
+The comparison and the write of the answer are one step: no other change of the
+held session applies between them. SDKs that serialize session operations behind
+a lock meet this by running both under it. An SDK that runs the whole refresh,
+request included, before it starts another change of the held session never sees
+an overlap: the refresh applies its answer and emits its event, and the next
+change then replaces the session. The refreshes this rule does not cover are
+those that never write the stored session, such as the one
+[Sign Out](sign_out.md) runs under scope `local` to authenticate a revocation.
 
 ## Errors
 
@@ -170,9 +208,10 @@ flowchart TD
   Any other answer to a refresh is a failure without a rejection. The one
   exception is the refresh that [Sign Out](sign_out.md) runs before
   `POST /logout` under `global` or `others`: there any `4xx` ends the session
-  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope. When
-  Refresh Session (`auth.session.refresh_session`) defines this list, it takes
-  the list over, and this file links to it.
+  and emits `SIGNED_OUT`, with the reason Sign Out defines per scope, unless
+  another change of the held session applied while it ran. When Refresh Session
+  (`auth.session.refresh_session`) defines this list, it takes the list over,
+  and this file links to it.
 
 - `session_not_found` or `user_not_found` (`403`) on any call the SDK authorized
   with the held session's access token, other than `POST /logout`: the SDK
@@ -188,3 +227,27 @@ flowchart TD
   user-initiated reason
 - Refresh Session (`auth.session.refresh_session`): produces `TOKEN_REFRESHED`,
   and `SIGNED_OUT` on a rejected expired session
+
+## Tests
+
+```gherkin
+Feature: auth.session.subscribe_auth_events
+
+  # A token refresh that overlaps another change of the held session
+
+  Scenario Template: A token refresh that overlaps the app <change> never replaces the newer session
+    Given a user signed in with a password
+    And the app starts a token refresh and its answer is held
+    When the app <change>
+    And the held answer is released
+    And every call the app started has finished
+    Then the stored session is the one the app's last call returned
+    And the last event is SIGNED_IN with that session
+    And the refresh call either succeeded with its TOKEN_REFRESHED event before that SIGNED_IN, or failed with the session-changed error and emitted no TOKEN_REFRESHED event
+
+    Examples:
+      | id                                 | change                                                                                  |
+      | refresh_after_sign_in_other_user   | starts to sign in with a password as another user                                       |
+      | refresh_after_sign_in_same_user    | starts to sign in with a password again as the same user                                |
+      | refresh_after_set_session          | starts to set a session from another user's access token and refresh token              |
+```
