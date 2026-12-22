@@ -273,12 +273,16 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `packages/capability-matrix` (`node`, tags `capability-matrix/vX.Y.Z`) gets a
   changelog and version bump only, nothing is published; its tags are what SDK
   repos pin the reusable compliance workflows at, since the compliance logic
-  lives in the package. The symbol extractors are not release-managed at all.
-  `packages/postgrest-typegen` (`node`, tags `postgrest-typegen/vX.Y.Z`)
-  additionally publishes: when its release is created, the
-  `publish-postgrest-typegen` job builds with bun and publishes
-  `@supabase/postgrest-typegen` to npm via OIDC trusted publishing (no npm
-  token; the trusted publisher must be configured on npmjs.com), and the
+  lives in the package. Its `changelog-sections` list `docs` instead of hiding
+  it, so a `docs` commit that touches the package, in practice a spec change,
+  opens a release pull request with a patch bump. Specs hold the tests that SDKs
+  sync, so a spec change has to reach them. With the release-please default,
+  which hides `docs`, such a commit never released on its own. The symbol
+  extractors are not release-managed at all. `packages/postgrest-typegen`
+  (`node`, tags `postgrest-typegen/vX.Y.Z`) additionally publishes: when its
+  release is created, the `publish-postgrest-typegen` job builds with bun and
+  publishes `@supabase/postgrest-typegen` to npm via OIDC trusted publishing (no
+  npm token; the trusted publisher must be configured on npmjs.com), and the
   `release-typegen` job then waits for npm to serve the version (it can lag the
   publish by a few minutes) and opens the typegen release pull request with the
   exact pin in `packages/typegen` bumped, so one pull request both bumps the pin

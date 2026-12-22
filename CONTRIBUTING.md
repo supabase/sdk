@@ -426,6 +426,10 @@ upgraded in all of them together.
 | `test`     | Adding or updating tests in `packages/capability-matrix/test/`.                         |
 | `ci`       | Changes to GitHub Actions workflows under `.github/workflows/`.                         |
 
+A `docs` commit that touches `packages/capability-matrix/` releases the package
+as a patch, so a spec change reaches the SDKs without waiting for a `feat` or
+`fix`. Other `docs` commits do not release anything.
+
 Breaking changes (e.g. renaming a feature ID, changing the schema in an
 incompatible way) must be flagged with `!` after the type and scope:
 `feat(auth)!: rename auth.sign_in.signup → auth.sign_in.sign_up`.
