@@ -37,7 +37,9 @@ reply. Other messages on the socket, including channel traffic, do not count.
 
 Any reply proves the socket is alive. A reply with status `ok` and a reply with
 status `error` have the same effect: the client clears the pending heartbeat,
-and the next tick sends a new one. A reply does not move the next tick.
+and the next tick sends a new one. A reply does not move the next tick. The
+first reply on a socket also resets the reconnect attempt count (see
+[Connect](../client/connect.md)).
 
 ### Missing reply
 
@@ -49,7 +51,8 @@ socket as dead. It then does these steps in order:
    socket opens again (see [Subscribe](../channel/subscribe.md)).
 2. It closes the socket from its side. It does not wait for more messages.
 3. It schedules a reconnect (see [Connect](../client/connect.md)). This is
-   attempt 1, because the attempt count reset when the socket opened.
+   attempt 1 when an earlier heartbeat on the socket had a reply, because that
+   reply reset the attempt count, and the next attempt number otherwise.
 
 So the client finds a dead socket at most two intervals after the last reply, or
 after the open event when no reply has come yet. A reply that arrives after the
