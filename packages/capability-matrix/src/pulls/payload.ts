@@ -6,6 +6,8 @@ export interface PullSummary {
   url: string;
   author: string;
   createdAt: string;
+  /** The newest commit, review request, or review or comment by a person. */
+  lastActivityAt: string;
   unresolvedThreads: number;
   /** A reviewer requested changes and has not been asked to review again. */
   changesRequested: boolean;

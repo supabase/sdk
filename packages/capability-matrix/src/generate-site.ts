@@ -803,6 +803,10 @@ ${BASE_CSS}
     .pull-title { font-weight: 500; }
     .pull-title:hover { color: #16a34a; text-decoration: underline; }
     .pull-number { color: #64748b; font-variant-numeric: tabular-nums; }
+    .stale, .stale .pull-number { color: #a16207; }
+    .abandoned, .abandoned .pull-number { color: #dc2626; }
+    .pulls-legend { font-size: 0.8rem; color: #64748b; margin-top: 1.25rem; }
+    .pulls-legend span { font-weight: 600; }
     .pull-meta { font-size: 0.75rem; color: #64748b; white-space: nowrap; }
     #member-select { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; }
     #member-select:focus-visible { outline: 2px solid #3ECF8E; outline-offset: 1px; }

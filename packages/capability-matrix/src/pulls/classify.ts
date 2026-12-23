@@ -34,6 +34,7 @@ export interface PullRequest {
   unresolvedThreads: number;
   /** Every request ever made and not removed since. */
   requests: ReviewRequest[];
+  lastActivityAt: string;
 }
 
 export interface TeamMember {
@@ -174,6 +175,7 @@ export function classifyPulls(
     url: pull.url,
     author: pull.author,
     createdAt: pull.createdAt,
+    lastActivityAt: pull.lastActivityAt,
     unresolvedThreads: pull.unresolvedThreads,
     changesRequested: hasOpenChangeRequest(pull, team),
   }));

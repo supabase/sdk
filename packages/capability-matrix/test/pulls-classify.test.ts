@@ -29,6 +29,7 @@ function pull(overrides: Partial<PullRequest> = {}): PullRequest {
     reviews: [],
     unresolvedThreads: 0,
     requests: [],
+    lastActivityAt: "2026-12-01T00:00:00Z",
     ...overrides,
   };
 }

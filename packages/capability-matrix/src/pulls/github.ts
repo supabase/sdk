@@ -18,6 +18,12 @@ query ($owner: String!, $name: String!, $cursor: String) {
         reviewThreads(last: 100) {
           nodes { isResolved }
         }
+        commits(last: 1) {
+          nodes { commit { committedDate } }
+        }
+        comments(last: 100) {
+          nodes { createdAt author { __typename } }
+        }
         timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
             __typename
@@ -61,6 +67,10 @@ export interface PullRequestNode {
     }[];
   };
   reviewThreads: { nodes: { isResolved: boolean }[] };
+  commits: { nodes: { commit: { committedDate: string } }[] };
+  comments: {
+    nodes: { createdAt: string; author: { __typename?: string } | null }[];
+  };
   timelineItems: { nodes: ReviewRequestEvent[] };
 }
 
@@ -98,6 +108,25 @@ function reviewRequests(events: ReviewRequestEvent[]): ReviewRequest[] {
   return [...requests.values()];
 }
 
+const isBot = (actor: { __typename?: string } | null) =>
+  actor?.__typename === "Bot";
+
+/** The newest commit, request, or review or comment by a person. */
+function lastActivity(node: PullRequestNode): string {
+  const times = [
+    node.createdAt,
+    ...node.commits.nodes.map((commit) => commit.commit.committedDate),
+    ...node.reviews.nodes
+      .filter((review) => !isBot(review.author))
+      .map((review) => review.submittedAt ?? ""),
+    ...node.comments.nodes
+      .filter((comment) => !isBot(comment.author))
+      .map((comment) => comment.createdAt),
+    ...node.timelineItems.nodes.map((event) => event.createdAt),
+  ];
+  return times.reduce((latest, time) => (time > latest ? time : latest));
+}
+
 export function toPullRequest(node: PullRequestNode): PullRequest {
   return {
     number: node.number,
@@ -108,7 +137,7 @@ export function toPullRequest(node: PullRequestNode): PullRequest {
     createdAt: node.createdAt,
     reviews: node.reviews.nodes.map((review) => ({
       author: review.author?.login ?? GHOST,
-      isBot: review.author?.__typename === "Bot",
+      isBot: isBot(review.author),
       state: review.state,
       submittedAt: review.submittedAt ?? "",
     })),
@@ -116,6 +145,7 @@ export function toPullRequest(node: PullRequestNode): PullRequest {
       (thread) => !thread.isResolved,
     ).length,
     requests: reviewRequests(node.timelineItems.nodes),
+    lastActivityAt: lastActivity(node),
   };
 }
 

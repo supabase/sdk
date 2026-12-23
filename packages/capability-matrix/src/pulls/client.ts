@@ -4,9 +4,21 @@ import { el } from "../site/dom.js";
 import type { MemberQueue, PullsFile, PullSummary } from "./payload.js";
 
 const DAY_MS = 86_400_000;
+const STALE_DAYS = 14;
+const ABANDONED_DAYS = 21;
+
+const daysSince = (time: string, now: number) =>
+  Math.floor((now - Date.parse(time)) / DAY_MS);
+
+function staleness(pull: PullSummary, now: number): string | undefined {
+  const quiet = daysSince(pull.lastActivityAt, now);
+  if (quiet >= ABANDONED_DAYS) return "pull-title abandoned";
+  if (quiet >= STALE_DAYS) return "pull-title stale";
+  return undefined;
+}
 
 function age(createdAt: string, now: number): string {
-  const days = Math.floor((now - Date.parse(createdAt)) / DAY_MS);
+  const days = daysSince(createdAt, now);
   if (days === 0) return "opened today";
   return days === 1 ? "open for 1 day" : `open for ${days} days`;
 }
@@ -27,6 +39,8 @@ function pullList(
     .filter((pull) => pull !== undefined)
     .map((pull) => {
       const meta = [`@${pull.author}`, age(pull.createdAt, now)];
+      const quiet = daysSince(pull.lastActivityAt, now);
+      if (quiet >= STALE_DAYS) meta.push(`no activity for ${quiet} days`);
       if (pull.changesRequested) meta.push("changes requested");
       if (pull.unresolvedThreads > 0) {
         meta.push(threads(pull.unresolvedThreads));
@@ -37,7 +51,7 @@ function pullList(
         el(
           "a",
           {
-            class: "pull-title",
+            class: staleness(pull, now) ?? "pull-title",
             href: pull.url,
             target: "_blank",
             rel: "noopener noreferrer",
@@ -148,6 +162,15 @@ function render(root: HTMLElement, file: PullsFile): void {
   const now = Date.now();
   const pulls = new Map(file.pulls.map((pull) => [pull.number, pull]));
   root.replaceChildren(
+    el(
+      "p",
+      { class: "pulls-legend" },
+      "Titles turn ",
+      el("span", { class: "stale" }, "yellow"),
+      ` after ${STALE_DAYS} days without activity and `,
+      el("span", { class: "abandoned" }, "red"),
+      ` after ${ABANDONED_DAYS}. Activity is a commit, a review request, or a review or comment by a person.`,
+    ),
     section(
       "Needs the author's attention",
       "Reviewed pull requests with unresolved review threads, or with changes requested by a reviewer who has not been asked to review again.",

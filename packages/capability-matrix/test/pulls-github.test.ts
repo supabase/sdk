@@ -15,6 +15,8 @@ function node(overrides: Partial<PullRequestNode> = {}): PullRequestNode {
     author: { login: "alice" },
     reviews: { nodes: [] },
     reviewThreads: { nodes: [] },
+    commits: { nodes: [] },
+    comments: { nodes: [] },
     timelineItems: { nodes: [] },
     ...overrides,
   };
@@ -102,6 +104,33 @@ describe("toPullRequest", () => {
       { reviewer: "bob", isTeam: false, requestedAt: "2026-12-04T00:00:00Z" },
       { reviewer: "sdk", isTeam: true, requestedAt: "2026-12-02T00:00:00Z" },
     ]);
+  });
+
+  it("takes the newest commit, request, or human review or comment as the last activity", () => {
+    const base = {
+      commits: {
+        nodes: [{ commit: { committedDate: "2026-12-03T00:00:00Z" } }],
+      },
+      reviews: {
+        nodes: [
+          {
+            state: "COMMENTED" as const,
+            submittedAt: "2026-12-09T00:00:00Z",
+            author: { __typename: "Bot", login: "coderabbitai" },
+          },
+        ],
+      },
+      comments: {
+        nodes: [
+          { createdAt: "2026-12-04T00:00:00Z", author: { __typename: "User" } },
+          { createdAt: "2026-12-10T00:00:00Z", author: { __typename: "Bot" } },
+        ],
+      },
+    };
+    expect(toPullRequest(node(base)).lastActivityAt).toBe(
+      "2026-12-04T00:00:00Z",
+    );
+    expect(toPullRequest(node()).lastActivityAt).toBe("2026-12-01T00:00:00Z");
   });
 
   it("names deleted accounts ghost", () => {
