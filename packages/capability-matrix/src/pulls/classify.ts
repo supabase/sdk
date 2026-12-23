@@ -75,31 +75,41 @@ function isApproved(pull: PullRequest): boolean {
   return states.includes("APPROVED") && !states.includes("CHANGES_REQUESTED");
 }
 
-/** A change request whose reviewer has not been asked to review again since. */
-function hasOpenChangeRequest(pull: PullRequest): boolean {
-  return [...verdicts(pull).values()].some(
-    (review) =>
-      review.state === "CHANGES_REQUESTED" &&
-      !pull.requests.some(
-        (request) =>
-          !request.isTeam &&
-          sameLogin(request.reviewer, review.author) &&
-          request.requestedAt > review.submittedAt,
-      ),
-  );
+/**
+ * A change request whose reviewer has not been asked to review again since,
+ * by name or, for a member of the team, through the team.
+ */
+function hasOpenChangeRequest(pull: PullRequest, team: Team): boolean {
+  return [...verdicts(pull).values()].some((review) => {
+    if (review.state !== "CHANGES_REQUESTED") return false;
+    const inTeam = team.members.some((member) =>
+      sameLogin(member.github, review.author),
+    );
+    return !pull.requests.some(
+      (request) =>
+        request.requestedAt > review.submittedAt &&
+        (request.isTeam
+          ? inTeam && sameLogin(request.reviewer, team.githubTeam)
+          : sameLogin(request.reviewer, review.author)),
+    );
+  });
 }
 
-function needsAuthor(pull: PullRequest): boolean {
+function needsAuthor(pull: PullRequest, team: Team): boolean {
   return (
     isReviewed(pull) &&
-    (pull.unresolvedThreads > 0 || hasOpenChangeRequest(pull))
+    (pull.unresolvedThreads > 0 || hasOpenChangeRequest(pull, team))
   );
 }
 
-function waitsOnReviewFrom(pull: PullRequest, login: string): boolean {
+function waitsOnReviewFrom(
+  pull: PullRequest,
+  login: string,
+  team: Team,
+): boolean {
   return (
     !sameLogin(pull.author, login) &&
-    !needsAuthor(pull) &&
+    !needsAuthor(pull, team) &&
     !isApproved(pull) &&
     verdicts(pull).get(login.toLowerCase())?.state !== "APPROVED"
   );
@@ -122,11 +132,13 @@ export function classifyPulls(
   team: Team,
 ): PullsFile {
   const open = pulls.filter((pull) => !pull.isDraft).sort(byAge);
-  const authorQueue = open.filter(needsAuthor);
+  const authorQueue = open.filter((pull) => needsAuthor(pull, team));
   const numbers = (list: PullRequest[]) => list.map((pull) => pull.number);
 
   const members: MemberQueue[] = team.members.map(({ github, name }) => {
-    const waiting = open.filter((pull) => waitsOnReviewFrom(pull, github));
+    const waiting = open.filter((pull) =>
+      waitsOnReviewFrom(pull, github, team),
+    );
     const direct = waiting.filter((pull) => requestsPerson(pull, github));
     const viaTeam = waiting.filter(
       (pull) =>
@@ -150,7 +162,7 @@ export function classifyPulls(
     author: pull.author,
     createdAt: pull.createdAt,
     unresolvedThreads: pull.unresolvedThreads,
-    changesRequested: hasOpenChangeRequest(pull),
+    changesRequested: hasOpenChangeRequest(pull, team),
   }));
 
   return {

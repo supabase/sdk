@@ -130,6 +130,23 @@ describe("classifyPulls", () => {
     expect(member([reRequested], "bob").toReview).toEqual([reRequested.number]);
   });
 
+  it("gives a member's change request back to the team once the team is asked again", () => {
+    const teamAgain = pull({
+      author: "carol",
+      reviews: [review("bob", "CHANGES_REQUESTED")],
+      requests: [teamRequest("sdk", "2026-12-06T00:00:00Z")],
+    });
+    const outsider = pull({
+      reviews: [review("carol", "CHANGES_REQUESTED")],
+      requests: [teamRequest("sdk", "2026-12-06T00:00:00Z")],
+    });
+    const file = classify([teamAgain, outsider]);
+    expect(file.needsAuthor).toEqual([outsider.number]);
+    expect(member([teamAgain, outsider], "bob").toReviewAsTeam).toEqual([
+      teamAgain.number,
+    ]);
+  });
+
   it("lists pull requests waiting on a requested reviewer", () => {
     const fresh = pull({ requests: [request("bob")] });
     const notRequested = pull();
