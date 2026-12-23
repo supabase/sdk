@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.0.0...capability-matrix/v4.1.0) (2026-12-23)
+
+
+### Features
+
+* **capability-matrix:** add a Pull requests page that shows the PRs needing attention ([#491](https://github.com/supabase/sdk/issues/491)) ([fd01ee3](https://github.com/supabase/sdk/commit/fd01ee3d5f859eb02b20d8d6511e2180e52752cc))
+
 ## [4.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.1.0...capability-matrix/v4.0.0) (2026-12-23)
 
 
