@@ -670,20 +670,6 @@ dart run spec_test:format_spec_tests \
   with 0. Any other exit code fails the run, and what it wrote to its standard
   error is shown as the reason.
 
-So a formatter program reads its arguments as a list of paths, and rewrites each
-file in place. In Dart, with `format` standing for the SDK's own rules:
-
-```dart
-import 'dart:io';
-
-void main(List<String> paths) {
-  for (final path in paths) {
-    final file = File(path);
-    file.writeAsStringSync(format(file.readAsStringSync()));
-  }
-}
-```
-
 A tool that takes its own options before the paths can be the command as it is:
 `[swift-format, format, --in-place]` starts
 `swift-format format --in-place <path> <path>`.
