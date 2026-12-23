@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.1.0...capability-matrix/v4.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** keep the session when the refresh before sign-out answers 429 ([#481](https://github.com/supabase/sdk/issues/481))
+
+### Features
+
+* **auth:** discard a refresh answer when the held session changed while it ran ([#478](https://github.com/supabase/sdk/issues/478)) ([ce2e64d](https://github.com/supabase/sdk/commit/ce2e64d45af9e83c1fab861b9fc8dea30d324cd6))
+* **database:** quote filter columns that PostgREST reads as request options ([#475](https://github.com/supabase/sdk/issues/475)) ([c82bf2b](https://github.com/supabase/sdk/commit/c82bf2bbc6451d86b99ce15490cc3724bb6c5ca3))
+
+
+### Bug Fixes
+
+* **auth:** keep the session when the refresh before sign-out answers 429 ([#481](https://github.com/supabase/sdk/issues/481)) ([b2e533a](https://github.com/supabase/sdk/commit/b2e533a08bd272964e76e616d8366500119205c1))
+* **realtime:** reset the reconnect attempt count on the first heartbeat reply, not on open ([#486](https://github.com/supabase/sdk/issues/486)) ([b9086bb](https://github.com/supabase/sdk/commit/b9086bb967e3b4dd35695edd49c1eb996065975d))
+
 ## [3.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.0.0...capability-matrix/v3.1.0) (2026-12-21)
 
 
