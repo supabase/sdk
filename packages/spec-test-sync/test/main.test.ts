@@ -693,13 +693,17 @@ describe("spec-tests, with a formatter", () => {
   const BUCKET_FILE = "tests/spec/buckets/create_bucket.test";
 
   /** An SDK in two areas whose config runs the formatter, with `args`. */
-  const sdkWithFormatter = (args: string[] = []): string =>
+  const sdkWithFormatter = (
+    args: string[] = [],
+    files: Record<string, string> = {},
+  ): string =>
     sdk({
       "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
         "reader: exampleReader,",
         `reader: exampleReader,\n  formatter: { command: ${JSON.stringify([process.execPath, "formatter.mjs", ...args])} },`,
       ).replace("output: {", 'output: { storage: "../../tests/spec",'),
       "tools/spec-tests/formatter.mjs": EXAMPLE_FORMATTER_PROGRAM,
+      ...files,
     });
 
   /** The paths the formatter got, one list for each time it ran. */
@@ -737,9 +741,44 @@ describe("spec-tests, with a formatter", () => {
     const { code, stdout, stderr } = await run(["sync"], project(root));
 
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
     expect(stderr).toStartWith("spec-tests: The formatter `");
     expect(stderr).toEndWith(
       " formatter.mjs --fail` failed with exit code 3\n  - sign_out.test cannot be formatted\n  -   line 3: unexpected token\n",
+    );
+  });
+
+  test("puts back a file it changed when the formatter fails", async () => {
+    const existing = `test auth.session.sign_out.local_no_session\n  ok\n\n# ${INSERT_MARKER}\n`;
+    const root = sdkWithFormatter(["--fail"], { [TEST_FILE]: existing });
+
+    const { code } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toBe(existing);
+  });
+
+  test("formats the files again in the run after a failed one", async () => {
+    const root = sdkWithFormatter(["--fail"]);
+    // A module config is cached once imported, so the fixed one is a new file.
+    const config = readFileSync(
+      join(project(root), "spec-tests.config.mjs"),
+      "utf8",
+    );
+    writeFileSync(
+      join(project(root), "fixed.config.mjs"),
+      config.replace(',"--fail"', ""),
+    );
+
+    const failed = await run(["sync"], project(root));
+    const again = await run(
+      ["sync", "--config", "fixed.config.mjs"],
+      project(root),
+    );
+
+    expect([failed.code, again.code]).toEqual([1, 0]);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toStartWith(
+      "# Spec tests for\n# auth.session.sign_out\n\n",
     );
   });
 

@@ -20,7 +20,8 @@ import type { ReadTests } from "./reader.ts";
  * whole on one line above its test, each retired test keeps a line with
  * `spec-test-retired:` above it, and the insertion marker keeps
  * `spec-tests-insert:` on one line. Sync reads every file back, and fails the
- * run when that changed.
+ * run when that changed. A run that fails here puts the files back as they
+ * were before it, so the next run writes and formats them again.
  */
 export interface CommandFormatter {
   /** The program, and the arguments that go before the paths. */
@@ -38,16 +39,19 @@ interface ReadTest {
 const RETIRED = "retired";
 const NONE = "none";
 
-/** The tests of `text` by id, as sync reads them, and its marker lines. */
+/**
+ * The tests of `text` by id, as sync reads them, its marker lines, and its
+ * link lines that no test claims.
+ */
 function readAsSync(
   text: string,
   path: string,
   reader: ReadTests,
-): { markers: number; tests: Map<string, ReadTest[]> } {
+): { markers: number; orphans: number; tests: Map<string, ReadTest[]> } {
   const lines = text.split("\n");
   const tests = new Map<string, ReadTest[]>();
-  for (const { test, link, retiredAt } of placeTests(lines, reader(text, path))
-    .placed) {
+  const { placed, orphans } = placeTests(lines, reader(text, path));
+  for (const { test, link, retiredAt } of placed) {
     const read: ReadTest = {
       found: [test.state, test.detail ?? "", test.backend ?? ""].join(" "),
       owned: link?.url ?? (retiredAt === undefined ? NONE : RETIRED),
@@ -56,6 +60,7 @@ function readAsSync(
   }
   return {
     markers: lines.filter((line) => line.includes(INSERT_MARKER_KEY)).length,
+    orphans: orphans.length,
     tests,
   };
 }
@@ -92,6 +97,11 @@ export function formattingProblems(
   if (now.markers !== was.markers) {
     problems.push(
       `The formatter leaves ${now.markers} "${INSERT_MARKER_KEY}" lines in ${path}, where sync wrote ${was.markers}`,
+    );
+  }
+  if (now.orphans !== was.orphans) {
+    problems.push(
+      `The formatter changes the links that belong to no test in ${path}: sync wrote ${was.orphans}, and it leaves ${now.orphans}`,
     );
   }
   for (const id of new Set([...was.tests.keys(), ...now.tests.keys()])) {

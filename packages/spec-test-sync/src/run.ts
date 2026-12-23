@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   normalizeCompliance,
@@ -101,7 +107,6 @@ function withReader<Result>(
 /**
  * Runs the formatter of the config on the files sync wrote, and reads each one
  * back. The formatter may change their layout, and nothing that sync reads.
- * The files keep what the formatter wrote, so a failure shows it in the diff.
  *
  * @throws SyncError when the formatter fails, or changes what sync reads.
  */
@@ -157,6 +162,13 @@ export function runSync(
   return withReader(config, directory, (reader) => {
     const files = sync(readInput(config, directory, checkout, reader));
     const written = files.filter((file) => file.change !== "unchanged");
+    // The text of each file before the run, `undefined` for a new one.
+    const before = new Map(
+      written.map((file) => [
+        file.path,
+        existsSync(file.path) ? readFileSync(file.path, "utf8") : undefined,
+      ]),
+    );
     for (const file of written) {
       mkdirSync(dirname(file.path), { recursive: true });
       writeFileSync(file.path, file.content);
@@ -164,11 +176,24 @@ export function runSync(
     if (config.formatter === undefined || written.length === 0) {
       return files;
     }
-    const formatted = format(config.formatter, directory, written, reader);
-    return files.map((file) => ({
-      ...file,
-      content: formatted.get(file.path) ?? file.content,
-    }));
+    try {
+      const formatted = format(config.formatter, directory, written, reader);
+      return files.map((file) => ({
+        ...file,
+        content: formatted.get(file.path) ?? file.content,
+      }));
+    } catch (error) {
+      // A file left as sync wrote it reads as up to date, so the next run
+      // would not format it. Put every file back, and that run redoes both.
+      for (const [path, text] of before) {
+        if (text === undefined) {
+          rmSync(path, { force: true });
+        } else {
+          writeFileSync(path, text);
+        }
+      }
+      throw error;
+    }
   });
 }
 

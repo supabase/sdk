@@ -80,6 +80,14 @@ describe("formattingProblems", () => {
     ]);
   });
 
+  test("finds a link line the formatter copies", () => {
+    const formatted = WRITTEN.replace(`# ${LINK}\n`, `# ${LINK}\n# ${LINK}\n`);
+
+    expect(problemsOf(formatted)).toEqual([
+      `The formatter changes the links that belong to no test in ${PATH}: sync wrote 0, and it leaves 1`,
+    ]);
+  });
+
   test("finds a link that is gone from a test that had one", () => {
     const formatted = WRITTEN.replace(`# ${LINK}\n`, "");
 

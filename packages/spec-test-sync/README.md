@@ -685,8 +685,9 @@ not:
   that line can wrap onto the lines below it.
 - The file has as many lines with `spec-tests-insert:` as sync wrote.
 
-A file the formatter broke fails the run. The files keep what the formatter
-wrote, so its diff shows what it changed.
+A formatter that fails, or a file it broke, fails the run, and sync puts the
+test files back as they were before the run. So the next run writes them again,
+and starts the formatter on them.
 
 A formatter that only formats can be the SDK's own tool, such as
 `[swift-format, format, --in-place]` or `[ruff, format]`. A lint that wants more
