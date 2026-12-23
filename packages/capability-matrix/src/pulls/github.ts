@@ -12,13 +12,13 @@ query ($owner: String!, $name: String!, $cursor: String) {
         isDraft
         createdAt
         author { login }
-        reviews(first: 100) {
+        reviews(last: 100) {
           nodes { state author { __typename login } }
         }
-        reviewThreads(first: 100) {
+        reviewThreads(last: 100) {
           nodes { isResolved }
         }
-        timelineItems(first: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
+        timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
             __typename
             ... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } }
