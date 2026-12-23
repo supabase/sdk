@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/supabase/sdk/compare/spec-test-sync/v0.1.1...spec-test-sync/v0.2.0) (2026-12-23)
+
+
+### Features
+
+* **spec-test-sync:** add support for formatting files the spec test sync creates ([#492](https://github.com/supabase/sdk/issues/492)) ([a40e719](https://github.com/supabase/sdk/commit/a40e7191b822a478b407295d509df07382165a03))
+
 ## [0.1.1](https://github.com/supabase/sdk/compare/spec-test-sync/v0.1.0...spec-test-sync/v0.1.1) (2026-12-21)
 
 
