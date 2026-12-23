@@ -66,10 +66,11 @@ jobs:
           SDK_MATRIX_SECRET_KEY: ${{ secrets.SDK_MATRIX_SECRET_KEY }}
         run: bun run history:export -- site/history.json
 
-      # The Pull requests page shows its empty state when this fails, so it
-      # never blocks the deploy either.
+      # The Pull requests page shows its empty state when this fails or times
+      # out, so it never blocks or delays the deploy either.
       - name: Fetch pull requests
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun run pulls -- site/pulls.json
