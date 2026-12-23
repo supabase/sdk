@@ -1,4 +1,5 @@
 import { SyncError } from "./errors.ts";
+import type { CommandFormatter } from "./formatter.ts";
 import type { CommandGenerator, SpecTestGenerator } from "./generator.ts";
 import type { CommandReader, SpecTestReader } from "./reader.ts";
 
@@ -25,6 +26,12 @@ export interface Config {
    */
   readonly reader: SpecTestReader | CommandReader;
   /**
+   * The SDK's formatter, a program that sync runs on the files it wrote, so
+   * that they keep to the SDK's own formatting and lint. Left out, the files
+   * stay as sync wrote them.
+   */
+  readonly formatter?: CommandFormatter;
+  /**
    * Capability area to the folder its test files go in: `auth`, `storage`.
    * An area left out is out of scope: the SDK has no spec tests for it.
    */
@@ -43,7 +50,7 @@ const isPath = (value: unknown): value is string =>
 /** A capability area, as the first segment of a capability id. */
 const AREA = /^[a-z][a-z0-9_]*$/;
 
-const KNOWN_KEYS = ["compliance", "generator", "reader", "output"];
+const KNOWN_KEYS = ["compliance", "generator", "reader", "formatter", "output"];
 
 /** What sync calls on a generator. The base class gives the last four. */
 const GENERATOR_METHODS = [
@@ -62,7 +69,7 @@ const GENERATOR_METHODS = [
  */
 function programProblems(
   program: Record<string, unknown>,
-  option: "generator" | "reader",
+  option: "generator" | "reader" | "formatter",
 ): string[] {
   const problems = Object.keys(program)
     .filter((key) => key !== "command")
@@ -116,6 +123,16 @@ function readerProblems(reader: unknown): string[] {
   return programProblems(reader, "reader");
 }
 
+/** What is wrong with the `formatter` of a config. It is optional: none is fine. */
+function formatterProblems(formatter: unknown): string[] {
+  if (formatter === undefined) {
+    return [];
+  }
+  return isRecord(formatter)
+    ? programProblems(formatter, "formatter")
+    : ["formatter must be an object with the command of a program"];
+}
+
 /**
  * Checks what a config file exports or holds. A key that is not known is a
  * problem: it is nearly always a typo, and a typo in `output` would otherwise
@@ -139,6 +156,7 @@ export function parseConfig(value: unknown): Config {
 
   problems.push(...generatorProblems(value.generator));
   problems.push(...readerProblems(value.reader));
+  problems.push(...formatterProblems(value.formatter));
 
   const output = value.output;
   if (!isRecord(output)) {

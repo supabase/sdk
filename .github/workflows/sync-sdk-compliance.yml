@@ -102,12 +102,12 @@ jobs:
         with:
           node-version: "22"
 
-      # A generator or a reader that is a program needs the toolchain of its
-      # language, and what the program depends on. The SDK says how to install
-      # both, in an action of its own at this path. An SDK whose config is a
-      # module installs what the module imports there too. What the action
-      # writes into the SDK repo has to be ignored by git: the pull request
-      # holds every other change.
+      # A generator, a reader or a formatter that is a program needs the
+      # toolchain of its language, and what the program depends on. The SDK
+      # says how to install them, in an action of its own at this path. An SDK
+      # whose config is a module installs what the module imports there too.
+      # What the action writes into the SDK repo has to be ignored by git: the
+      # pull request holds every other change.
       - name: Set up the SDK's generator and reader
         if: inputs.spec-tests-config != '' && hashFiles('.github/actions/spec-tests-setup/action.yml') != ''
         uses: ./.github/actions/spec-tests-setup

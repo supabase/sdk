@@ -19,6 +19,7 @@ import {
   type SpecCheckout,
 } from "../src/index";
 import {
+  EXAMPLE_FORMATTER_PROGRAM,
   EXAMPLE_GENERATOR_PROGRAM,
   EXAMPLE_LANGUAGE_MODULE,
   EXAMPLE_READER_PROGRAM,
@@ -684,6 +685,154 @@ describe("spec-tests, with a generator that is a program", () => {
     expect(code).toBe(1);
     expect(stderr).toEndWith(` generator.mjs ${mode}\` ${message}`);
     expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+});
+
+describe("spec-tests, with a formatter", () => {
+  const project = (root: string): string => join(root, "tools/spec-tests");
+  const BUCKET_FILE = "tests/spec/buckets/create_bucket.test";
+
+  /** An SDK in two areas whose config runs the formatter, with `args`. */
+  const sdkWithFormatter = (
+    args: string[] = [],
+    files: Record<string, string> = {},
+  ): string =>
+    sdk({
+      "tools/spec-tests/spec-tests.config.mjs": CONFIG.replace(
+        "reader: exampleReader,",
+        `reader: exampleReader,\n  formatter: { command: ${JSON.stringify([process.execPath, "formatter.mjs", ...args])} },`,
+      ).replace("output: {", 'output: { storage: "../../tests/spec",'),
+      "tools/spec-tests/formatter.mjs": EXAMPLE_FORMATTER_PROGRAM,
+      ...files,
+    });
+
+  /** The paths the formatter got, one list for each time it ran. */
+  const runsOf = (root: string): string[][] =>
+    readFileSync(join(project(root), "formatter.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => (JSON.parse(line) as string[]).sort());
+
+  test("formats the files a sync writes, all in one run, and no other", async () => {
+    const root = sdkWithFormatter();
+
+    const first = await run(["sync"], project(root));
+    rmSync(join(root, BUCKET_FILE));
+    const second = await run(["sync"], project(root));
+    const third = await run(["sync"], project(root));
+    const checked = await run(["check"], project(root));
+
+    expect([first.code, second.code, third.code, checked.code]).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toStartWith(
+      "# Spec tests for\n# auth.session.sign_out\n\n",
+    );
+    expect(third.stdout).toEndWith("2 test files already up to date\n");
+    expect(runsOf(root)).toEqual([
+      [join(root, BUCKET_FILE), join(root, TEST_FILE)],
+      [join(root, BUCKET_FILE)],
+    ]);
+  });
+
+  test("fails with what the formatter wrote to its standard error", async () => {
+    const root = sdkWithFormatter(["--fail"]);
+
+    const { code, stdout, stderr } = await run(["sync"], project(root));
+
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+    expect(stderr).toStartWith("spec-tests: The formatter `");
+    expect(stderr).toEndWith(
+      " formatter.mjs --fail` failed with exit code 3\n  - sign_out.test cannot be formatted\n  -   line 3: unexpected token\n",
+    );
+  });
+
+  test("puts back a file it changed when the formatter fails", async () => {
+    const existing = `test auth.session.sign_out.local_no_session\n  ok\n\n# ${INSERT_MARKER}\n`;
+    const root = sdkWithFormatter(["--fail"], { [TEST_FILE]: existing });
+
+    const { code } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toBe(existing);
+  });
+
+  test("formats the files again in the run after a failed one", async () => {
+    const root = sdkWithFormatter(["--fail"]);
+    // A module config is cached once imported, so the fixed one is a new file.
+    const config = readFileSync(
+      join(project(root), "spec-tests.config.mjs"),
+      "utf8",
+    );
+    writeFileSync(
+      join(project(root), "fixed.config.mjs"),
+      config.replace(',"--fail"', ""),
+    );
+
+    const failed = await run(["sync"], project(root));
+    const again = await run(
+      ["sync", "--config", "fixed.config.mjs"],
+      project(root),
+    );
+
+    expect([failed.code, again.code]).toEqual([1, 0]);
+    expect(readFileSync(join(root, TEST_FILE), "utf8")).toStartWith(
+      "# Spec tests for\n# auth.session.sign_out\n\n",
+    );
+  });
+
+  test("puts back the files it wrote when a later write fails", async () => {
+    // A file where the folder of the second test file goes.
+    const root = sdkWithFormatter([], { "tests/spec/buckets": "a file\n" });
+
+    const failure = await run(["sync"], project(root)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    // Every file is back, so the error of the write is thrown as it is.
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(AggregateError);
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+
+  test("puts back every file it can, and names the ones it cannot", async () => {
+    const root = sdkWithFormatter(["--dir"]);
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toContain(
+      `  - The formatter leaves ${join(root, TEST_FILE)} unreadable: `,
+    );
+    expect(stderr).toContain(
+      `  - Cannot put back ${join(root, TEST_FILE)} as it was before the run: `,
+    );
+    expect(existsSync(join(root, BUCKET_FILE))).toBe(false);
+  });
+
+  test("fails when the formatter changes how the reader sees a test", async () => {
+    const root = sdkWithFormatter(["--implement"]);
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toStartWith(
+      `spec-tests: The formatter changes what sync reads in the test files\n  - The formatter changes how the reader sees auth.session.sign_out.`,
+    );
+    expect(stderr).toContain(` in ${join(root, TEST_FILE)}\n`);
+  });
+
+  test("fails when the formatter removes a file", async () => {
+    const root = sdkWithFormatter(["--remove"]);
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toContain(
+      `  - The formatter removes ${join(root, TEST_FILE)}\n`,
+    );
   });
 });
 

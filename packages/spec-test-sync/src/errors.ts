@@ -5,6 +5,8 @@
  * them all.
  */
 export class SyncError extends Error {
+  /** The message, without the problems. */
+  readonly summary: string;
   readonly problems: readonly string[];
 
   constructor(message: string, problems: readonly string[] = []) {
@@ -14,6 +16,7 @@ export class SyncError extends Error {
         : `${message}\n${problems.map((problem) => `  - ${problem}`).join("\n")}`,
     );
     this.name = "SyncError";
+    this.summary = message;
     this.problems = problems;
   }
 }

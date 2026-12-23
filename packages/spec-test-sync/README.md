@@ -27,8 +27,8 @@ which specs to read. See [The specs](#the-specs).
 
 ## How an SDK uses it
 
-An SDK holds a config, a generator and a reader, in one of two forms. Both need
-Node and git, and no other package.
+An SDK holds a config, a generator and a reader, in one of two forms, and can
+add a formatter. Both forms need Node and git, and no other package.
 
 ### With programs in the SDK's language
 
@@ -126,6 +126,8 @@ generator:
   command: [dart, run, "spec_test:generate_spec_tests"]
 reader:
   command: [dart, run, "spec_test:read_spec_tests"]
+formatter:
+  command: [dart, run, "spec_test:format_spec_tests"]
 output:
   auth: ../supabase_auth/test/spec
 ```
@@ -135,6 +137,7 @@ output:
 | `compliance` | The SDK's `sdk-compliance.yaml`                                                                                  |
 | `generator`  | The SDK's generator: an instance of a class that extends `SpecTestGenerator`, or `{ command }` for a program     |
 | `reader`     | The SDK's reader: a function from the text of a test file to the tests it holds, or `{ command }` for a program  |
+| `formatter`  | Optional. The SDK's formatter: `{ command }` for a program that sync runs on the files it wrote                  |
 | `output`     | Capability area to the folder of its test files. An area left out is out of scope: the SDK has no spec tests yet |
 
 A file of data holds no class and no function, so its generator and its reader
@@ -238,6 +241,9 @@ it added has to be there once, with its link, as not implemented, and the tests
 that were there have to read as before. So a generator and a reader that
 disagree fail the run, and no file is written.
 
+After it writes, sync runs the formatter on the files it wrote, when the config
+names one: see [The formatter](#the-formatter).
+
 `sync` prints the commit of supabase/sdk it read, and what it created, added,
 moved and marked. It warns when a spec file in a folder differs from that
 commit: the links in the test files name the commit, so their lines would be
@@ -324,12 +330,12 @@ jobs:
 - The run syncs the files of the base branch, `main` unless the caller passes
   `base-branch`. So the config has to be on that branch: a run fails when it is
   not.
-- A generator or a reader that is a program needs its toolchain on the runner.
-  The run has Node and Bun and nothing else. An SDK that needs more holds an
-  action at `.github/actions/spec-tests-setup/action.yml`, on the base branch.
-  When that file is there, the run uses the action before the sync. The action
-  installs the toolchain and what the programs depend on. An SDK whose config is
-  a module installs its Node project there.
+- A generator, a reader or a formatter that is a program needs its toolchain on
+  the runner. The run has Node and Bun and nothing else. An SDK that needs more
+  holds an action at `.github/actions/spec-tests-setup/action.yml`, on the base
+  branch. When that file is there, the run uses the action before the sync. The
+  action installs the toolchain and what the programs depend on. An SDK whose
+  config is a module installs its Node project there.
 - The pull request holds every change in the SDK repo after the run. So what
   that action or a program writes there has to be ignored by git.
 
@@ -626,6 +632,67 @@ with one entry for each path it got, and each test as a `FoundTest`:
   program leaves out does not exist for sync.
 - **What it needs:** the run needs the program and what it depends on. See
   [In CI](#in-ci) for the weekly workflow.
+
+## The formatter
+
+Sync writes the lines it owns in one way for every SDK: a link, a line that
+marks a retired test, the stub of a new test. Each SDK has its own formatter and
+lint, with its own line length, which sync does not know. A program of the SDK
+brings the files in line with them. It is optional: without one, the files stay
+as sync wrote them.
+
+```yaml
+formatter:
+  command: [dart, run, "spec_test:format_spec_tests"]
+```
+
+After it has written the files of a run, sync starts the command with no shell,
+and adds the path of each file it wrote as one more argument. A run that created
+`subscribe_auth_events_test.dart` and added stubs to `sign_out_test.dart` starts
+this:
+
+```bash
+dart run spec_test:format_spec_tests \
+  /repo/packages/supabase_auth/test/spec/session/sign_out_test.dart \
+  /repo/packages/supabase_auth/test/spec/session/subscribe_auth_events_test.dart
+```
+
+- **The arguments:** the program and the arguments that `command` lists, then
+  one absolute path for each file, each its own argument. Nothing else: no flag,
+  no `--`, nothing on the standard input. With no shell, a path with a space in
+  it is still one argument.
+- **The files:** the files the run created or changed, and no other. A run that
+  writes nothing does not start the program.
+- **The runs:** one, unless the paths make the command line longer than Windows
+  takes. Then sync splits the paths over runs, one after the other.
+- **The folder:** the program runs in the folder of the config file.
+- **The output:** sync does not read the standard output. The program exits
+  with 0. Any other exit code fails the run, and what it wrote to its standard
+  error is shown as the reason.
+
+A tool that takes its own options before the paths can be the command as it is:
+`[swift-format, format, --in-place]` starts
+`swift-format format --in-place <path> <path>`.
+
+The formatter may change any line, as long as sync reads each file as before.
+Sync reads every file back through the reader, and fails the run when it does
+not:
+
+- The reader finds the same tests, in the same states.
+- Each link stays whole, on one line above its test. A link is long, but most
+  lints let a comment that is only a URL be long.
+- Each retired test keeps a line with `spec-test-retired:` above it. The rest of
+  that line can wrap onto the lines below it.
+- The file has as many lines with `spec-tests-insert:` as sync wrote.
+
+A formatter that fails, or a file it broke, fails the run, and sync puts the
+test files back as they were before the run. So the next run writes them again,
+and starts the formatter on them. The error names a file sync cannot put back.
+
+A formatter that only formats can be the SDK's own tool, such as
+`[swift-format, format, --in-place]` or `[ruff, format]`. A lint that wants more
+than its formatter does, such as a short line for a comment that a formatter
+does not wrap, needs a program of the SDK.
 
 ## Development
 

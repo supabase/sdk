@@ -8,6 +8,7 @@ export {
 } from "./check.ts";
 export { type Config, defineConfig, parseConfig } from "./config.ts";
 export { SyncError } from "./errors.ts";
+export { type CommandFormatter } from "./formatter.ts";
 export {
   type CommandGenerator,
   type FileBody,

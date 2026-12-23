@@ -181,3 +181,45 @@ if (mode === "--text") {
   console.log(JSON.stringify({ separator: "\\n", files }));
 }
 `;
+
+/**
+ * The source of a formatter program, for a config with a formatter. It wraps
+ * the first comment of each file whose path it gets, as the lint of a language
+ * with short lines would want it. An argument that starts with `--` makes it
+ * break its contract in one way. It adds the paths of each run to
+ * `formatter.log`, next to itself.
+ */
+export const EXAMPLE_FORMATTER_PROGRAM = `
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const mode = args.find((arg) => arg.startsWith("--"));
+const paths = args.filter((arg) => !arg.startsWith("--"));
+appendFileSync(new URL("./formatter.log", import.meta.url), JSON.stringify(paths) + "\\n");
+
+if (mode === "--fail") {
+  console.error("sign_out.test cannot be formatted\\n  line 3: unexpected token\\n");
+  process.exit(3);
+}
+for (const path of paths) {
+  if (mode === "--remove") {
+    rmSync(path);
+    continue;
+  }
+  if (mode === "--dir") {
+    if (path.endsWith("sign_out.test")) {
+      rmSync(path);
+      mkdirSync(path);
+      writeFileSync(path + "/inside", "");
+    }
+    continue;
+  }
+  const text = readFileSync(path, "utf8");
+  writeFileSync(
+    path,
+    mode === "--implement"
+      ? text.replaceAll(" todo\\n", "\\n")
+      : text.replace(/^# Spec tests for (\\S+)$/m, "# Spec tests for\\n# $1"),
+  );
+}
+`;
