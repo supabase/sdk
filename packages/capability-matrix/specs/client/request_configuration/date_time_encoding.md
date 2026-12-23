@@ -55,19 +55,23 @@ rows written by the SDK and rows filled in by the database agree, whatever the
 device's time zone. An Edge Function has no column type to go by, so it receives
 one format whatever the device's time zone.
 
-The type is unknown for every filter, row and function argument sent to the
-database without generated types. PostgreSQL reads the UTC instant for
+The type is unknown for every filter, row and function argument whose PostgreSQL
+type the SDK does not have at run time. PostgreSQL reads the UTC instant for
 `timestamptz`, the UTC date and time for `timestamp`, the UTC date for `date`,
 and the UTC time of day for `time` and `timetz`, so one string is accepted by
 every type. The space is what makes it so: `time` and `timetz` reject a date and
 time joined by `T`. A point in time sent to a `date` column without generated
 types is therefore stored as its UTC date, which differs from the local date for
 part of every day outside UTC. A caller who means a calendar date passes a
-date-only value or uses generated types.
+date-only value or uses an API that gives the SDK the column's type.
 
-The type is known when the SDK has it from generated types or a typed query
-builder. Each bound of a range is encoded on its own by the range's element
-type, so a `tstzrange` bound follows the `timestamptz` rule.
+The type is known only when the SDK has the PostgreSQL type of the column or
+argument at run time, from generated code that carries it or from a typed query
+builder. Generated types that exist only at compile time, or that map several
+PostgreSQL types to one language type, such as `timestamp` and `timestamptz` to
+one date and time type, do not make it known, so the SDK uses the unknown-type
+rule. Each bound of a range is encoded on its own by the range's element type,
+so a `tstzrange` bound follows the `timestamptz` rule.
 
 ### Wall clock and offset
 
@@ -103,8 +107,13 @@ offset of such a value.
 
 A value that holds only a date is sent as `YYYY-MM-DD`, and one that holds only
 a time of day as `HH:MM:SS`, whatever the target type, since neither has an
-instant to convert. PostgreSQL places such a value sent to a `timestamptz` or
-`timetz` column in the session's time zone, not the device's.
+instant to convert. PostgreSQL places a date-only value sent to a `timestamptz`
+column, and a time-only value sent to a `timetz` column, in the session's time
+zone, not the device's. It rejects a date-only value sent to a `time` or
+`timetz` column, and a time-only value sent to a `timestamptz`, `timestamp` or
+`date` column, with SQLSTATE `22007`. The SDK sends such a value unchanged and
+returns the server's error, since
+[validation belongs to the service](../../../../../docs/principles.md#validation-belongs-to-the-service).
 
 ### Strings and special values
 
@@ -124,9 +133,11 @@ space between date and time as `%20`.
 - [Server Time in Typed Writes](../../database/generated_types/server_time.md):
   sends `now`, which this encoding leaves unchanged
 - [Typed Table Queries](../../database/generated_types/typed_queries.md): the
-  generated types that tell the SDK the column type
+  generated types, which tell the SDK the column type when they carry it at run
+  time
 - [Typed Function Calls](../../database/generated_types/typed_rpc.md): the
-  generated types that tell the SDK the function argument type
+  generated types, which tell the SDK the argument type when they carry it at
+  run time
 - [Insert Rows](../../database/mutate/insert.md): a request body this encoding
   applies to
 - [Upsert Rows](../../database/mutate/upsert.md): a request body this encoding
@@ -149,8 +160,8 @@ Feature: client.request_configuration.date_time_encoding
     And a table "public.events" with a column "id" of type bigint as an identity primary key and columns "ts" of type timestamptz, "tsn" of type timestamp, "d" of type date, "t" of type time, and "ttz" of type timetz, all nullable
     And the table "public.events" has row level security disabled
 
-  Scenario Template: A point in time written to a <type> column with generated types
-    Given generated types for "public.events"
+  Scenario Template: A point in time written to a <type> column whose type the SDK knows
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "<column>" set to the point in time <value> in "Europe/Berlin"
     Then the request body's "<column>" is the string "<sent>"
     And the row's "<column>" cast to text in SQL is "<stored>"
@@ -163,8 +174,8 @@ Feature: client.request_configuration.date_time_encoding
       | typed_time         | time        | t      | 2026-10-22 10:30:00 | 10:30:00             | 10:30:00               |
       | typed_timetz       | timetz      | ttz    | 2026-10-22 10:30:00 | 10:30:00+02:00       | 10:30:00+02            |
 
-  Scenario Template: A point in time written to a <type> column without generated types
-    Given no generated types
+  Scenario Template: A point in time written to a <type> column whose type the SDK does not know
+    Given the SDK does not know the PostgreSQL type of any column
     When the app inserts a row with "<column>" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
     Then the request body's "<column>" is the string "2026-10-22 08:30:00Z"
     And the row's "<column>" cast to text in SQL is "<stored>"
@@ -179,13 +190,13 @@ Feature: client.request_configuration.date_time_encoding
 
   @id:zoneless_to_timestamp
   Scenario: A date and time without a zone keeps its fields in a timestamp column
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "tsn" set to the date and time without a zone 2026-10-22 10:30:00
     Then the request body's "tsn" is the string "2026-10-22T10:30:00"
     And the row's "tsn" cast to text in SQL is "2026-10-22 10:30:00"
 
   Scenario Template: A date and time without a zone sent as an instant reads the device's zone
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "ts" set to the date and time without a zone <value>
     Then the request body's "ts" is the string "<sent>"
 
@@ -196,7 +207,7 @@ Feature: client.request_configuration.date_time_encoding
       | zoneless_skipped     | 2026-03-29 02:30:00 | 2026-03-29T01:30:00Z |
 
   Scenario Template: Fractional seconds drop trailing zeros
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "ts" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin" plus <fraction> seconds
     Then the request body's "ts" is the string "<sent>"
 
@@ -209,20 +220,28 @@ Feature: client.request_configuration.date_time_encoding
 
   @id:date_only_any_target
   Scenario: A date-only value is sent as its date whatever the target type
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "ts" set to the date-only value 2026-10-22
     Then the request body's "ts" is the string "2026-10-22"
     And the row's "ts" cast to text in SQL is "2026-10-22 00:00:00+00"
 
   @id:time_only
   Scenario: A time-only value is sent as its time of day
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "t" set to the time-only value 10:30:00
     Then the request body's "t" is the string "10:30:00"
     And the row's "t" cast to text in SQL is "10:30:00"
 
+  @id:time_only_to_timestamptz
+  Scenario: A time-only value sent to a timestamptz column returns the server's error
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
+    When the app inserts a row with "ts" set to the time-only value 10:30:00
+    Then the request body's "ts" is the string "10:30:00"
+    And the call fails with the server's error, with status 400 and code "22007"
+    And no row is stored
+
   Scenario Template: A string is sent unchanged
-    Given no generated types
+    Given the SDK does not know the PostgreSQL type of any column
     When the app inserts a row with "ts" set to the string "<value>"
     Then the request body's "ts" is the string "<value>"
 
@@ -234,8 +253,8 @@ Feature: client.request_configuration.date_time_encoding
       | string_verbatim  | 2026-10-22T10:30:00+02:00 |
 
   @id:filter_unknown_type
-  Scenario: A point in time in a filter without generated types
-    Given no generated types
+  Scenario: A point in time in a filter on a column whose type the SDK does not know
+    Given the SDK does not know the PostgreSQL type of any column
     And a row in "public.events" with "ts" set by SQL to '2026-10-22 08:30:00+00'
     When the app selects from "public.events" with a "gte" filter on "ts" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
     Then the query string's "ts" value decodes to "gte.2026-10-22 08:30:00Z"
@@ -244,7 +263,7 @@ Feature: client.request_configuration.date_time_encoding
 
   @id:filter_timetz_offset
   Scenario: The plus sign of an offset in a filter is percent-encoded
-    Given generated types for "public.events"
+    Given the SDK knows the PostgreSQL type of each column of "public.events"
     And a row in "public.events" with "ttz" set by SQL to '10:30:00+02'
     When the app selects from "public.events" with an "eq" filter on "ttz" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
     Then the query string's "ttz" value decodes to "eq.10:30:00+02:00"
@@ -252,9 +271,9 @@ Feature: client.request_configuration.date_time_encoding
     And the row is returned
 
   @id:rpc_date_argument
-  Scenario: A function argument of type date with generated types
+  Scenario: A function argument of type date whose type the SDK knows
     Given a function "public.day_of(d date) returns date" that returns its argument
-    And generated types for "public.day_of"
+    And the SDK knows the PostgreSQL type of each argument of "public.day_of"
     When the app calls "day_of" with "d" set to the point in time 2026-10-22 00:30:00 in "Europe/Berlin"
     Then the request body's "d" is the string "2026-10-22"
     And the call returns the string "2026-10-22"
