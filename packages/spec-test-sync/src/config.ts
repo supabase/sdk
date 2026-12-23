@@ -123,7 +123,7 @@ function readerProblems(reader: unknown): string[] {
   return programProblems(reader, "reader");
 }
 
-/** What is wrong with the `formatter` of a config, which can be left out. */
+/** What is wrong with the `formatter` of a config. It is optional: none is fine. */
 function formatterProblems(formatter: unknown): string[] {
   if (formatter === undefined) {
     return [];
