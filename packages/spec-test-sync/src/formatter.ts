@@ -9,10 +9,10 @@ import type { ReadTests } from "./reader.ts";
  * not know. So it wraps a line of sync that the SDK's lint finds too long,
  * such as the one that marks a retired test.
  *
- * Sync runs `command` once after it has written the files of a run, in the
- * folder of the config file, with no shell, and adds the absolute paths of the
- * files it wrote as further arguments. The program rewrites them in place and
- * exits with 0. Any other exit code fails the run, with what the program wrote
+ * Sync runs `command` after it has written the files of a run, in the folder
+ * of the config file, with no shell, and adds the absolute path of each file
+ * it wrote as one more argument: once, unless the paths are too long for one
+ * command line. The program rewrites the files in place and exits with 0. Any other exit code fails the run, with what the program wrote
  * to its standard error as the reason.
  *
  * It may change any line, as long as sync still reads each file as it wrote

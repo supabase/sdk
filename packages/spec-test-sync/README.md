@@ -646,14 +646,47 @@ formatter:
   command: [dart, run, "spec_test:format_spec_tests"]
 ```
 
-Sync runs the command once, after it has written the files of a run, in the
-folder of the config file, with no shell. It adds the absolute paths of the
-files it wrote as further arguments, and no others: a run that writes nothing
-does not start the program. The program rewrites the files in place:
+After it has written the files of a run, sync starts the command with no shell,
+and adds the path of each file it wrote as one more argument. A run that created
+`subscribe_auth_events_test.dart` and added stubs to `sign_out_test.dart` starts
+this:
 
 ```bash
-dart run spec_test:format_spec_tests /repo/test/spec/session/sign_out_test.dart
+dart run spec_test:format_spec_tests \
+  /repo/packages/supabase_auth/test/spec/session/sign_out_test.dart \
+  /repo/packages/supabase_auth/test/spec/session/subscribe_auth_events_test.dart
 ```
+
+- **The arguments:** the program and the arguments that `command` lists, then
+  one absolute path for each file, each its own argument. Nothing else: no flag,
+  no `--`, nothing on the standard input. With no shell, a path with a space in
+  it is still one argument.
+- **The files:** the files the run created or changed, and no other. A run that
+  writes nothing does not start the program.
+- **The runs:** one, unless the paths make the command line longer than Windows
+  takes. Then sync splits the paths over runs, one after the other.
+- **The folder:** the program runs in the folder of the config file.
+- **The output:** sync does not read the standard output. The program exits
+  with 0. Any other exit code fails the run, and what it wrote to its standard
+  error is shown as the reason.
+
+So a formatter program reads its arguments as a list of paths, and rewrites each
+file in place. In Dart, with `format` standing for the SDK's own rules:
+
+```dart
+import 'dart:io';
+
+void main(List<String> paths) {
+  for (final path in paths) {
+    final file = File(path);
+    file.writeAsStringSync(format(file.readAsStringSync()));
+  }
+}
+```
+
+A tool that takes its own options before the paths can be the command as it is:
+`[swift-format, format, --in-place]` starts
+`swift-format format --in-place <path> <path>`.
 
 The formatter may change any line, as long as sync reads each file as before.
 Sync reads every file back through the reader, and fails the run when it does
@@ -666,10 +699,8 @@ not:
   that line can wrap onto the lines below it.
 - The file has as many lines with `spec-tests-insert:` as sync wrote.
 
-A run the formatter fails, or a file it broke, fails the run. The files keep
-what the formatter wrote, so its diff shows what it changed. The program exits
-with 0. Any other exit code fails the run, with what it wrote to its standard
-error as the reason.
+A file the formatter broke fails the run. The files keep what the formatter
+wrote, so its diff shows what it changed.
 
 A formatter that only formats can be the SDK's own tool, such as
 `[swift-format, format, --in-place]` or `[ruff, format]`. A lint that wants more
