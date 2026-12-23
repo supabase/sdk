@@ -115,7 +115,9 @@ closed: a set fixed by Postgres, by a standard, or by a status with fixed
 states, such as the change events of Postgres changes or the status of an MFA
 factor. The spec of the feature states which service values are closed, so every
 SDK makes the same choice. A type that the SDK produces itself can be closed
-too, such as its auth state events.
+too, such as its auth state events. So can values that the user defines in their
+own schema, such as Postgres enums in types generated from that schema: the user
+changes the schema and regenerates the types together.
 
 Example: the service adds a new factor type to the list of a user's MFA factors.
 An SDK that knows only `totp` and `phone` still decodes the list. The new factor
