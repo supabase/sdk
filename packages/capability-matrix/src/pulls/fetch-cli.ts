@@ -6,24 +6,33 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { classifyPulls } from "./classify.js";
-import type { TeamMember } from "./classify.js";
+import type { Team, TeamMember } from "./classify.js";
 import { fetchOpenPullRequests } from "./github.js";
 
 const REPO = "supabase/sdk";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-export function parseTeam(source: string): TeamMember[] {
-  const team = parse(source) as { members?: unknown };
-  if (!Array.isArray(team?.members)) {
+export function parseTeam(source: string): Team {
+  const team = parse(source) as { githubTeam?: unknown; members?: unknown };
+  if (typeof team?.githubTeam !== "string") {
+    throw new Error("team.yaml has no githubTeam");
+  }
+  if (!Array.isArray(team.members)) {
     throw new Error("team.yaml has no members list");
   }
-  return team.members.map((member: Partial<TeamMember>, index: number) => {
-    if (typeof member?.github !== "string" || typeof member.name !== "string") {
-      throw new Error(`team.yaml member ${index + 1} needs github and name`);
-    }
-    return { github: member.github, name: member.name };
-  });
+  const members = team.members.map(
+    (member: Partial<TeamMember>, index: number) => {
+      if (
+        typeof member?.github !== "string" ||
+        typeof member.name !== "string"
+      ) {
+        throw new Error(`team.yaml member ${index + 1} needs github and name`);
+      }
+      return { github: member.github, name: member.name };
+    },
+  );
+  return { githubTeam: team.githubTeam, members };
 }
 
 async function main(): Promise<void> {

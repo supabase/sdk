@@ -27,6 +27,7 @@ function pullList(
     .filter((pull) => pull !== undefined)
     .map((pull) => {
       const meta = [`@${pull.author}`, age(pull.createdAt, now)];
+      if (pull.changesRequested) meta.push("changes requested");
       if (pull.unresolvedThreads > 0) {
         meta.push(threads(pull.unresolvedThreads));
       }
@@ -65,11 +66,19 @@ function section(
 }
 
 function memberDetails(
+  file: PullsFile,
   pulls: Map<number, PullSummary>,
   member: MemberQueue | undefined,
   now: number,
 ): HTMLElement {
   if (!member) return el("div", { id: "member-details" });
+  const teamRequests =
+    member.toReviewAsTeam.length === 0
+      ? []
+      : [
+          el("h4", {}, `Requested from @${file.githubTeam}`),
+          pullList(pulls, member.toReviewAsTeam, now, ""),
+        ];
   return el(
     "div",
     { id: "member-details" },
@@ -85,8 +94,11 @@ function memberDetails(
       pulls,
       member.toReview,
       now,
-      "No pull requests waiting on their review.",
+      teamRequests.length === 0
+        ? "No pull requests waiting on their review."
+        : "No pull requests that request them by name.",
     ),
+    ...teamRequests,
   );
 }
 
@@ -115,9 +127,9 @@ function memberSection(
 
   const container = section(
     "Team member",
-    "What one person needs to do: comments to address on their own pull requests first, then pull requests waiting on their review.",
+    "What one person needs to do: comments to address on their own pull requests first, then pull requests waiting on their review, with the ones that request them by name above the ones that request their team.",
     select,
-    memberDetails(pulls, find(selected), now),
+    memberDetails(file, pulls, find(selected), now),
   );
 
   select.addEventListener("change", () => {
@@ -127,7 +139,7 @@ function memberSection(
     history.replaceState(null, "", url);
     container
       .querySelector("#member-details")!
-      .replaceWith(memberDetails(pulls, find(select.value), now));
+      .replaceWith(memberDetails(file, pulls, find(select.value), now));
   });
   return container;
 }
@@ -138,7 +150,7 @@ function render(root: HTMLElement, file: PullsFile): void {
   root.replaceChildren(
     section(
       "Needs the author's attention",
-      "Reviewed pull requests with unresolved review threads.",
+      "Reviewed pull requests with unresolved review threads, or with changes requested by a reviewer who has not been asked to review again.",
       pullList(pulls, file.needsAuthor, now, "None."),
     ),
     section(

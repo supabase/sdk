@@ -43,42 +43,65 @@ describe("toPullRequest", () => {
           nodes: [
             {
               state: "COMMENTED",
+              submittedAt: "2026-12-02T00:00:00Z",
               author: { __typename: "Bot", login: "coderabbitai" },
             },
-            { state: "APPROVED", author: { __typename: "User", login: "bob" } },
+            {
+              state: "APPROVED",
+              submittedAt: "2026-12-03T00:00:00Z",
+              author: { __typename: "User", login: "bob" },
+            },
           ],
         },
       }),
     );
     expect(pull.reviews).toEqual([
-      { author: "coderabbitai", isBot: true, state: "COMMENTED" },
-      { author: "bob", isBot: false, state: "APPROVED" },
+      {
+        author: "coderabbitai",
+        isBot: true,
+        state: "COMMENTED",
+        submittedAt: "2026-12-02T00:00:00Z",
+      },
+      {
+        author: "bob",
+        isBot: false,
+        state: "APPROVED",
+        submittedAt: "2026-12-03T00:00:00Z",
+      },
     ]);
   });
 
-  it("keeps requested people and drops removed requests and teams", () => {
+  it("keeps the latest of each request and drops removed ones", () => {
+    const requested = (
+      reviewer: { login?: string; slug?: string },
+      createdAt: string,
+    ) => ({
+      __typename: "ReviewRequestedEvent" as const,
+      createdAt,
+      requestedReviewer: reviewer,
+    });
     const pull = toPullRequest(
       node({
         timelineItems: {
           nodes: [
-            {
-              __typename: "ReviewRequestedEvent",
-              requestedReviewer: { login: "bob" },
-            },
-            {
-              __typename: "ReviewRequestedEvent",
-              requestedReviewer: { login: "carol" },
-            },
-            { __typename: "ReviewRequestedEvent", requestedReviewer: {} },
+            requested({ login: "bob" }, "2026-12-02T00:00:00Z"),
+            requested({ login: "carol" }, "2026-12-02T00:00:00Z"),
+            requested({ slug: "sdk" }, "2026-12-02T00:00:00Z"),
+            requested({}, "2026-12-02T00:00:00Z"),
             {
               __typename: "ReviewRequestRemovedEvent",
+              createdAt: "2026-12-03T00:00:00Z",
               requestedReviewer: { login: "carol" },
             },
+            requested({ login: "bob" }, "2026-12-04T00:00:00Z"),
           ],
         },
       }),
     );
-    expect(pull.requestedReviewers).toEqual(["bob"]);
+    expect(pull.requests).toEqual([
+      { reviewer: "bob", isTeam: false, requestedAt: "2026-12-04T00:00:00Z" },
+      { reviewer: "sdk", isTeam: true, requestedAt: "2026-12-02T00:00:00Z" },
+    ]);
   });
 
   it("names deleted accounts ghost", () => {
@@ -134,20 +157,31 @@ describe("fetchOpenPullRequests", () => {
 });
 
 describe("parseTeam", () => {
+  it("rejects a list without its GitHub team", () => {
+    expect(() => parseTeam("members: []\n")).toThrow(
+      "team.yaml has no githubTeam",
+    );
+  });
+
   it("reads the committed team list", () => {
     const source = readFileSync(join(import.meta.dir, "../team.yaml"), "utf8");
-    expect(parseTeam(source).length).toBeGreaterThan(0);
+    expect(parseTeam(source).members.length).toBeGreaterThan(0);
   });
 
   it("reads the members", () => {
-    expect(parseTeam("members:\n  - github: alice\n    name: Alice\n")).toEqual(
-      [{ github: "alice", name: "Alice" }],
-    );
+    expect(
+      parseTeam(
+        "githubTeam: sdk\nmembers:\n  - github: alice\n    name: Alice\n",
+      ),
+    ).toEqual({
+      githubTeam: "sdk",
+      members: [{ github: "alice", name: "Alice" }],
+    });
   });
 
   it("rejects a member without a login", () => {
-    expect(() => parseTeam("members:\n  - name: Alice\n")).toThrow(
-      "team.yaml member 1 needs github and name",
-    );
+    expect(() =>
+      parseTeam("githubTeam: sdk\nmembers:\n  - name: Alice\n"),
+    ).toThrow("team.yaml member 1 needs github and name");
   });
 });

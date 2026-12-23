@@ -7,6 +7,8 @@ export interface PullSummary {
   author: string;
   createdAt: string;
   unresolvedThreads: number;
+  /** A reviewer requested changes and has not been asked to review again. */
+  changesRequested: boolean;
 }
 
 export interface MemberQueue {
@@ -14,13 +16,16 @@ export interface MemberQueue {
   name: string;
   /** Pull requests they authored that need the author's attention. */
   toAddress: number[];
-  /** Pull requests they were requested to review and that wait on a review. */
+  /** Pull requests that request their review by name. */
   toReview: number[];
+  /** Pull requests that only request a review from the team. */
+  toReviewAsTeam: number[];
 }
 
 export interface PullsFile {
   version: 1;
   repo: string;
+  githubTeam: string;
   generatedAt: string;
   pulls: PullSummary[];
   needsAuthor: number[];

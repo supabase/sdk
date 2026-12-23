@@ -263,10 +263,10 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   safe, and exports `history.json` for the History page. It also writes
   `pulls.json` for the Pull requests page (`bun run pulls`, `src/pulls/`): the
   open supabase/sdk pull requests that need their author or a requested
-  reviewer, with the dropdown's people in `team.yaml`. The history and pull
-  request steps warn instead of failing, so the matrix deploys even when
-  Supabase or GitHub is down. Every page shares the menu bar of
-  `generate-site.ts`
+  reviewer, with the dropdown's people and the GitHub team whose review requests
+  go to all of them in `team.yaml`. The history and pull request steps warn
+  instead of failing, so the matrix deploys even when Supabase or GitHub is
+  down. Every page shares the menu bar of `generate-site.ts`
 - `release.yml` — release-please for capability-matrix; postgrest-typegen,
   typegen and spec-test-sync run release-please from their own workflows, so
   four components are released in total. The repo root is deliberately not

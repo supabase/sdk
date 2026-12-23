@@ -1,4 +1,4 @@
-import type { PullRequest, ReviewState } from "./classify.js";
+import type { PullRequest, ReviewRequest, ReviewState } from "./classify.js";
 
 const QUERY = `
 query ($owner: String!, $name: String!, $cursor: String) {
@@ -13,7 +13,7 @@ query ($owner: String!, $name: String!, $cursor: String) {
         createdAt
         author { login }
         reviews(last: 100) {
-          nodes { state author { __typename login } }
+          nodes { state submittedAt author { __typename login } }
         }
         reviewThreads(last: 100) {
           nodes { isResolved }
@@ -21,13 +21,18 @@ query ($owner: String!, $name: String!, $cursor: String) {
         timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
             __typename
-            ... on ReviewRequestedEvent { requestedReviewer { ... on User { login } } }
-            ... on ReviewRequestRemovedEvent { requestedReviewer { ... on User { login } } }
+            ... on ReviewRequestedEvent { createdAt requestedReviewer { ...Reviewer } }
+            ... on ReviewRequestRemovedEvent { createdAt requestedReviewer { ...Reviewer } }
           }
         }
       }
     }
   }
+}
+
+fragment Reviewer on RequestedReviewer {
+  ... on User { login }
+  ... on Team { slug }
 }`;
 
 interface Actor {
@@ -37,7 +42,8 @@ interface Actor {
 
 interface ReviewRequestEvent {
   __typename: "ReviewRequestedEvent" | "ReviewRequestRemovedEvent";
-  requestedReviewer: { login?: string } | null;
+  createdAt: string;
+  requestedReviewer: { login?: string; slug?: string } | null;
 }
 
 export interface PullRequestNode {
@@ -47,7 +53,13 @@ export interface PullRequestNode {
   isDraft: boolean;
   createdAt: string;
   author: Actor | null;
-  reviews: { nodes: { state: ReviewState; author: Actor | null }[] };
+  reviews: {
+    nodes: {
+      state: ReviewState;
+      submittedAt: string | null;
+      author: Actor | null;
+    }[];
+  };
   reviewThreads: { nodes: { isResolved: boolean }[] };
   timelineItems: { nodes: ReviewRequestEvent[] };
 }
@@ -66,16 +78,24 @@ interface QueryResponse {
 
 const GHOST = "ghost";
 
-/** Only people count as requested reviewers; team requests are ignored. */
-function requestedReviewers(events: ReviewRequestEvent[]): string[] {
-  const requested = new Set<string>();
+function reviewRequests(events: ReviewRequestEvent[]): ReviewRequest[] {
+  const requests = new Map<string, ReviewRequest>();
   for (const event of events) {
-    const login = event.requestedReviewer?.login;
-    if (!login) continue;
-    if (event.__typename === "ReviewRequestedEvent") requested.add(login);
-    else requested.delete(login);
+    const { login, slug } = event.requestedReviewer ?? {};
+    const reviewer = login ?? slug;
+    if (!reviewer) continue;
+    const key = `${slug ? "team" : "user"}:${reviewer.toLowerCase()}`;
+    if (event.__typename === "ReviewRequestedEvent") {
+      requests.set(key, {
+        reviewer,
+        isTeam: slug !== undefined,
+        requestedAt: event.createdAt,
+      });
+    } else {
+      requests.delete(key);
+    }
   }
-  return [...requested];
+  return [...requests.values()];
 }
 
 export function toPullRequest(node: PullRequestNode): PullRequest {
@@ -90,11 +110,12 @@ export function toPullRequest(node: PullRequestNode): PullRequest {
       author: review.author?.login ?? GHOST,
       isBot: review.author?.__typename === "Bot",
       state: review.state,
+      submittedAt: review.submittedAt ?? "",
     })),
     unresolvedThreads: node.reviewThreads.nodes.filter(
       (thread) => !thread.isResolved,
     ).length,
-    requestedReviewers: requestedReviewers(node.timelineItems.nodes),
+    requests: reviewRequests(node.timelineItems.nodes),
   };
 }
 

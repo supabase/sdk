@@ -234,11 +234,13 @@ bun --env-file=.env.history run history:export
 
 The Pull requests page (`site/pulls.html`) lists the open, non-draft pull
 requests of supabase/sdk that need attention: reviewed ones with unresolved
-review threads, ones nobody but the author has reviewed, and, for a member of
-the team in `team.yaml`, their own pull requests with unresolved threads and the
-ones waiting on their review. A review by a bot counts as a review, but only a
-human approval counts as an approval. Only review requests to people count, not
-to teams. The GitHub GraphQL API needs a token:
+review threads or with changes requested by a reviewer who has not been asked to
+review again, ones nobody but the author has reviewed, and, for a member of the
+team in `team.yaml`, their own pull requests that need them and the ones waiting
+on their review. A review request to the `githubTeam` of `team.yaml` goes to
+every member, listed below the requests that name them. A review by a bot counts
+as a review, but only a human approval counts as an approval. The GitHub GraphQL
+API needs a token:
 
 ```bash
 GITHUB_TOKEN=$(gh auth token) bun run pulls # write site/pulls.json

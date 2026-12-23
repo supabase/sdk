@@ -794,6 +794,7 @@ ${BASE_CSS}
     .pulls-section { margin-top: 1.75rem; }
     .pulls-section h2 { font-size: 1.05rem; font-weight: 700; }
     .pulls-section h3 { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-top: 1.25rem; }
+    .pulls-section h4 { font-size: 0.75rem; font-weight: 600; color: #64748b; margin-top: 0.75rem; }
     .pulls-desc { font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem; }
     .pulls-empty { font-size: 0.85rem; color: #64748b; margin-top: 0.5rem; }
     .pull-list { list-style: none; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; margin-top: 0.5rem; }
