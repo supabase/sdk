@@ -1,6 +1,6 @@
 {
   "name": "@supabase/sdk-spec-test-sync",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Keeps the spec tests of an SDK in line with the capability specs: creates the test files and adds the stubs of new tests, through the SDK's own generator and reader",
   "keywords": [
     "spec-tests",
