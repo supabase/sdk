@@ -440,10 +440,11 @@ reach the SDKs in a release of the capability matrix. release-please hides
 `docs` commits, so a spec change typed `docs` releases nothing. Type it by what
 it does to the tests:
 
-- `feat`: the spec adds a requirement or a test: a new spec file, a new
-  scenario, a new row in an `Examples` table.
-- `fix`: the spec is corrected without changing what its tests require: a wrong
-  or ambiguous sentence, a typo, a detail that was missing.
+- `feat`: the spec asks SDKs for new behavior: a new spec file, or a scenario
+  for something the method did not do before.
+- `fix`: the spec corrects behavior SDKs already have, or clarifies the spec: a
+  scenario or an `Examples` row that pins down a bug, a wrong or ambiguous
+  sentence, a typo, a detail that was missing.
 - `!` after either type: the change is breaking, which means an SDK that passed
   before can fail now. That is the case when an id goes into
   [`retired-tests.yaml`](./packages/capability-matrix/specs/retired-tests.yaml)

@@ -380,9 +380,9 @@ Conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`,
 (`fix(postgrest-typegen)`), and absent for anything outside a package. A new
 capability and its spec go in one `feat` commit. A spec on its own is never
 `docs`, because the tests in it are what every SDK implements and a change has
-to be released: it is `feat` when it adds a requirement or a test, and `fix`
-when it corrects one without changing what a test requires. Use `feat(<area>)!:`
-or `fix(<area>)!:` for breaking changes, meaning an SDK that passed before can
-fail now: a test id goes into `specs/retired-tests.yaml`, or a feature ID is
-renamed (which also affects all SDK compliance files referencing it). See "Spec
-changes" in `CONTRIBUTING.md`.
+to be released: it is `feat` when it asks SDKs for new behavior, and `fix` when
+it corrects behavior SDKs already have or clarifies the spec, including a new
+test that pins down a bug. Use `feat(<area>)!:` or `fix(<area>)!:` for breaking
+changes, meaning an SDK that passed before can fail now: a test id goes into
+`specs/retired-tests.yaml`, or a feature ID is renamed (which also affects all
+SDK compliance files referencing it). See "Spec changes" in `CONTRIBUTING.md`.
