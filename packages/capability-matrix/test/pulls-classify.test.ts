@@ -189,6 +189,22 @@ describe("classifyPulls", () => {
     expect(member([approved], "bob").toReview).toEqual([]);
   });
 
+  it("lists a pull request for someone asked to review after an approval", () => {
+    const askedAgain = pull({
+      reviews: [review("bob", "APPROVED")],
+      requests: [request("bob", "2026-12-06T00:00:00Z"), request("carol")],
+    });
+    const file = classify([askedAgain]);
+    expect(member([askedAgain], "bob").toReview).toEqual([askedAgain.number]);
+    expect(
+      classifyPulls("supabase/sdk", "", [askedAgain], {
+        githubTeam: "sdk",
+        members: [{ github: "carol", name: "Carol" }],
+      }).members[0].toReview,
+    ).toEqual([]);
+    expect(file.needsAuthor).toEqual([]);
+  });
+
   it("does not treat a bot approval as approved", () => {
     const botApproved = pull({
       reviews: [review("copilot", "APPROVED", { isBot: true })],

@@ -75,24 +75,35 @@ function isApproved(pull: PullRequest): boolean {
   return states.includes("APPROVED") && !states.includes("CHANGES_REQUESTED");
 }
 
-/**
- * A change request whose reviewer has not been asked to review again since,
- * by name or, for a member of the team, through the team.
- */
+/** The requests that ask this person to review, by name or through the team. */
+function requestsFor(
+  pull: PullRequest,
+  login: string,
+  team: Team,
+): ReviewRequest[] {
+  const inTeam = team.members.some((member) => sameLogin(member.github, login));
+  return pull.requests.filter((request) =>
+    request.isTeam
+      ? inTeam && sameLogin(request.reviewer, team.githubTeam)
+      : sameLogin(request.reviewer, login),
+  );
+}
+
+const latestRequest = (requests: ReviewRequest[]) =>
+  requests.reduce(
+    (latest, request) =>
+      request.requestedAt > latest ? request.requestedAt : latest,
+    "",
+  );
+
+/** A change request whose reviewer has not been asked to review again since. */
 function hasOpenChangeRequest(pull: PullRequest, team: Team): boolean {
-  return [...verdicts(pull).values()].some((review) => {
-    if (review.state !== "CHANGES_REQUESTED") return false;
-    const inTeam = team.members.some((member) =>
-      sameLogin(member.github, review.author),
-    );
-    return !pull.requests.some(
-      (request) =>
-        request.requestedAt > review.submittedAt &&
-        (request.isTeam
-          ? inTeam && sameLogin(request.reviewer, team.githubTeam)
-          : sameLogin(request.reviewer, review.author)),
-    );
-  });
+  return [...verdicts(pull).values()].some(
+    (review) =>
+      review.state === "CHANGES_REQUESTED" &&
+      latestRequest(requestsFor(pull, review.author, team)) <=
+        review.submittedAt,
+  );
 }
 
 function needsAuthor(pull: PullRequest, team: Team): boolean {
@@ -102,27 +113,32 @@ function needsAuthor(pull: PullRequest, team: Team): boolean {
   );
 }
 
+/** An approval given after the person was last asked to review settles it. */
 function waitsOnReviewFrom(
   pull: PullRequest,
   login: string,
   team: Team,
 ): boolean {
-  return (
-    !sameLogin(pull.author, login) &&
-    !needsAuthor(pull, team) &&
-    !isApproved(pull) &&
-    verdicts(pull).get(login.toLowerCase())?.state !== "APPROVED"
+  const requests = requestsFor(pull, login, team);
+  if (
+    requests.length === 0 ||
+    sameLogin(pull.author, login) ||
+    needsAuthor(pull, team)
+  ) {
+    return false;
+  }
+  const requestedAt = latestRequest(requests);
+  const approvals = [...verdicts(pull).values()].filter(
+    (review) =>
+      review.state === "APPROVED" &&
+      (isApproved(pull) || sameLogin(review.author, login)),
   );
+  return !approvals.some((review) => review.submittedAt > requestedAt);
 }
 
 const requestsPerson = (pull: PullRequest, login: string) =>
   pull.requests.some(
     (request) => !request.isTeam && sameLogin(request.reviewer, login),
-  );
-
-const requestsTeam = (pull: PullRequest, slug: string) =>
-  pull.requests.some(
-    (request) => request.isTeam && sameLogin(request.reviewer, slug),
   );
 
 export function classifyPulls(
@@ -140,10 +156,7 @@ export function classifyPulls(
       waitsOnReviewFrom(pull, github, team),
     );
     const direct = waiting.filter((pull) => requestsPerson(pull, github));
-    const viaTeam = waiting.filter(
-      (pull) =>
-        !requestsPerson(pull, github) && requestsTeam(pull, team.githubTeam),
-    );
+    const viaTeam = waiting.filter((pull) => !requestsPerson(pull, github));
     return {
       login: github,
       name,
