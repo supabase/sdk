@@ -9,6 +9,8 @@ import { check, type CheckResult } from "./check.ts";
 import { generatorOf } from "./command-generator.ts";
 import type { Config } from "./config.ts";
 import { SyncError } from "./errors.ts";
+import { type CommandFormatter, formattingProblems } from "./formatter.ts";
+import { batches, type Program, runProgram } from "./program.ts";
 import { loadSpecs, type SpecCheckout } from "./spec.ts";
 import {
   sync,
@@ -97,28 +99,77 @@ function withReader<Result>(
 }
 
 /**
- * Syncs the spec tests of an SDK with the specs of `checkout`, and writes the
- * test files that changed. Everything that touches the file system happens
- * here; `sync` itself is pure, and so are a generator that is a class and a
- * reader that is a function. One that is a program is run from here.
- * `directory` is what the paths in the config are relative to: the folder of
- * the config file.
+ * Runs the formatter of the config on the files sync wrote, and reads each one
+ * back. The formatter may change their layout, and nothing that sync reads.
+ * The files keep what the formatter wrote, so a failure shows it in the diff.
+ *
+ * @throws SyncError when the formatter fails, or changes what sync reads.
+ */
+function format(
+  formatter: CommandFormatter,
+  directory: string,
+  written: readonly SyncedFile[],
+  reader: TestFileReader,
+): Map<string, string> {
+  const program: Program = {
+    role: "formatter",
+    command: formatter.command,
+    directory,
+  };
+  for (const batch of batches(written.map((file) => file.path))) {
+    runProgram(program, batch);
+  }
+  const problems: string[] = [];
+  const formatted = new Map<string, string>();
+  for (const file of written) {
+    if (!existsSync(file.path)) {
+      problems.push(`The formatter removes ${file.path}`);
+      continue;
+    }
+    const text = readFileSync(file.path, "utf8");
+    problems.push(
+      ...formattingProblems(file.content, text, file.path, reader.read),
+    );
+    formatted.set(file.path, text);
+  }
+  if (problems.length > 0) {
+    throw new SyncError(
+      "The formatter changes what sync reads in the test files",
+      problems,
+    );
+  }
+  return formatted;
+}
+
+/**
+ * Syncs the spec tests of an SDK with the specs of `checkout`, writes the
+ * test files that changed, and runs the formatter of the config on them.
+ * Everything that touches the file system happens here; `sync` itself is
+ * pure, and so are a generator that is a class and a reader that is a
+ * function. One that is a program is run from here. `directory` is what the
+ * paths in the config are relative to: the folder of the config file.
  */
 export function runSync(
   config: Config,
   directory: string,
   checkout: SpecCheckout,
 ): SyncedFile[] {
-  const files = withReader(config, directory, (reader) =>
-    sync(readInput(config, directory, checkout, reader)),
-  );
-  for (const file of files) {
-    if (file.change !== "unchanged") {
+  return withReader(config, directory, (reader) => {
+    const files = sync(readInput(config, directory, checkout, reader));
+    const written = files.filter((file) => file.change !== "unchanged");
+    for (const file of written) {
       mkdirSync(dirname(file.path), { recursive: true });
       writeFileSync(file.path, file.content);
     }
-  }
-  return files;
+    if (config.formatter === undefined || written.length === 0) {
+      return files;
+    }
+    const formatted = format(config.formatter, directory, written, reader);
+    return files.map((file) => ({
+      ...file,
+      content: formatted.get(file.path) ?? file.content,
+    }));
+  });
 }
 
 /**

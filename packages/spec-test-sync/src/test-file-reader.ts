@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { SyncError } from "./errors.ts";
-import { type Program, runProgram, shown } from "./program.ts";
+import { batches, type Program, runProgram, shown } from "./program.ts";
 import type {
   CommandReader,
   FoundTest,
@@ -26,34 +26,8 @@ export interface TestFileReader {
 const STATES = ["implemented", "not_implemented", "not_applicable", "pending"];
 const BACKENDS = ["stack", "mock"];
 
-/**
- * How long the arguments of one run of a program get. Windows takes a command
- * line of 32,767 characters, and the program and its own arguments need room.
- */
-const MAX_ARGUMENTS_LENGTH = 30_000;
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** `paths`, split so that no run gets more arguments than it can take. */
-function batches(paths: readonly string[]): string[][] {
-  const all: string[][] = [];
-  let batch: string[] = [];
-  let length = 0;
-  for (const path of paths) {
-    if (batch.length > 0 && length + path.length + 1 > MAX_ARGUMENTS_LENGTH) {
-      all.push(batch);
-      batch = [];
-      length = 0;
-    }
-    batch.push(path);
-    length += path.length + 1;
-  }
-  if (batch.length > 0) {
-    all.push(batch);
-  }
-  return all;
-}
 
 /** The test a program printed, or what is wrong with it. */
 function parseTest(test: unknown, where: string): FoundTest | string {

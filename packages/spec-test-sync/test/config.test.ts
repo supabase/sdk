@@ -120,6 +120,29 @@ describe("parseConfig", () => {
     ]);
   });
 
+  test("accepts a formatter that is a program", () => {
+    const withFormatter = {
+      ...config,
+      formatter: { command: ["dart", "run", "spec_test:format_spec_tests"] },
+    };
+    expect(parseConfig(withFormatter)).toBe(withFormatter);
+  });
+
+  test.each([
+    [
+      { command: [] },
+      "formatter.command must list the program and its arguments, each as text",
+    ],
+    [{ command: ["dart"], paths: [] }, "formatter.paths is not a known option"],
+    [
+      ["dart", "format"],
+      "formatter must be an object with the command of a program",
+    ],
+    [() => "", "formatter must be an object with the command of a program"],
+  ])("rejects the formatter %p", (formatter, problem) => {
+    expect(problemsOf({ ...config, formatter })).toEqual([problem]);
+  });
+
   test("rejects an output that is not a map", () => {
     expect(problemsOf({ ...config, output: "../../Tests" })).toEqual([
       "output must map capability areas to folders",

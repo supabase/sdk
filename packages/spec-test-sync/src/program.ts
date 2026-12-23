@@ -7,10 +7,16 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 /** The most lines of a program's standard error that a failure shows. */
 const MAX_ERROR_LINES = 20;
 
-/** A program of an SDK that a run starts: its reader or its generator. */
+/**
+ * How long the arguments of one run of a program get. Windows takes a command
+ * line of 32,767 characters, and the program and its own arguments need room.
+ */
+const MAX_ARGUMENTS_LENGTH = 30_000;
+
+/** A program of an SDK that a run starts: its reader, generator or formatter. */
 export interface Program {
   /** What the program is for the SDK. A message names it. */
-  readonly role: "reader" | "generator";
+  readonly role: "reader" | "generator" | "formatter";
   /** The program, and its first arguments. */
   readonly command: readonly string[];
   /** The folder the program runs in: the folder of the config file. */
@@ -34,6 +40,26 @@ export type Spawn = (
   readonly stdout: string;
   readonly stderr: string;
 };
+
+/** `paths`, split so that no run gets more arguments than it can take. */
+export function batches(paths: readonly string[]): string[][] {
+  const all: string[][] = [];
+  let batch: string[] = [];
+  let length = 0;
+  for (const path of paths) {
+    if (batch.length > 0 && length + path.length + 1 > MAX_ARGUMENTS_LENGTH) {
+      all.push(batch);
+      batch = [];
+      length = 0;
+    }
+    batch.push(path);
+    length += path.length + 1;
+  }
+  if (batch.length > 0) {
+    all.push(batch);
+  }
+  return all;
+}
 
 /** The command of a program, as a message shows it. */
 export const shown = (program: Program): string =>
