@@ -798,7 +798,7 @@ ${BASE_CSS}
     .pulls-desc { font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem; }
     .pulls-empty { font-size: 0.85rem; color: #64748b; margin-top: 0.5rem; }
     .pull-list { list-style: none; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; margin-top: 0.5rem; }
-    .pull { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.6rem 1rem; }
+    .pull { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.6rem 1rem; }
     .pull + .pull { border-top: 1px solid #f1f5f9; }
     .pull-title { font-weight: 500; }
     .pull-title:hover { color: #16a34a; text-decoration: underline; }
@@ -807,7 +807,7 @@ ${BASE_CSS}
     .abandoned, .abandoned .pull-number { color: #dc2626; }
     .pulls-legend { font-size: 0.8rem; color: #64748b; margin-top: 1.25rem; }
     .pulls-legend span { font-weight: 600; }
-    .pull-meta { font-size: 0.75rem; color: #64748b; white-space: nowrap; }
+    .pull-meta { font-size: 0.75rem; color: #64748b; }
     #member-select { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; }
     #member-select:focus-visible { outline: 2px solid #3ECF8E; outline-offset: 1px; }
 
