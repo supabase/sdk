@@ -190,7 +190,7 @@ if (mode === "--text") {
  * `formatter.log`, next to itself.
  */
 export const EXAMPLE_FORMATTER_PROGRAM = `
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const mode = args.find((arg) => arg.startsWith("--"));
@@ -204,6 +204,14 @@ if (mode === "--fail") {
 for (const path of paths) {
   if (mode === "--remove") {
     rmSync(path);
+    continue;
+  }
+  if (mode === "--dir") {
+    if (path.endsWith("sign_out.test")) {
+      rmSync(path);
+      mkdirSync(path);
+      writeFileSync(path + "/inside", "");
+    }
     continue;
   }
   const text = readFileSync(path, "utf8");

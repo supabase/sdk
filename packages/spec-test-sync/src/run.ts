@@ -104,6 +104,43 @@ function withReader<Result>(
   }
 }
 
+/** The reason of a failure, as a message shows it. */
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * Puts each file back as it was before the run, `undefined` for one that was
+ * not there, after `error` failed the run. Each file is tried, whatever
+ * happens to the others. Returns what to throw: `error` itself when every file
+ * is back, or else `error` with the files that are not.
+ */
+function putBack(
+  before: ReadonlyMap<string, string | undefined>,
+  error: unknown,
+): unknown {
+  const failed: string[] = [];
+  for (const [path, text] of before) {
+    try {
+      if (text === undefined) {
+        rmSync(path, { force: true });
+      } else {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      }
+    } catch (cause) {
+      failed.push(
+        `Cannot put back ${path} as it was before the run: ${reasonOf(cause)}`,
+      );
+    }
+  }
+  if (failed.length === 0) {
+    return error;
+  }
+  return error instanceof SyncError
+    ? new SyncError(error.summary, [...error.problems, ...failed])
+    : new AggregateError([error], [reasonOf(error), ...failed].join("\n"));
+}
+
 /**
  * Runs the formatter of the config on the files sync wrote, and reads each one
  * back. The formatter may change their layout, and nothing that sync reads.
@@ -131,7 +168,15 @@ function format(
       problems.push(`The formatter removes ${file.path}`);
       continue;
     }
-    const text = readFileSync(file.path, "utf8");
+    let text: string;
+    try {
+      text = readFileSync(file.path, "utf8");
+    } catch (error) {
+      problems.push(
+        `The formatter leaves ${file.path} unreadable: ${reasonOf(error)}`,
+      );
+      continue;
+    }
     problems.push(
       ...formattingProblems(file.content, text, file.path, reader.read),
     );
@@ -162,21 +207,21 @@ export function runSync(
   return withReader(config, directory, (reader) => {
     const files = sync(readInput(config, directory, checkout, reader));
     const written = files.filter((file) => file.change !== "unchanged");
-    // The text of each file before the run, `undefined` for a new one.
-    const before = new Map(
-      written.map((file) => [
-        file.path,
-        existsSync(file.path) ? readFileSync(file.path, "utf8") : undefined,
-      ]),
-    );
-    for (const file of written) {
-      mkdirSync(dirname(file.path), { recursive: true });
-      writeFileSync(file.path, file.content);
-    }
-    if (config.formatter === undefined || written.length === 0) {
-      return files;
-    }
+    // The text before the run of each file the run writes to, `undefined`
+    // for a new one. A file is in it from just before its write.
+    const before = new Map<string, string | undefined>();
     try {
+      for (const file of written) {
+        mkdirSync(dirname(file.path), { recursive: true });
+        before.set(
+          file.path,
+          existsSync(file.path) ? readFileSync(file.path, "utf8") : undefined,
+        );
+        writeFileSync(file.path, file.content);
+      }
+      if (config.formatter === undefined || written.length === 0) {
+        return files;
+      }
       const formatted = format(config.formatter, directory, written, reader);
       return files.map((file) => ({
         ...file,
@@ -184,15 +229,9 @@ export function runSync(
       }));
     } catch (error) {
       // A file left as sync wrote it reads as up to date, so the next run
-      // would not format it. Put every file back, and that run redoes both.
-      for (const [path, text] of before) {
-        if (text === undefined) {
-          rmSync(path, { force: true });
-        } else {
-          writeFileSync(path, text);
-        }
-      }
-      throw error;
+      // would not write or format it. Put every file back, and that run
+      // redoes both.
+      throw putBack(before, error);
     }
   });
 }

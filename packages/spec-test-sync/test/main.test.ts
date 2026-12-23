@@ -782,6 +782,36 @@ describe("spec-tests, with a formatter", () => {
     );
   });
 
+  test("puts back the files it wrote when a later write fails", async () => {
+    // A file where the folder of the second test file goes.
+    const root = sdkWithFormatter([], { "tests/spec/buckets": "a file\n" });
+
+    const failure = await run(["sync"], project(root)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    // Every file is back, so the error of the write is thrown as it is.
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(AggregateError);
+    expect(existsSync(join(root, TEST_FILE))).toBe(false);
+  });
+
+  test("puts back every file it can, and names the ones it cannot", async () => {
+    const root = sdkWithFormatter(["--dir"]);
+
+    const { code, stderr } = await run(["sync"], project(root));
+
+    expect(code).toBe(1);
+    expect(stderr).toContain(
+      `  - The formatter leaves ${join(root, TEST_FILE)} unreadable: `,
+    );
+    expect(stderr).toContain(
+      `  - Cannot put back ${join(root, TEST_FILE)} as it was before the run: `,
+    );
+    expect(existsSync(join(root, BUCKET_FILE))).toBe(false);
+  });
+
   test("fails when the formatter changes how the reader sees a test", async () => {
     const root = sdkWithFormatter(["--implement"]);
 
