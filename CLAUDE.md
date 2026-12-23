@@ -256,12 +256,17 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `src/commands/gen/types`, and the CLI build. A failure there means the CLI
   bump pull request needs a CLI change too
 - `capability-matrix-deploy-pages.yml` — Fetches all SDK compliance data,
-  rebuilds the site, and deploys to GitHub Pages (main push, daily cron, manual
+  rebuilds the site, and deploys to GitHub Pages (main push, hourly cron, manual
   dispatch). In between it records the day's matrix in the history database
   (Supabase project `vxkleeakxdhcblzofcvq`, variable `SDK_MATRIX_SUPABASE_URL`,
-  secret `SDK_MATRIX_SECRET_KEY`) and exports `history.json` for the History
-  page. Both history steps warn instead of failing, so the matrix deploys even
-  when Supabase is down
+  secret `SDK_MATRIX_SECRET_KEY`), which upserts per day so the hourly runs are
+  safe, and exports `history.json` for the History page. It also writes
+  `pulls.json` for the Pull requests page (`bun run pulls`, `src/pulls/`): the
+  open supabase/sdk pull requests that need their author or a requested
+  reviewer, with the dropdown's people in `team.yaml`. The history and pull
+  request steps warn instead of failing, so the matrix deploys even when
+  Supabase or GitHub is down. Every page shares the menu bar of
+  `generate-site.ts`
 - `release.yml` — release-please for capability-matrix; postgrest-typegen,
   typegen and spec-test-sync run release-please from their own workflows, so
   four components are released in total. The repo root is deliberately not

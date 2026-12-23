@@ -230,10 +230,24 @@ never writes to it:
 bun --env-file=.env.history run history:export
 ```
 
+### Pull requests
+
+The Pull requests page (`site/pulls.html`) lists the open, non-draft pull
+requests of supabase/sdk that need attention: reviewed ones with unresolved
+review threads, ones nobody but the author has reviewed, and, for a member of
+the team in `team.yaml`, their own pull requests with unresolved threads and the
+ones waiting on their review. A review by a bot counts as a review, but only a
+human approval counts as an approval. Only review requests to people count, not
+to teams. The GitHub GraphQL API needs a token:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) bun run pulls # write site/pulls.json
+```
+
 ## CI
 
 | Workflow                                 | Trigger                                            | What it does                                                                                                                                                                                                      |
 | ---------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `capability-matrix-validate.yml`         | push to `main`, PRs touching matrix files, nightly | Tier 1: schema, tests, typecheck, structural checks. Tier 2 (PRs + nightly): reference checks against GitHub.                                                                                                     |
 | `validate-sdk-compliance-<language>.yml` | `workflow_call` from SDK repos                     | One reusable workflow per language (`swift`, `javascript`, `python`, `dart`). Validates an SDK's `sdk-compliance.yaml`; checks either newly added symbols or the complete public API according to `api_coverage`. |
-| `capability-matrix-deploy-pages.yml`     | push to `main`, daily cron, `workflow_dispatch`    | Fetches all SDK compliance files, records the day in the history database, exports `history.json`, builds the site, deploys to GitHub Pages.                                                                      |
+| `capability-matrix-deploy-pages.yml`     | push to `main`, hourly cron, `workflow_dispatch`   | Fetches all SDK compliance files, records the day in the history database, exports `history.json`, fetches `pulls.json`, builds the site, deploys to GitHub Pages.                                                |

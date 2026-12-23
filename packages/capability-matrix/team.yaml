@@ -1,0 +1,17 @@
+# The people in the team member dropdown of the Pull requests page
+# (site/pulls.html), by GitHub login.
+members:
+  - github: spydon
+    name: Lukas Klingsbo
+  - github: grdsdev
+    name: Guilherme Souza
+  - github: cmelchior
+    name: Christian Melchior
+  - github: QuintinWillison
+    name: Quintin Willison
+  - github: Tr00d
+    name: Guillaume Faas
+  - github: mandarini
+    name: Katerina Skroumpelou
+  - github: avallete
+    name: Andrew Valleteau

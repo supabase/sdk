@@ -1,0 +1,153 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseTeam } from "../src/pulls/fetch-cli";
+import { fetchOpenPullRequests, toPullRequest } from "../src/pulls/github";
+import type { PullRequestNode } from "../src/pulls/github";
+
+function node(overrides: Partial<PullRequestNode> = {}): PullRequestNode {
+  return {
+    number: 1,
+    title: "A change",
+    url: "https://github.com/supabase/sdk/pull/1",
+    isDraft: false,
+    createdAt: "2026-12-01T00:00:00Z",
+    author: { login: "alice" },
+    reviews: { nodes: [] },
+    reviewThreads: { nodes: [] },
+    timelineItems: { nodes: [] },
+    ...overrides,
+  };
+}
+
+describe("toPullRequest", () => {
+  it("counts unresolved threads", () => {
+    const pull = toPullRequest(
+      node({
+        reviewThreads: {
+          nodes: [
+            { isResolved: true },
+            { isResolved: false },
+            { isResolved: false },
+          ],
+        },
+      }),
+    );
+    expect(pull.unresolvedThreads).toBe(2);
+  });
+
+  it("marks reviews by bots", () => {
+    const pull = toPullRequest(
+      node({
+        reviews: {
+          nodes: [
+            {
+              state: "COMMENTED",
+              author: { __typename: "Bot", login: "coderabbitai" },
+            },
+            { state: "APPROVED", author: { __typename: "User", login: "bob" } },
+          ],
+        },
+      }),
+    );
+    expect(pull.reviews).toEqual([
+      { author: "coderabbitai", isBot: true, state: "COMMENTED" },
+      { author: "bob", isBot: false, state: "APPROVED" },
+    ]);
+  });
+
+  it("keeps requested people and drops removed requests and teams", () => {
+    const pull = toPullRequest(
+      node({
+        timelineItems: {
+          nodes: [
+            {
+              __typename: "ReviewRequestedEvent",
+              requestedReviewer: { login: "bob" },
+            },
+            {
+              __typename: "ReviewRequestedEvent",
+              requestedReviewer: { login: "carol" },
+            },
+            { __typename: "ReviewRequestedEvent", requestedReviewer: {} },
+            {
+              __typename: "ReviewRequestRemovedEvent",
+              requestedReviewer: { login: "carol" },
+            },
+          ],
+        },
+      }),
+    );
+    expect(pull.requestedReviewers).toEqual(["bob"]);
+  });
+
+  it("names deleted accounts ghost", () => {
+    expect(toPullRequest(node({ author: null })).author).toBe("ghost");
+  });
+});
+
+describe("fetchOpenPullRequests", () => {
+  it("follows the pages", async () => {
+    const cursors: (string | null)[] = [];
+    const pages = [
+      { hasNextPage: true, endCursor: "page-2", nodes: [node({ number: 1 })] },
+      { hasNextPage: false, endCursor: null, nodes: [node({ number: 2 })] },
+    ];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      cursors.push(JSON.parse(init.body as string).variables.cursor);
+      const page = pages[cursors.length - 1];
+      return Response.json({
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: {
+                hasNextPage: page.hasNextPage,
+                endCursor: page.endCursor,
+              },
+              nodes: page.nodes,
+            },
+          },
+        },
+      });
+    }) as unknown as typeof fetch;
+    const pulls = await fetchOpenPullRequests(
+      "supabase/sdk",
+      "token",
+      fetchImpl,
+    );
+    expect(pulls.map((pull) => pull.number)).toEqual([1, 2]);
+    expect(cursors).toEqual([null, "page-2"]);
+  });
+
+  it("throws on GraphQL errors", async () => {
+    const fetchImpl = (async () =>
+      Response.json({
+        errors: [{ message: "Bad credentials" }],
+      })) as unknown as typeof fetch;
+    const error = await fetchOpenPullRequests(
+      "supabase/sdk",
+      "token",
+      fetchImpl,
+    ).catch((e: unknown) => e);
+    expect((error as Error).message).toBe("Bad credentials");
+  });
+});
+
+describe("parseTeam", () => {
+  it("reads the committed team list", () => {
+    const source = readFileSync(join(import.meta.dir, "../team.yaml"), "utf8");
+    expect(parseTeam(source).length).toBeGreaterThan(0);
+  });
+
+  it("reads the members", () => {
+    expect(parseTeam("members:\n  - github: alice\n    name: Alice\n")).toEqual(
+      [{ github: "alice", name: "Alice" }],
+    );
+  });
+
+  it("rejects a member without a login", () => {
+    expect(() => parseTeam("members:\n  - name: Alice\n")).toThrow(
+      "team.yaml member 1 needs github and name",
+    );
+  });
+});

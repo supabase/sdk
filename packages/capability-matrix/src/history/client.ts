@@ -1,6 +1,7 @@
 // The History page: loads history.json, renders the filter row and charts.
 // Bundled for the browser by generate-site.ts.
 import uPlot from "uplot";
+import { el } from "../site/dom.js";
 import { LANGUAGE_LABELS } from "../types.js";
 import type { Language } from "../types.js";
 import { computeSeries, ratioValue } from "./metrics.js";
@@ -37,25 +38,6 @@ type RangeId = (typeof RANGES)[number]["id"];
 interface State {
   selected: number[];
   range: RangeId;
-}
-
-// ── DOM helpers ──────────────────────────────────────────────────────────────
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<Record<string, string>> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (value !== undefined) node.setAttribute(name, value);
-  }
-  for (const child of children) {
-    node.append(
-      typeof child === "string" ? document.createTextNode(child) : child,
-    );
-  }
-  return node;
 }
 
 const label = (slug: string) => LANGUAGE_LABELS[slug as Language] ?? slug;

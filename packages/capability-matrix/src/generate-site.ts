@@ -45,7 +45,7 @@ function buildSpecSet(root: string): Set<string> {
   return ids;
 }
 
-// Reset, base and header styles shared by the matrix and history pages.
+// Reset, base, menu and header styles shared by every page.
 const BASE_CSS = `
     /* ── Reset & base ──────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -58,6 +58,24 @@ const BASE_CSS = `
       background: #f8fafc;
     }
     a { color: inherit; text-decoration: none; }
+
+    /* ── Menu bar ──────────────────────────────────────────── */
+    .site-menu {
+      display: flex;
+      gap: 0.25rem;
+      padding: 0 2rem;
+      background: #111;
+      border-bottom: 1px solid #2d2d2d;
+    }
+    .site-menu a {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #a3a3a3;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 2px solid transparent;
+    }
+    .site-menu a:hover { color: #fff; }
+    .site-menu a[aria-current="page"] { color: #fff; border-bottom-color: #3ECF8E; }
 
     /* ── Header ────────────────────────────────────────────── */
     .site-header {
@@ -100,6 +118,21 @@ const BASE_CSS = `
     .build-info a:hover { text-decoration: underline; }`;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+const MENU_ITEMS = [
+  { page: "matrix", href: "index.html", label: "Capability matrix" },
+  { page: "pulls", href: "pulls.html", label: "Pull requests" },
+] as const;
+
+type MenuPage = (typeof MENU_ITEMS)[number]["page"];
+
+function siteMenu(current?: MenuPage): string {
+  const links = MENU_ITEMS.map(
+    (item) =>
+      `<a href="${item.href}"${item.page === current ? ' aria-current="page"' : ""}>${item.label}</a>`,
+  ).join("");
+  return `<nav class="site-menu" aria-label="Site">${links}</nav>`;
+}
 
 function pct(n: number) {
   return `${Math.round(n * 100)}%`;
@@ -493,6 +526,8 @@ ${BASE_CSS}
 </head>
 <body>
 
+${siteMenu("matrix")}
+
 <header class="site-header">
   <div class="header-top">
     <div>
@@ -719,12 +754,13 @@ ${BASE_CSS}
 </head>
 <body>
 
+${siteMenu()}
+
 <header class="site-header">
   <div class="header-top">
     <div>
       <div class="title-row">
         <h1 class="site-title"><span>Supabase</span> SDK Capability History</h1>
-        <a class="header-button" href="index.html">Matrix</a>
       </div>
       <p class="build-info"><span id="history-since"></span> · <a href="history.json">history.json</a></p>
     </div>
@@ -738,6 +774,65 @@ ${BASE_CSS}
 </html>`;
 }
 
+// ── Pull requests page ───────────────────────────────────────────────────────
+
+// The page is a shell: pulls.js (src/pulls/client.ts) fills #pulls-root from
+// pulls.json.
+export function renderPullsHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SDK Pull Requests</title>
+  <style>
+${BASE_CSS}
+    .site-header { padding-bottom: 1.25rem; }
+    .header-top { margin-bottom: 0; }
+
+    #pulls-root { max-width: 960px; padding: 0 2rem 3rem; }
+    .pulls-section { margin-top: 1.75rem; }
+    .pulls-section h2 { font-size: 1.05rem; font-weight: 700; }
+    .pulls-section h3 { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-top: 1.25rem; }
+    .pulls-desc { font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem; }
+    .pulls-empty { font-size: 0.85rem; color: #64748b; margin-top: 0.5rem; }
+    .pull-list { list-style: none; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; margin-top: 0.5rem; }
+    .pull { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.6rem 1rem; }
+    .pull + .pull { border-top: 1px solid #f1f5f9; }
+    .pull-title { font-weight: 500; }
+    .pull-title:hover { color: #16a34a; text-decoration: underline; }
+    .pull-number { color: #64748b; font-variant-numeric: tabular-nums; }
+    .pull-meta { font-size: 0.75rem; color: #64748b; white-space: nowrap; }
+    #member-select { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; }
+    #member-select:focus-visible { outline: 2px solid #3ECF8E; outline-offset: 1px; }
+
+    @media (max-width: 640px) {
+      .site-menu, #pulls-root { padding-left: 1rem; padding-right: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+${siteMenu("pulls")}
+
+<header class="site-header">
+  <div class="header-top">
+    <div>
+      <div class="title-row">
+        <h1 class="site-title"><span>Supabase</span> SDK Pull Requests</h1>
+      </div>
+      <p class="build-info"><span id="pulls-updated"></span> · <a href="pulls.json">pulls.json</a></p>
+    </div>
+  </div>
+</header>
+
+<main id="pulls-root"></main>
+
+<script src="pulls.js"></script>
+</body>
+</html>`;
+}
+
 // ── CLI entrypoint ────────────────────────────────────────────────────────────
 
 function packageRoot(): string {
@@ -745,18 +840,31 @@ function packageRoot(): string {
   return resolve(here, "..");
 }
 
-async function buildHistoryPage(root: string, outDir: string): Promise<void> {
+async function bundle(
+  root: string,
+  entrypoint: string,
+  outFile: string,
+): Promise<string> {
   const result = await Bun.build({
-    entrypoints: [join(root, "src/history/client.ts")],
+    entrypoints: [join(root, entrypoint)],
     target: "browser",
     minify: true,
   });
   if (!result.success) {
     for (const log of result.logs) console.error(log);
-    throw new Error("Bundling src/history/client.ts failed");
+    throw new Error(`Bundling ${entrypoint} failed`);
   }
   const js = await result.outputs[0].text();
-  writeFileSync(join(outDir, "history.js"), js, "utf8");
+  writeFileSync(outFile, js, "utf8");
+  return js;
+}
+
+async function buildHistoryPage(root: string, outDir: string): Promise<void> {
+  const js = await bundle(
+    root,
+    "src/history/client.ts",
+    join(outDir, "history.js"),
+  );
   const chartCss = readFileSync(
     Bun.resolveSync("uplot/dist/uPlot.min.css", root),
     "utf8",
@@ -764,6 +872,18 @@ async function buildHistoryPage(root: string, outDir: string): Promise<void> {
   writeFileSync(join(outDir, "history.html"), renderHistoryHtml(chartCss));
   console.log(
     `History page built → site/history.html, site/history.js (${(js.length / 1024).toFixed(1)} KB)`,
+  );
+}
+
+async function buildPullsPage(root: string, outDir: string): Promise<void> {
+  const js = await bundle(
+    root,
+    "src/pulls/client.ts",
+    join(outDir, "pulls.js"),
+  );
+  writeFileSync(join(outDir, "pulls.html"), renderPullsHtml());
+  console.log(
+    `Pull requests page built → site/pulls.html, site/pulls.js (${(js.length / 1024).toFixed(1)} KB)`,
   );
 }
 
@@ -813,6 +933,7 @@ async function main() {
   }
 
   await buildHistoryPage(root, outDir);
+  await buildPullsPage(root, outDir);
 }
 
 // Tests import renderHtml; only a direct run builds the site.
