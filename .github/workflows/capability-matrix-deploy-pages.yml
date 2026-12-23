@@ -7,12 +7,13 @@ on:
       - "packages/capability-matrix/**"
       - ".github/workflows/capability-matrix-deploy-pages.yml"
   schedule:
-    - cron: "0 2 * * *" # daily refresh to pick up SDK compliance updates
+    - cron: "0 * * * *" # hourly refresh for SDK compliance and pull request updates
   workflow_dispatch:
 
 # Required for GitHub Pages OIDC deployment
 permissions:
   contents: read
+  pull-requests: read
   pages: write
   id-token: write
 
@@ -65,6 +66,15 @@ jobs:
           SDK_MATRIX_SECRET_KEY: ${{ secrets.SDK_MATRIX_SECRET_KEY }}
         run: bun run history:export -- site/history.json
 
+      # The Pull requests page shows its empty state when this fails or times
+      # out, so it never blocks or delays the deploy either.
+      - name: Fetch pull requests
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun run pulls -- site/pulls.json
+
       - name: Build site
         run: bun run build-site -- site/compliance.json
 
@@ -73,8 +83,9 @@ jobs:
         with:
           # Uploads site/index.html (the matrix UI), site/compliance.json
           # (machine-readable compliance data, publicly queryable by external
-          # tools), and the History page (history.html, history.js and
-          # history.json).
+          # tools), the History page (history.html, history.js and
+          # history.json) and the Pull requests page (pulls.html, pulls.js
+          # and pulls.json).
           path: packages/capability-matrix/site/
 
   deploy:

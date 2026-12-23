@@ -1,0 +1,21 @@
+# The people in the team member dropdown of the Pull requests page
+# (site/pulls.html), by GitHub login. A review request to githubTeam goes to
+# every member.
+githubTeam: sdk
+members:
+  - github: spydon
+    name: Lukas Klingsbo
+  - github: grdsdev
+    name: Guilherme Souza
+  - github: cmelchior
+    name: Christian Melchior
+  - github: QuintinWillison
+    name: Quintin Willison
+  - github: Tr00d
+    name: Guillaume Faas
+  - github: mandarini
+    name: Katerina Skroumpelou
+  - github: yannbf
+    name: Yann Braga
+  - github: safaorhan
+    name: Safa Orhan
