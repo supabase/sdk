@@ -13,6 +13,7 @@ A static site rendered from this data is published at
 ```
 capabilities/   # One YAML file per product area (auth, database, storage, realtime, functions)
 specs/          # Optional human-readable spec per feature: specs/{area}/{group}/{feature}.md
+models/         # Optional Quint model of a stateful spec, mirroring specs/ (see models/README.md)
 schema/         # JSON Schema for area files
 docs/           # Longer-form documentation (capability-matrix.md)
 src/            # TypeScript validator + site generator
@@ -196,6 +197,7 @@ bun run validate                   # schema, structural and spec test checks (no
 bun run validate --require-tests   # + every spec file needs a "## Tests" section
 bun run check-spec-test-ids <dir>  # compare the test ids with the specs directory of a base checkout
 bun run validate:online            # + reference checks against GitHub (needs GITHUB_TOKEN)
+bun run check-models               # run the Quint model checks under models/
 bun run report                     # parity report as JSON (overall, per-area, per-language)
 bun run validate-compliance <file> # validate a sdk-compliance.yaml against the canonical spec
 bun run aggregate                  # fetch all SDK compliance files → site/compliance.json
@@ -235,5 +237,6 @@ bun --env-file=.env.history run history:export
 | Workflow                                 | Trigger                                            | What it does                                                                                                                                                                                                      |
 | ---------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `capability-matrix-validate.yml`         | push to `main`, PRs touching matrix files, nightly | Tier 1: schema, tests, typecheck, structural checks. Tier 2 (PRs + nightly): reference checks against GitHub.                                                                                                     |
+| `capability-matrix-models.yml`           | push to `main`, PRs touching matrix files          | Quint model checks and generated spec diagrams (`bun run check-models`). Kept out of `Validate Capabilities` so it cannot block a release.                                                                        |
 | `validate-sdk-compliance-<language>.yml` | `workflow_call` from SDK repos                     | One reusable workflow per language (`swift`, `javascript`, `python`, `dart`). Validates an SDK's `sdk-compliance.yaml`; checks either newly added symbols or the complete public API according to `api_coverage`. |
 | `capability-matrix-deploy-pages.yml`     | push to `main`, daily cron, `workflow_dispatch`    | Fetches all SDK compliance files, records the day in the history database, exports `history.json`, builds the site, deploys to GitHub Pages.                                                                      |

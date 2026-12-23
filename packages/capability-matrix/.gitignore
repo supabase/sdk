@@ -1,1 +1,3 @@
 node_modules/
+# Apalache output of `quint verify`
+_apalache-out/

@@ -87,6 +87,7 @@ bun run knip                    # Unused files, exports, and dependencies
 bun run validate                # Schema, structural and spec test checks (offline)
 bun run validate --require-tests  # + every spec file needs a "## Tests" section
 bun run validate:online         # + reference checks against GitHub (needs GITHUB_TOKEN)
+bun run check-models            # Quint model checks under models/
 bun run report                  # Generate JSON parity report
 bun run validate-compliance <file>  # Validate a single SDK compliance file
 bun run aggregate               # Fetch all SDK compliance files via GitHub API
@@ -130,6 +131,14 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   `Scenario Outline`) is one test per `Examples` row, with the slug in the row's
   `id` cell. The section is optional until `validate` runs with
   `--require-tests`.
+- `models/` — Optional Quint models of stateful specs, at
+  `models/{area}/{group}/{method}.qnt`. `src/model-checks.ts` lists each check,
+  including variants that must violate their invariant; `bun run check-models`
+  runs them. A spec's state diagram between `<!-- BEGIN quint-diagram … -->`
+  markers is generated from its model: edit the model and run
+  `bun run check-models --write`, never the diagram. The Quint CLI has its own
+  `package.json` and `bun.lock` in `models/`, so the package install that SDK
+  compliance workflows run does not pull it in. See `models/README.md`.
 - `src/` — TypeScript source for validation, aggregation, and site generation.
 - `test/` — `bun:test` suite with fixtures in `test/fixtures/`.
 
@@ -183,6 +192,11 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   Tier 1: schema/tests/typecheck/structural; Tier 2 (PRs + nightly): reference
   checks against GitHub. Its display name (`Validate Capabilities`) is
   referenced by `release.yml`'s `workflow_run` trigger — keep them in sync
+- `capability-matrix-models.yml` (`Capability Models`): runs
+  `bun run check-models` on push to main and on PRs that touch the package. It
+  is a workflow of its own, not a job in `Validate Capabilities`, so a failed
+  download of the Quint Rust evaluator (cached in `~/.quint`) never skips a
+  capability-matrix release
 - `validate-sdk-compliance-<language>.yml` — One **reusable workflow** per
   language (`swift`, `javascript`, `python`, `dart`), called by SDK repos;
   validates `sdk-compliance.yaml` and applies its `api_coverage` policy.
@@ -313,18 +327,19 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   griffe parses with the running interpreter and a floating version would change
   what parses
 - `dependabot.yml` — every JavaScript package commits a `bun.lock`, so a single
-  `bun` entry globs `/packages/*`; the Dart, Go and Python extractors have their
-  own `pub`, `gomod` and `uv` entries. Do not move them back to the `npm`
-  ecosystem: it rewrites `package.json` without touching `bun.lock`, which
-  leaves the lockfile stale and fails every `bun install --frozen-lockfile`
-  step. `oxfmt` is ignored there on purpose: postgrest-typegen formats its
-  generated output with it, so a bump changes generated code and must be done
-  manually in all JavaScript packages and the root `package.json` together. The
-  root is not a dependabot directory, since `oxfmt` is its only dependency.
-  `@supabase/postgrest-typegen` is ignored too, since the postgrest-typegen
-  release workflow bumps it in the typegen release pull request. Every entry
-  sets a 7-day `cooldown`, so dependabot only proposes versions that have been
-  published for at least a week.
+  `bun` entry globs `/packages/*`, plus `/packages/capability-matrix/models`,
+  which has its own install for the Quint CLI; the Dart, Go and Python
+  extractors have their own `pub`, `gomod` and `uv` entries. Do not move them
+  back to the `npm` ecosystem: it rewrites `package.json` without touching
+  `bun.lock`, which leaves the lockfile stale and fails every
+  `bun install --frozen-lockfile` step. `oxfmt` is ignored there on purpose:
+  postgrest-typegen formats its generated output with it, so a bump changes
+  generated code and must be done manually in all JavaScript packages and the
+  root `package.json` together. The root is not a dependabot directory, since
+  `oxfmt` is its only dependency. `@supabase/postgrest-typegen` is ignored too,
+  since the postgrest-typegen release workflow bumps it in the typegen release
+  pull request. Every entry sets a 7-day `cooldown`, so dependabot only proposes
+  versions that have been published for at least a week.
 
 ## Feature IDs
 
