@@ -1,0 +1,50 @@
+# Filter Not
+
+## API
+
+Spec:
+[PostgREST Documentation: Logical Operators](https://docs.postgrest.org/en/latest/references/api/tables_views.html#logical-operators)
+
+- `GET`, `HEAD`, `PATCH`, or
+  `DELETE /{relation}?{column}=not.{operator}.{value}`
+
+## Behavior
+
+The SDK sends `not.` followed by the filter it negates, under that filter's
+column key. When the negated filter is one the SDK builds, such as `in` or
+`contains`, its operand is encoded exactly as that filter encodes it, so a
+negated `in` list is `not.in.(...)` with the [Filter In](in.md) quoting. When
+the caller gives the operator and the value as strings, the SDK sends both
+unchanged, with no quoting or escaping, as [Filter Raw](raw.md) does. A negated
+group is a key, not a value: `not.or` and `not.and`, as [Filter Or](or.md)
+defines.
+
+## Related
+
+- [Filter Equal](eq.md): the operand and the column key rule
+- [Filter In](in.md): the list a negated `in` sends
+- [Filter Or](or.md): negating a group
+- [Filter Raw](raw.md): the operand the caller gives as text
+
+## Tests
+
+```gherkin
+Feature: database.using_filters.not
+
+  Background:
+    Given a table "items" with an int column "id" and a text column "name"
+    And the rows:
+      | id | name |
+      | 1  | a,b  |
+      | 2  | c    |
+
+  @id:negated_in_is_quoted
+  Scenario: A negated in list is quoted like an in list
+    When the app selects from "items" where "name" is not in the list of the string "a,b"
+    Then the result is exactly the row with "id" 2
+
+  @id:raw_operand_sent_unchanged
+  Scenario: An operator and value given as strings are sent unchanged
+    When the app selects from "items" where "name" is negated with the operator "in" and the value '("a,b")'
+    Then the result is exactly the row with "id" 2
+```
