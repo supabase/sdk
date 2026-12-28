@@ -14,8 +14,9 @@ the handler:
 
 **One request, raw body.** The SDK sends the file as the raw body of one
 request, never as `multipart/form-data`. It accepts the file in the forms its
-platform idiomatically uses for bytes, a stream, and a file on disk, and it
-sends a stream without reading it into memory first. It never switches to
+platform idiomatically uses for bytes, a stream, and a file on disk. When its
+HTTP stack can send a streamed request body, it sends a stream without reading
+it into memory first. It never switches to
 [Resumable Upload](./resumable_upload.md) on its own, whatever the size of the
 file.
 
@@ -70,6 +71,13 @@ responses. It does not retry the call and does not fall back to
   server answers an `x-metadata` value it cannot decode as base64 JSON with
   success and stores the object without `user_metadata`, so the check is the
   only thing that keeps the caller's metadata from being lost silently.
+
+## Notes
+
+- Browser HTTP stacks send a streamed request body only in some browsers, and
+  only over HTTP/2. A browser SDK reads a stream into memory before it sends it
+  when the browser cannot stream it. That is compliant, since a caller with a
+  file too large for memory uses [Resumable Upload](./resumable_upload.md).
 
 ## Related
 
