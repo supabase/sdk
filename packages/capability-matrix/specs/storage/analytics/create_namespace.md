@@ -24,7 +24,7 @@ array.
   calls [Check Iceberg Namespace Exists](namespace_exists.md) first when the app
   needs that distinction.
 - The `properties` values are strings.
-- A namespace past the project's limit answers HTTP 409 with type
+- A namespace past the bucket's limit answers HTTP 409 with type
   `IcebergMaximumResourceLimit`
   ([error](https://github.com/supabase/storage/blob/f6deeb7/src/internal/errors/codes.ts#L104-L110)).
 

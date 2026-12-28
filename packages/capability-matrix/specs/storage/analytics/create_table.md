@@ -35,7 +35,7 @@ spec as `spec`.
   The SDK does not check names.
 - A missing namespace answers HTTP 404 with type `NoSuchNamespaceException`. An
   existing table answers HTTP 409 with type `AlreadyExistsException`. A table
-  past the project's limit answers HTTP 409 with type
+  past the namespace's limit answers HTTP 409 with type
   `IcebergMaximumResourceLimit`.
 - The response has the table metadata with 64-bit integers as in
   [Access Iceberg Catalog](access_catalog.md).
