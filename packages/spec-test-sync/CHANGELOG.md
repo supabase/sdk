@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/supabase/sdk/compare/spec-test-sync/v0.2.0...spec-test-sync/v0.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **spec-test-sync:** wrap the retired-test line at 80 columns ([#495](https://github.com/supabase/sdk/issues/495)) ([ee8ee8a](https://github.com/supabase/sdk/commit/ee8ee8adbf55c26608606b903e3438f4d04f657d))
+
 ## [0.2.0](https://github.com/supabase/sdk/compare/spec-test-sync/v0.1.1...spec-test-sync/v0.2.0) (2026-12-23)
 
 
