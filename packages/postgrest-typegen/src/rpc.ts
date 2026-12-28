@@ -14,6 +14,7 @@
  * version predating the collection, or by a custom producer) run this pass
  * themselves.
  */
+import { resolveBaseType } from "./base-type.ts";
 import { compareStrings } from "./collation.ts";
 import type {
   GeneratorMetadata,
@@ -77,7 +78,7 @@ export function resolveRpcFunctions(
   }
 
   const typeReference = (typeId: number): RpcTypeReference => {
-    const type = typesById.get(typeId);
+    const type = resolveBaseType(typesById, typesById.get(typeId));
     return {
       type_id: typeId,
       format: type?.name ?? null,
@@ -172,10 +173,14 @@ export function resolveRpcFunctions(
         );
         if (conflicting.length > 0) {
           const conflictList = [candidate, ...conflicting]
-            .sort(
-              (a, b) =>
-                (a.inArgs[0]?.type_id || 0) - (b.inArgs[0]?.type_id || 0),
-            )
+            .sort((a, b) => {
+              const aType = typesById.get(a.inArgs[0]?.type_id ?? 0);
+              const bType = typesById.get(b.inArgs[0]?.type_id ?? 0);
+              return (
+                compareStrings(aType?.schema ?? "", bType?.schema ?? "") ||
+                compareStrings(aType?.name ?? "", bType?.name ?? "")
+              );
+            })
             .map(
               (other) =>
                 `${fn.schema}.${fn.name}(${other.inArgs
@@ -224,7 +229,11 @@ export function resolveRpcFunctions(
 
     const tableColumns = fn.args
       .filter(({ mode }) => mode === "table")
-      .map(({ name, type_id }) => ({ name, ...typeReference(type_id) }))
+      .map(({ name, type_id, is_nullable }) => ({
+        name,
+        ...typeReference(type_id),
+        is_nullable: is_nullable ?? true,
+      }))
       .sort((a, b) => compareStrings(a.name, b.name));
 
     const relationName = returnRelationName(fn);

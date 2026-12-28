@@ -61,14 +61,17 @@
      and it undermines the sentence it hangs off. Fix the API spec upstream, then delete
      the line and its comment together. -->
 
-Spec: [https://github.com/supabase/auth/blob/master/openapi.yaml](https://github.com/supabase/auth/blob/master/openapi.yaml)
+Spec:
+[https://github.com/supabase/auth/blob/master/openapi.yaml](https://github.com/supabase/auth/blob/master/openapi.yaml)
 
 - `METHOD /path`
 
 ## Behavior
 
 <!-- Required. What the SDK layer adds, in SDK-neutral terms. Typical content:
-     - defaults the SDK fills in, such as the current session's access token
+     - defaults the SDK fills in, such as the current session's access token, but never
+       a default the service applies to an absent field: the SDK leaves that field out
+       (../../../../../docs/principles.md#the-service-owns-its-defaults)
      - state the SDK keeps or changes, such as the stored session or a key cache
      - how the SDK reshapes the response
      - what must happen before or after this call, across capabilities
@@ -80,6 +83,14 @@ Spec: [https://github.com/supabase/auth/blob/master/openapi.yaml](https://github
      - trade-offs an implementer should weigh, such as a network round trip on every call
 
      A check the SDK makes before the wire is defined under Errors, not here.
+
+     When the behavior is a flow, a sequence across capabilities, or a state machine, add a
+     Mermaid diagram in a fenced mermaid block next to the prose it illustrates:
+     sequenceDiagram for exchanges between the SDK, the service, and the app,
+     stateDiagram-v2 for states and transitions, flowchart for branching decisions. Skip it
+     for a single request and response. The diagram illustrates and the prose defines:
+     every state, transition, and trigger in the diagram is also in the prose, and the two
+     agree. A diagram names no SDK and does not show the service's internals.
 
      Not here: field-by-field request or response descriptions, status code tables, error
      code catalogs, what the service does beyond the premise of an SDK obligation,
@@ -97,10 +108,19 @@ Spec: [https://github.com/supabase/auth/blob/master/openapi.yaml](https://github
      the rest. A check before the wire states the input it applies to, the form it accepts,
      the error the SDK raises (its own argument error, never the server error type), and
      the server answer it pre-empts, with status and error_code, so a reader knows what the
-     check saves them from. Remove this section if there are none. -->
+     check saves them from. Remove this section if there are none.
+
+     A check before the wire is the exception, not the default: validation belongs to the
+     service (../../../../../docs/principles.md#validation-belongs-to-the-service). Every
+     copy of a service rule in an SDK goes stale when the service changes the rule, so a
+     limit the service enforces, such as a maximum payload size, is never checked here. Add
+     a check only when the service's own answer would mislead the caller, for example a
+     malformed id answered with the same status as a missing record, and say so in the
+     sentence that defines the check. -->
 
 - `error_code`: when the SDK sees it and what it does with it
-- A check before the wire: the input, the form it accepts, the error raised, and the server answer it pre-empts
+- A check before the wire: the input, the form it accepts, the error raised, the
+  server answer it pre-empts, and how that answer would mislead the caller
 
 ## Notes
 
@@ -116,3 +136,49 @@ Spec: [https://github.com/supabase/auth/blob/master/openapi.yaml](https://github
 
 - [Feature Name](../<group_namespace>/<method_stem>.md): why it is related
 - Feature Name (`area.group.method`): why it is related
+
+## Tests
+
+<!-- Optional for now. Always the last section, with one fenced gherkin block. Each
+     scenario is one test that every SDK implements. `bun run validate` checks the block,
+     and "Adding tests to a spec file" in CONTRIBUTING.md has the rules. In short:
+
+     - The Feature line is this file's feature id.
+     - A scenario has a name, steps, and one `@id:<slug>` tag. The slug is [a-z0-9_]+ and
+       unique in this file. An id never changes and is never reused: a change to what a
+       test sets up, does or asserts is a new scenario with a new id. A wording fix keeps
+       the id.
+     - A scenario runs against a local Supabase stack. Tag it `@mock` only when no
+       sequence of public or admin API calls on a local stack produces the server answer.
+       Server config is not a reason: a Given names the setting instead.
+     - A scenario restates a sentence or a table row of the prose above. The prose
+       defines, the scenario tests. Same voice as the prose: no SDK named, and precise
+       enough that two implementers write the same test.
+     - A Given states everything the scenario needs that a default local stack lacks:
+       tables with their columns, constraints and policies, and config settings.
+     - Background, data tables and doc strings are fine. Rule, tags other than these
+       two, and free text under a keyword line are not. A `#` comment line holds a note
+       for other authors.
+     - Tests that share every step can be one Scenario Template: each Examples row is
+       one test. The first column is `id` and holds the row's slug, and the Scenario
+       Template has no `@id:` tag. Every <placeholder> is a column, and every other
+       column is used.
+
+     Remove this section if the feature has no scenarios yet. -->
+
+```gherkin
+Feature: area.group.method
+
+  @id:slug_for_this_test
+  Scenario: What this test shows, in a few words
+    Given the state before the call
+    When the app makes the call
+    Then the answer the app gets
+    And what the SDK changed or left alone
+
+  @id:slug_for_a_mocked_test @mock
+  Scenario: An answer a local stack cannot produce
+    Given the server answers the request with 500
+    When the app makes the call
+    Then the call fails with the server's error
+```

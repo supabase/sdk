@@ -246,8 +246,12 @@ describe("introspection SQL builders (generator-path option combination)", () =>
             ELSE 'USER-DEFINED'
           END
         END AS data_type,
-        COALESCE(bt.typname, t.typname) AS format,
-        COALESCE(nbt.nspname, nt.nspname) AS type_schema,
+        COALESCE(bt.typname, ebta.typname, t.typname) AS format,
+        COALESCE(nbt.nspname, nebta.nspname, nt.nspname) AS type_schema,
+        CASE
+          WHEN t.typtype = 'd' THEN json_build_object('schema', nt.nspname, 'name', t.typname)
+          WHEN et.oid IS NOT NULL THEN json_build_object('schema', net.nspname, 'name', et.typname)
+        END AS domain,
         a.attidentity IN ('a', 'd') AS is_identity,
         CASE
           a.attidentity
@@ -304,7 +308,7 @@ describe("introspection SQL builders (generator-path option combination)", () =>
               pg_catalog.pg_enum enums
             WHERE
               enums.enumtypid = coalesce(bt.oid, t.oid)
-              OR enums.enumtypid = coalesce(bt.typelem, t.typelem)
+              OR enums.enumtypid = coalesce(bt.typelem, ebt.oid, t.typelem)
             ORDER BY
               enums.enumsortorder
           )
@@ -327,6 +331,17 @@ describe("introspection SQL builders (generator-path option combination)", () =>
           JOIN pg_namespace nbt ON bt.typnamespace = nbt.oid
         ) ON t.typtype = 'd'
         AND t.typbasetype = bt.oid
+        LEFT JOIN (
+          pg_type et
+          JOIN pg_namespace net ON et.typnamespace = net.oid
+          JOIN pg_type ebt ON et.typbasetype = ebt.oid
+        ) ON t.typtype <> 'd'
+        AND t.typelem = et.oid
+        AND et.typtype = 'd'
+        LEFT JOIN (
+          pg_type ebta
+          JOIN pg_namespace nebta ON ebta.typnamespace = nebta.oid
+        ) ON ebt.typarray = ebta.oid
         LEFT JOIN (
           SELECT DISTINCT ON (table_id, ordinal_position)
             conrelid AS table_id,
@@ -451,23 +466,26 @@ describe("introspection SQL builders (generator-path option combination)", () =>
         ) f_config on f_config.oid = f.oid
         left join (
           select
-            oid,
+            t1.oid,
             jsonb_agg(jsonb_build_object(
               'mode', t2.mode,
-              'name', name,
-              'type_id', type_id,
-              'has_default', has_default
-            )) as args
+              'name', t1.name,
+              'type_id', t1.type_id::int8,
+              'has_default', t1.has_default
+            ) order by t1.position) as args
           from
             (
               select
-                oid,
-                unnest(arg_modes) as mode,
-                unnest(arg_names) as name,
-                unnest(arg_types)::int8 as type_id,
-                unnest(arg_has_defaults) as has_default
+                f.oid,
+                arg.mode,
+                arg.name,
+                arg.type_id,
+                arg.has_default,
+                arg.position
               from
-                functions
+                functions f,
+                unnest(f.arg_modes, f.arg_names, f.arg_types, f.arg_has_defaults)
+                  with ordinality as arg(mode, name, type_id, has_default, position)
             ) as t1,
             lateral (
               select
@@ -489,6 +507,45 @@ describe("introspection SQL builders (generator-path option combination)", () =>
   test("TYPES_SQL", () => {
     expect(TYPES_SQL).toMatchInlineSnapshot(`
         "
+        with recursive domain_bases as (
+          select
+            t.oid as domain_id,
+            t.typbasetype as base_id
+          from
+            pg_type t
+          where
+            t.typtype = 'd'
+          union all
+          select
+            d.domain_id,
+            b.typbasetype
+          from
+            domain_bases d
+            join pg_type b on b.oid = d.base_id
+          where
+            b.typtype = 'd'
+        ),
+        domain_base_types as (
+          select
+            d.domain_id,
+            d.base_id
+          from
+            domain_bases d
+            join pg_type b on b.oid = d.base_id
+          where
+            b.typtype <> 'd'
+        ),
+        array_base_types as (
+          select
+            a.oid as array_id,
+            nullif(b.typarray, 0) as base_id
+          from
+            pg_type a
+            join domain_base_types d on d.domain_id = a.typelem
+            join pg_type b on b.oid = d.base_id
+          where
+            a.typtype <> 'd'
+        )
         select
           t.oid::int8 as id,
           t.typname as name,
@@ -497,10 +554,18 @@ describe("introspection SQL builders (generator-path option combination)", () =>
           coalesce(t_enums.enums, '[]') as enums,
           coalesce(t_attributes.attributes, '[]') as attributes,
           obj_description (t.oid, 'pg_type') as comment,
-          nullif(t.typrelid::int8, 0) as type_relation_id
+          nullif(t.typrelid::int8, 0) as type_relation_id,
+          coalesce(
+            domain_array_base.base_id,
+            domain_base.base_id,
+            array_base.base_id
+          )::int8 as base_type_id
         from
           pg_type t
           left join pg_namespace n on n.oid = t.typnamespace
+          left join domain_base_types domain_base on domain_base.domain_id = t.oid
+          left join array_base_types domain_array_base on domain_array_base.array_id = domain_base.base_id
+          left join array_base_types array_base on array_base.array_id = t.oid
           left join (
             select
               enumtypid,
@@ -625,7 +690,6 @@ describe("introspection SQL builders (generator-path option combination)", () =>
         from pg_constraint
         left join lateral unnest(confkey) with ordinality as _(col, ord) on true
         where contype='f'
-        and connamespace::regnamespace::text NOT IN ('information_schema','pg_catalog','pg_toast')
       ),
       views as (
         select

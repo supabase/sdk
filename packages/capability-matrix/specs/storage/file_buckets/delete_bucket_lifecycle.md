@@ -8,11 +8,13 @@ Remove the lifecycle policy from a Standard file bucket.
 
 ## Behavior
 
-Deletes the stored policy. The call is idempotent: deleting when no policy is stored still succeeds.
+Deletes the stored policy. The call is idempotent: deleting when no policy is
+stored still succeeds.
 
 ## Prerequisites
 
-Lifecycle support must be enabled on the Storage API. The bucket must be a Standard file bucket.
+Lifecycle support must be enabled on the Storage API. The bucket must be a
+Standard file bucket.
 
 ## Errors
 
@@ -21,5 +23,7 @@ Lifecycle support must be enabled on the Storage API. The bucket must be a Stand
 
 ## Related
 
+- [Access Bucket](access_bucket.md): how the SDK encodes the bucket ID in the
+  request path
 - [Get Bucket Lifecycle](get_bucket_lifecycle.md)
 - [Update Bucket Lifecycle](update_bucket_lifecycle.md)

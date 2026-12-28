@@ -9,9 +9,15 @@ import {
 import { Pool } from "pg";
 import { Wait } from "testcontainers";
 
+import { generateGo } from "../../src/generation/go.ts";
+import { generatePython } from "../../src/generation/python.ts";
+import { generateTypescript } from "../../src/generation/typescript.ts";
 import { introspect } from "../../src/introspection/index.ts";
 import { resolveRpcFunctions } from "../../src/rpc.ts";
-import { parseGeneratorMetadata } from "../../src/types.ts";
+import { sortGeneratorMetadata } from "../../src/sort.ts";
+import { stabilizeGeneratorMetadata } from "../../src/stabilize.ts";
+import { serializeGeneratorMetadata } from "../../src/types.ts";
+import { parseGeneratorMetadata } from "../../src/validation.ts";
 import type { GeneratorMetadata } from "../../src/types.ts";
 
 /**
@@ -30,6 +36,7 @@ let pool: Pool;
 let full: GeneratorMetadata;
 let onlyPublic: GeneratorMetadata;
 let excludingPublic: GeneratorMetadata;
+let copy: GeneratorMetadata;
 
 beforeAll(async () => {
   // The fixtures reference the `postgres` superuser role, so match it (the
@@ -48,6 +55,22 @@ beforeAll(async () => {
   full = await introspect(pool);
   onlyPublic = await introspect(pool, { includedSchemas: ["public"] });
   excludingPublic = await introspect(pool, { excludedSchemas: ["public"] });
+
+  await pool.query("create database fixture_copy");
+  const copyUrl = new URL(container.getConnectionUri());
+  copyUrl.pathname = "/fixture_copy";
+  const copyPool = new Pool({ connectionString: copyUrl.toString() });
+  try {
+    await copyPool.query(
+      readFileSync(join(FIXTURE_DIR, "00-init.sql"), "utf8"),
+    );
+    await copyPool.query(
+      readFileSync(join(FIXTURE_DIR, "01-memes.sql"), "utf8"),
+    );
+    copy = await introspect(copyPool);
+  } finally {
+    await copyPool.end();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -260,6 +283,114 @@ describe("introspect (integration)", () => {
     });
   });
 
+  test("columns typed as a domain or an array of a domain resolve to its base type", () => {
+    const table = findTable(full, "domain_columns")!;
+    const cols = full.columns
+      .filter((c) => c.table_id === table.id && c.name !== "id")
+      .sort(byName)
+      .map((c) => ({
+        name: c.name,
+        data_type: c.data_type,
+        format: c.format,
+        type_schema: c.type_schema,
+        enums: c.enums,
+      }));
+
+    expect(cols).toEqual([
+      {
+        name: "email",
+        data_type: "text",
+        format: "text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "emails",
+        data_type: "ARRAY",
+        format: "_text",
+        type_schema: "pg_catalog",
+        enums: [],
+      },
+      {
+        name: "mood",
+        data_type: "USER-DEFINED",
+        format: "mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+      {
+        name: "moods",
+        data_type: "ARRAY",
+        format: "_mood",
+        type_schema: "public",
+        enums: ["happy", "sad"],
+      },
+      {
+        name: "stock_status",
+        data_type: "USER-DEFINED",
+        format: "user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
+      {
+        name: "stock_statuses",
+        data_type: "ARRAY",
+        format: "_user_status",
+        type_schema: "inventory",
+        enums: ["STOCKED", "DISCONTINUED"],
+      },
+    ]);
+  });
+
+  test("resolves each domain and array of a domain to its base type", () => {
+    const typeByName = (schema: string, name: string) => {
+      const type = full.types.find(
+        (t) => t.schema === schema && t.name === name,
+      );
+      if (!type) throw new Error(`missing type ${schema}.${name}`);
+      return type;
+    };
+    const baseOf = (schema: string, name: string) => {
+      const { base_type_id } = typeByName(schema, name);
+      const base = full.types.find((t) => t.id === base_type_id);
+      return base ? `${base.schema}.${base.name}` : base_type_id;
+    };
+
+    expect({
+      email: baseOf("public", "email"),
+      _email: baseOf("public", "_email"),
+      work_email: baseOf("public", "work_email"),
+      _work_email: baseOf("public", "_work_email"),
+      positive_mood: baseOf("public", "positive_mood"),
+      _positive_mood: baseOf("public", "_positive_mood"),
+      stock_status: baseOf("public", "stock_status"),
+      _stock_status: baseOf("public", "_stock_status"),
+      text: baseOf("pg_catalog", "text"),
+      _text: baseOf("pg_catalog", "_text"),
+      mood: baseOf("public", "mood"),
+      email_list: baseOf("public", "email_list"),
+      int_list: baseOf("public", "int_list"),
+      _int_list: baseOf("public", "_int_list"),
+      domain_composite: baseOf("public", "domain_composite"),
+    }).toEqual({
+      email: "pg_catalog.text",
+      _email: "pg_catalog._text",
+      work_email: "pg_catalog.text",
+      _work_email: "pg_catalog._text",
+      positive_mood: "public.mood",
+      _positive_mood: "public._mood",
+      stock_status: "inventory.user_status",
+      _stock_status: "inventory._user_status",
+      text: null,
+      _text: null,
+      mood: null,
+      email_list: "pg_catalog._text",
+      int_list: "pg_catalog._int4",
+      _int_list: null,
+      domain_composite: null,
+    });
+  });
+
   test("includes composite and enum types", () => {
     expect(
       full.types.some(
@@ -384,6 +515,45 @@ describe("introspect (integration)", () => {
 
     test("view→view expansion (todos_view → users_view)", () => {
       expect(has(full, "todos_view", "users_view")).toBe(true);
+    });
+  });
+
+  describe("function args", () => {
+    test("keep declaration order under a sort-based aggregate plan", async () => {
+      // Rewriting half of the functions moves their pg_proc rows behind
+      // higher oids, so the sort that feeds the aggregate gets unsorted input.
+      const names = Array.from(
+        { length: 40 },
+        (_, i) => `arg_${String(i).padStart(2, "0")}`,
+      );
+      const signature = names.map((name) => `${name} int`).join(", ");
+      const sortingPool = new Pool({
+        connectionString: container.getConnectionUri(),
+        options: "-c enable_hashagg=off",
+      });
+      try {
+        await pool.query("create schema arg_order");
+        for (let i = 0; i < 20; i++) {
+          await pool.query(
+            `create function arg_order.f${i}(${signature}) returns void language sql as ''`,
+          );
+        }
+        for (let i = 0; i < 20; i += 2) {
+          await pool.query(
+            `create or replace function arg_order.f${i}(${signature}) returns void language sql as 'select'`,
+          );
+        }
+        const metadata = await introspect(sortingPool, {
+          includedSchemas: ["arg_order"],
+        });
+        expect(metadata.functions).toHaveLength(20);
+        for (const fn of metadata.functions) {
+          expect(fn.args.map((arg) => arg.name)).toEqual(names);
+        }
+      } finally {
+        await sortingPool.end();
+        await pool.query("drop schema if exists arg_order cascade");
+      }
     });
   });
 
@@ -579,5 +749,34 @@ describe("introspect (integration)", () => {
         true,
       );
     });
+  });
+});
+
+describe("stabilizeGeneratorMetadata (integration)", () => {
+  const stableDocument = (metadata: GeneratorMetadata) =>
+    serializeGeneratorMetadata(
+      sortGeneratorMetadata(stabilizeGeneratorMetadata(metadata)),
+    );
+
+  test("gives two databases loaded from the same fixtures the same document", () => {
+    expect(serializeGeneratorMetadata(sortGeneratorMetadata(copy))).not.toBe(
+      serializeGeneratorMetadata(sortGeneratorMetadata(full)),
+    );
+    expect(stableDocument(copy)).toBe(stableDocument(full));
+  });
+
+  test("keeps the generated code unchanged", async () => {
+    const format = async (code: string) => code;
+    for (const metadata of [full, onlyPublic, excludingPublic]) {
+      const sorted = sortGeneratorMetadata(metadata);
+      const stabilized = sortGeneratorMetadata(
+        stabilizeGeneratorMetadata(metadata),
+      );
+      expect(await generateTypescript(stabilized, { format })).toBe(
+        await generateTypescript(sorted, { format }),
+      );
+      expect(generateGo(stabilized)).toBe(generateGo(sorted));
+      expect(generatePython(stabilized)).toBe(generatePython(sorted));
+    }
   });
 });

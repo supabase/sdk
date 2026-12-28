@@ -250,13 +250,17 @@ describe("resolveRpcFunctions", () => {
       });
     });
 
-    test("RETURNS TABLE columns in name order", () => {
+    test("RETURNS TABLE columns in name order, nullable unless marked", () => {
       const fn = only([
         baseFunction({
           name: "report",
           args: [
             arg("user_id", 23),
-            arg("title", 25, { mode: "table", has_default: null }),
+            arg("title", 25, {
+              mode: "table",
+              has_default: null,
+              is_nullable: false,
+            }),
             arg("id", 23, { mode: "table", has_default: null }),
           ],
           return_type_id: 2249,
@@ -276,12 +280,14 @@ describe("resolveRpcFunctions", () => {
             type_id: 23,
             format: "int4",
             type_schema: "pg_catalog",
+            is_nullable: true,
           },
           {
             name: "title",
             type_id: 25,
             format: "text",
             type_schema: "pg_catalog",
+            is_nullable: false,
           },
         ],
       });
@@ -613,6 +619,128 @@ describe("resolveRpcFunctions", () => {
         [3, null],
       ]);
     });
+  });
+
+  describe("a domain type", () => {
+    const emailType: PostgresType = {
+      ...textType,
+      id: 700,
+      name: "email",
+      schema: "public",
+      format: "email",
+      base_type_id: textType.id,
+    };
+    const emailArrayType: PostgresType = {
+      ...textType,
+      id: 701,
+      name: "_email",
+      schema: "public",
+      format: "email[]",
+      base_type_id: 1009,
+    };
+    const textArrayType: PostgresType = {
+      ...textType,
+      id: 1009,
+      name: "_text",
+      format: "text[]",
+    };
+    const resolve = (types: PostgresType[]) => {
+      const [fn] = resolveRpcFunctions(
+        buildMetadata({
+          functions: [
+            baseFunction({
+              name: "f",
+              args: [
+                arg("e", 700),
+                arg("es", 701),
+                arg("t", 700, { mode: "table" }),
+              ],
+              argument_types: "e email, es email[]",
+              return_type_id: 700,
+              return_type: "email",
+            }),
+          ],
+          types,
+        }),
+      );
+      const [overload] = fn?.overloads ?? [];
+      if (!overload) throw new Error("unreachable");
+      return overload;
+    };
+
+    test("resolves arguments, return types and RETURNS TABLE columns to its base type", () => {
+      const overload = resolve([
+        textType,
+        textArrayType,
+        emailType,
+        emailArrayType,
+      ]);
+      expect(
+        overload.args.map(({ type_id, format, type_schema }) => ({
+          type_id,
+          format,
+          type_schema,
+        })),
+      ).toEqual([
+        { type_id: 700, format: "text", type_schema: "pg_catalog" },
+        { type_id: 701, format: "_text", type_schema: "pg_catalog" },
+      ]);
+      expect(overload.returns).toMatchObject({
+        type_id: 700,
+        format: "text",
+        type_schema: "pg_catalog",
+      });
+      expect(overload.returns.columns).toEqual([
+        {
+          name: "t",
+          type_id: 700,
+          format: "text",
+          type_schema: "pg_catalog",
+          is_nullable: true,
+        },
+      ]);
+    });
+
+    test("keeps the domain itself when it has no base_type_id or its base type is missing", () => {
+      const { base_type_id: _, ...emailWithoutBase } = emailType;
+      const overload = resolve([emailWithoutBase, emailArrayType]);
+      expect(overload.args.map(({ format }) => format)).toEqual([
+        "email",
+        "_email",
+      ]);
+      expect(overload.returns.format).toBe("email");
+    });
+  });
+
+  test("lists conflicting overloads by type name, not by oid", () => {
+    const enumType = (id: number, name: string): PostgresType => ({
+      ...userStatusEnum,
+      id,
+      name,
+      format: name,
+    });
+    const [fn] = resolveRpcFunctions(
+      buildMetadata({
+        functions: [
+          baseFunction({
+            id: 1,
+            name: "f",
+            args: [arg("a", 900)],
+            argument_types: "a a_kind",
+          }),
+          baseFunction({
+            id: 2,
+            name: "f",
+            args: [arg("a", 800)],
+            argument_types: "a b_kind",
+          }),
+        ],
+        types: [enumType(900, "a_kind"), enumType(800, "b_kind")],
+      }),
+    );
+    expect(fn?.overloads[0]?.error).toContain(
+      "between: public.f(a => a_kind), public.f(a => b_kind).",
+    );
   });
 
   test("is pure and independent of input order", () => {

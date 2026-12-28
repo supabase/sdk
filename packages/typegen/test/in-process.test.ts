@@ -3,6 +3,8 @@ import {
   generateGo,
   generatePython,
   generateTypescript,
+  parseGeneratorMetadata,
+  serializeGeneratorMetadata,
   sortGeneratorMetadata,
 } from "@supabase/postgrest-typegen";
 import { findLanguage, TYPESCRIPT_FILE_NAME } from "../src/index.ts";
@@ -10,8 +12,9 @@ import { createFakeHost } from "./helpers.ts";
 import { unsortedMetadata } from "./fixtures.ts";
 
 const sorted = sortGeneratorMetadata(unsortedMetadata);
+const { spawn: _spawn, ...hostWithoutSpawn } = createFakeHost();
 const generate = (name: string, options: Record<string, string | boolean>) =>
-  findLanguage(name)!.generate(unsortedMetadata, options, createFakeHost());
+  findLanguage(name)!.generate(unsortedMetadata, options, hostWithoutSpawn);
 /** The pinned postgrest-typegen still returns Go and Python without their final newline. */
 const asFile = (code: string) => (code.endsWith("\n") ? code : `${code}\n`);
 
@@ -89,6 +92,18 @@ describe("in-process languages", () => {
     expect(await generate("python", {})).toBe(asFile(generatePython(sorted)));
   });
 
+  test("json is the sorted document out-of-process generators read on stdin", async () => {
+    expect(await generate("json", {})).toBe(
+      `${serializeGeneratorMetadata(sorted)}\n`,
+    );
+  });
+
+  test("json parses back into the metadata it came from", async () => {
+    expect(
+      parseGeneratorMetadata(JSON.parse(await generate("json", {}))),
+    ).toEqual(sorted);
+  });
+
   test("sorts the metadata before generating", async () => {
     expect(await generate("go", {})).not.toBe(
       asFile(generateGo(unsortedMetadata)),
@@ -96,7 +111,7 @@ describe("in-process languages", () => {
   });
 
   test("ends every file with exactly one newline", async () => {
-    for (const name of ["typescript", "go", "python"]) {
+    for (const name of ["typescript", "go", "python", "json"]) {
       const output = await generate(name, {});
       expect(output.endsWith("\n")).toBe(true);
       expect(output.endsWith("\n\n")).toBe(false);
@@ -116,9 +131,8 @@ describe("in-process languages", () => {
     expect(output.endsWith("\n\n")).toBe(false);
   });
 
-  test("runs without a process runner on the host", async () => {
-    const { spawn: _spawn, ...hostWithoutSpawn } = createFakeHost();
-    for (const name of ["typescript", "go", "python"]) {
+  test("runs typescript and go the same with or without a process runner", async () => {
+    for (const name of ["typescript", "go"]) {
       expect(
         await findLanguage(name)!.generate(
           unsortedMetadata,
@@ -135,9 +149,9 @@ describe("in-process languages", () => {
     }
   });
 
-  test("never spawns a process", async () => {
+  test("typescript, go and json never spawn a process", async () => {
     const host = createFakeHost();
-    for (const name of ["typescript", "go", "python"]) {
+    for (const name of ["typescript", "go", "json"]) {
       await findLanguage(name)!.generate(unsortedMetadata, {}, host);
     }
     expect(host.requests).toEqual([]);

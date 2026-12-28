@@ -1,0 +1,32 @@
+# Spec tests that were retired. An id listed here is never used again.
+#
+# A test id is stable: a change to what a test sets up, does or asserts is a
+# new scenario with a new id, and the old id moves here. So does the id of a
+# scenario or an Examples row that is removed, and every id of a capability
+# that is renamed.
+#
+#   retired:
+#     - id: auth.session.sign_out.local_no_session   # the qualified id
+#       date: 2026-12-08                              # the day it was retired
+#       replaced_by: auth.session.sign_out.local_without_session   # optional
+#
+# See "Retiring a test" in CONTRIBUTING.md.
+retired:
+  - id: auth.session.sign_out.global_refresh_429
+    date: 2026-12-21
+    replaced_by: auth.session.sign_out.global_refresh_rate_limited
+  - id: auth.session.sign_out.others_refresh_429
+    date: 2026-12-21
+    replaced_by: auth.session.sign_out.others_refresh_rate_limited
+  - id: auth.session.sign_out.global_refresh_500
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.global_refresh_500_keeps_session
+  - id: auth.session.sign_out.global_refresh_network_failure
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.global_refresh_network_failure_keeps_session
+  - id: auth.session.sign_out.others_refresh_500
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.others_refresh_500_keeps_session
+  - id: auth.session.sign_out.others_refresh_network_failure
+    date: 2026-12-22
+    replaced_by: auth.session.sign_out.others_refresh_network_failure_keeps_session
