@@ -30,21 +30,21 @@
     "pulls": "bun src/pulls/fetch-cli.ts"
   },
   "dependencies": {
-    "@cucumber/gherkin": "^43.0.0",
-    "@supabase/supabase-js": "^2.120.0",
+    "@cucumber/gherkin": "^43.1.2",
+    "@supabase/supabase-js": "^2.121.0",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "ignore": "^7.0.17",
+    "ignore": "^7.0.18",
     "uplot": "^1.6.32",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26",
-    "knip": "^6.56.0",
+    "knip": "^6.57.0",
     "oxfmt": "0.66.0",
-    "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "typescript": "^7.0.2"
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "^7.1.2"
   }
 }
