@@ -22,6 +22,13 @@ spec as `spec`.
 
 - The SDK sends `location`, `write-order`, `properties`, and `stage-create` only
   when the app sets them. The service defaults `stage-create` to false.
+- The service records a staged table before the app commits it
+  ([record](https://github.com/supabase/storage/blob/cb2149c/src/storage/protocols/iceberg/catalog/tenant-catalog.ts#L317-L355)),
+  and its delete fails when the upstream catalog has no such table
+  ([drop](https://github.com/supabase/storage/blob/cb2149c/src/storage/protocols/iceberg/catalog/tenant-catalog.ts#L701-L766)).
+  So the SDK's documentation of `stage-create` warns that a staged create the
+  app never commits, with [Update Iceberg Table](update_table.md), keeps the
+  table name taken.
 - A table name or namespace that is not lowercase letters, digits, and
   underscores is refused with an invalid-parameter error
   ([rules](https://github.com/supabase/storage/blob/f6deeb7/src/storage/protocols/iceberg/catalog/tenant-catalog.ts#L737-L780)).

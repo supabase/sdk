@@ -9,14 +9,18 @@ Spec:
 
 ## Behavior
 
-The service reads `pageSize` as a limit on the number of tables, ordered by
-creation time, and ignores `pageToken` and `parent`. The response has no
-`next-page-token`
-([listing](https://github.com/supabase/storage/blob/f6deeb7/src/storage/protocols/iceberg/catalog/tenant-catalog.ts#L337-L366),
-[query](https://github.com/supabase/storage/blob/f6deeb7/src/storage/protocols/iceberg/pg.ts#L75-L101)).
-Without `pageSize` it answers every table. An SDK cannot fetch a second page, so
-it exposes `pageSize` as a limit and sends it only when the app sets it. A
-missing namespace answers HTTP 404 with type `NoSuchNamespaceException`.
+The service pages the list only when the request has `pageToken`
+([listing](https://github.com/supabase/storage/blob/cb2149c/src/storage/protocols/iceberg/catalog/tenant-catalog.ts#L402-L449)).
+It ignores a `pageSize` sent without `pageToken` and answers every table. So
+when the app sets `pageSize` and no `pageToken`, the SDK sends `pageToken` as an
+empty string, which asks for the first page. Otherwise the SDK sends `pageSize`
+and `pageToken` only when the app sets them.
+
+The SDK returns `next-page-token` to the app, which passes it as `pageToken` to
+get the next page. The last page, and a response without paging, has no token:
+the value is `null` or absent.
+
+A missing namespace answers HTTP 404 with type `NoSuchNamespaceException`.
 
 ## Related
 
