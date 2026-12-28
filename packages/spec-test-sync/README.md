@@ -343,11 +343,11 @@ jobs:
 
 Sync and check know three kinds of lines in a test file, in any language:
 
-| Line                 | What it is                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| The link             | A comment line above each test, with a permalink to the scenario on GitHub and nothing else                       |
-| The retired line     | What sync makes of the link of a retired test: `spec-test-retired: <id> was retired on <date>. Delete this test.` |
-| The insertion marker | A comment line that contains `spec-tests-insert:`. The stubs of new tests go above it                             |
+| Line                 | What it is                                                                                                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The link             | A comment line above each test, with a permalink to the scenario on GitHub and nothing else                                                                                                                                        |
+| The retired line     | What sync makes of the link of a retired test: `spec-test-retired: <id> was retired on <date>. Delete this test.` The facts wrap at 80 columns and `Delete this test.` is a line of its own, each with the comment around the link |
+| The insertion marker | A comment line that contains `spec-tests-insert:`. The stubs of new tests go above it                                                                                                                                              |
 
 A link belongs to the first test below it. Everything else they learn from the
 reader.

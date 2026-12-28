@@ -167,20 +167,53 @@ function create(
   };
 }
 
-/** What the line above a retired test says, in place of its link. */
+const MAX_COLUMNS = 80;
+
+const DELETE_NOTE = "Delete this test.";
+
+/** What the lines above a retired test say, in place of its link. */
 function retiredNote(retired: RetiredTest): string {
   const replaced =
     retired.replacedBy === undefined
       ? ""
       : ` and replaced by ${retired.replacedBy}`;
-  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}. Delete this test.`;
+  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}.`;
+}
+
+/**
+ * Replaces the link on a line with the note of a retired test. The facts are
+ * wrapped to `MAX_COLUMNS` and `DELETE_NOTE` is a line of its own. Each line
+ * starts and ends with what the link line starts and ends with, so the comment
+ * stays as the language wants it, also when it is a block comment, and the
+ * first line holds `RETIRED_MARKER_KEY`. An id that is longer than a line stays
+ * whole.
+ */
+function retiredLines(line: string, url: string, retired: RetiredTest): string {
+  const start = line.indexOf(url);
+  const prefix = line.slice(0, start);
+  const suffix = line.slice(start + url.length);
+  const wrapped: string[] = [];
+  let current = "";
+  for (const word of retiredNote(retired).split(" ")) {
+    if (current === "") {
+      current = prefix + word;
+    } else if (current.length + 1 + word.length + suffix.length > MAX_COLUMNS) {
+      wrapped.push(current + suffix);
+      current = prefix + word;
+    } else {
+      current += ` ${word}`;
+    }
+  }
+  wrapped.push(current + suffix, prefix + DELETE_NOTE + suffix);
+  return wrapped.join("\n");
 }
 
 /**
  * Brings the lines that sync owns up to date, in the text of a file: the link
  * of a test whose scenario changed since the commit the link names, and the
  * link of a test whose id is retired. Only the link itself is replaced, so
- * the comment around it stays as the language wants it.
+ * the comment around it stays as the language wants it, and the note of a
+ * retired test goes over as many comment lines as it needs.
  */
 function refreshLines(
   capability: SpecCapability,
@@ -208,7 +241,7 @@ function refreshLines(
         refreshed.push(test.id);
       }
     } else if (gone !== undefined) {
-      text[linkAt] = (text[linkAt] ?? "").replace(link.url, retiredNote(gone));
+      text[linkAt] = retiredLines(text[linkAt] ?? "", link.url, gone);
       retired.push(test.id);
     }
   }
