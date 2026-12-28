@@ -229,7 +229,7 @@ describe("check, a file that is behind the spec", () => {
     // After a sync marked it, it is still there, and still behind.
     const marked = text.replace(
       link(30, OLD_COMMIT),
-      `spec-test-retired: ${ID}.default_scope. Delete this test.`,
+      `spec-test-retired: ${ID}.default_scope was retired on 2026-12-08. Delete this test.`,
     );
     expect(findingsOf(marked, { retired }).map((one) => one.code)).toEqual([
       "retired_id",

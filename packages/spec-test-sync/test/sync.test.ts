@@ -411,25 +411,40 @@ test auth.session.sign_out.default_scope
     expect(file?.content).toBe(
       withOld.replace(
         `${OLD_URL}/auth/session/sign_out.md?plain=1#L30`,
-        "spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
+        "spec-test-retired: auth.session.sign_out.default_scope was retired on\n  # 2026-12-08. Delete this test.",
       ),
     );
   });
 
-  test("writes the line within 80 columns for a usual id", () => {
+  test("names the test that replaces it", () => {
     const [file] = sync(
       input({
         retired: retired("auth.session.sign_out.local_404"),
         files: { [PATH]: withOld },
       }),
     );
-    const line = file?.content
-      .split("\n")
-      .find((one) => one.includes("spec-test-retired:"));
-    expect(line).toBe(
-      "  # spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
+    expect(file?.content).toContain(
+      [
+        "  # spec-test-retired: auth.session.sign_out.default_scope was retired on",
+        "  # 2026-12-08 and replaced by auth.session.sign_out.local_404. Delete this",
+        "  # test.",
+        "",
+      ].join("\n"),
     );
-    expect(line?.length).toBeLessThanOrEqual(80);
+  });
+
+  test("keeps every line of the note within 80 columns", () => {
+    const [file] = sync(
+      input({
+        retired: retired("auth.session.sign_out.local_404"),
+        files: { [PATH]: withOld },
+      }),
+    );
+    const note = (file?.content ?? "")
+      .split("\n")
+      .filter((line) => line.startsWith("  # ") && !line.includes("http"));
+    expect(note.length).toBeGreaterThan(1);
+    expect(note.every((line) => line.length <= 80)).toBe(true);
   });
 
   test("marks it once: a second sync changes nothing", () => {

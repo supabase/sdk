@@ -167,19 +167,49 @@ function create(
   };
 }
 
-/**
- * What the line above a retired test says, in place of its link. It is short
- * so that it fits in 80 columns for a usual id.
- */
+const MAX_COLUMNS = 80;
+
+/** What the line above a retired test says, in place of its link. */
 function retiredNote(retired: RetiredTest): string {
-  return `${RETIRED_MARKER_KEY} ${retired.id}. Delete this test.`;
+  const replaced =
+    retired.replacedBy === undefined
+      ? ""
+      : ` and replaced by ${retired.replacedBy}`;
+  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}. Delete this test.`;
+}
+
+/**
+ * Replaces the link on a line with the note of a retired test, wrapped to
+ * `MAX_COLUMNS`. Each line of the note starts with what the link line starts
+ * with, so the comment stays as the language wants it, and the first line
+ * holds `RETIRED_MARKER_KEY`. An id that is longer than a line stays whole.
+ */
+function retiredLines(line: string, url: string, retired: RetiredTest): string {
+  const start = line.indexOf(url);
+  const prefix = line.slice(0, start);
+  const suffix = line.slice(start + url.length);
+  const wrapped: string[] = [];
+  let current = "";
+  for (const word of retiredNote(retired).split(" ")) {
+    if (current === "") {
+      current = prefix + word;
+    } else if (current.length + 1 + word.length > MAX_COLUMNS) {
+      wrapped.push(current);
+      current = prefix + word;
+    } else {
+      current += ` ${word}`;
+    }
+  }
+  wrapped.push(current + suffix);
+  return wrapped.join("\n");
 }
 
 /**
  * Brings the lines that sync owns up to date, in the text of a file: the link
  * of a test whose scenario changed since the commit the link names, and the
  * link of a test whose id is retired. Only the link itself is replaced, so
- * the comment around it stays as the language wants it.
+ * the comment around it stays as the language wants it, and the note of a
+ * retired test goes over as many comment lines as it needs.
  */
 function refreshLines(
   capability: SpecCapability,
@@ -207,7 +237,7 @@ function refreshLines(
         refreshed.push(test.id);
       }
     } else if (gone !== undefined) {
-      text[linkAt] = (text[linkAt] ?? "").replace(link.url, retiredNote(gone));
+      text[linkAt] = retiredLines(text[linkAt] ?? "", link.url, gone);
       retired.push(test.id);
     }
   }
