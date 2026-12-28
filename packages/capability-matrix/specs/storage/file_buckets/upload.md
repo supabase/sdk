@@ -35,13 +35,11 @@ the caller leaves unset sends no header, so the service applies its own default.
 | content encoding | `Content-Encoding` | the value as given. The SDK sends the body bytes as they are and does not compress them                                                            |
 | upsert           | `x-upsert`         | `true` or `false`                                                                                                                                  |
 
-**Content type.** Without a content type option the SDK sends the media type the
-body carries itself, when the platform's file or blob type holds a non-empty
-one. Otherwise the request has no `Content-Type` header. The SDK never derives a
-content type from the key or from a file name. An SDK whose HTTP stack adds its
-own `Content-Type` for the body's type, such as `text/plain` for a string, sends
-`application/octet-stream` in its place, which is the type the server stores for
-a request without the header.
+**Content type.** Without a content type option the SDK sets no `Content-Type`
+header itself and never derives a content type from the key or from a file name,
+so the service applies its default. A `Content-Type` the platform's HTTP stack
+sets from the body, such as the media type of a platform file or blob object, is
+sent as the stack sets it.
 
 **Custom headers.** Headers the caller passes for the call are sent on the
 request. Each one replaces any header of the same name, compared
@@ -74,10 +72,10 @@ responses. It does not retry the call and does not fall back to
 
 ## Notes
 
-- Browser HTTP stacks send a streamed request body only in some browsers, and
-  only over HTTP/2. A browser SDK reads a stream into memory before it sends it
-  when the browser cannot stream it. That is compliant, since a caller with a
-  file too large for memory uses [Resumable Upload](./resumable_upload.md).
+- Not every browser can send a streamed request body. A browser SDK whose HTTP
+  stack cannot stream it reads the stream into memory before it sends it. That
+  is compliant, since a caller with a file too large for memory uses
+  [Resumable Upload](./resumable_upload.md).
 
 ## Related
 

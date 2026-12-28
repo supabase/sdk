@@ -15,8 +15,7 @@ ignores `x-upsert`, so update takes no upsert option and sends no `x-upsert`
 header.
 
 **The result.** The SDK returns the result [Upload File](./upload.md) defines.
-In a versioned bucket the version ID is the one the update created, not the one
-it replaced.
+The version ID is the one the update created, not the one it replaced.
 
 ## Related
 
