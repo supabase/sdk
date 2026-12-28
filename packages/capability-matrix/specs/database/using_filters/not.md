@@ -14,10 +14,12 @@ The SDK sends `not.` followed by the filter it negates, under that filter's
 column key. When the negated filter is one the SDK builds, such as `in` or
 `contains`, its operand is encoded exactly as that filter encodes it, so a
 negated `in` list is `not.in.(...)` with the [Filter In](in.md) quoting. The
-server accepts one `not.` only, so a negated `is_distinct` with a null value,
-which [Filter Equal](eq.md#behavior) sends as `not.is.null`, is sent as
-`is.null`. When the caller gives the operator as a string, the SDK sends the
-operator and the value unchanged, with no quoting, escaping, or null check, as
+server accepts one `not.` only, so negating a filter whose value already starts
+with `not.` removes that prefix instead: a negated `not_in` is sent as
+`in.(...)`, and a negated `is_distinct` with a null value, which
+[Filter Equal](eq.md#behavior) sends as `not.is.null`, is sent as `is.null`.
+When the caller gives the operator as a string, the SDK sends the operator and
+the value unchanged, with no quoting, escaping, or null check, as
 [Filter Raw](raw.md) does: a null value is the text `null`, so the operator `is`
 with a null value sends `not.is.null`. A negated group is a key, not a value:
 `not.or` and `not.and`, as [Filter Or](or.md) defines.
