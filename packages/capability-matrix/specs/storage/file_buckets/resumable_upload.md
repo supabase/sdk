@@ -211,8 +211,8 @@ makes.
 
 ## Related
 
-- Upload File (`storage.file_buckets.upload`): the single-request upload; same
-  auth headers, same content type default, same error for an existing path
+- [Upload File](./upload.md): the single-request upload; same auth headers, same
+  content type default, same error for an existing path
 - Upload with Signed URL (`storage.file_buckets.upload_with_signed_url`): the
   single-request form of the signed variant
 - Upload with Custom Metadata (`storage.file_buckets.upload_with_metadata`): the

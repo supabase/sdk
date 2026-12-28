@@ -75,7 +75,6 @@ repeat once it has returned (see Download File as Stream,
   stream whose reads a download counts
 - Resumable Upload (`storage.file_buckets.resumable_upload`): its own progress,
   which follows the server-confirmed offset
-- Upload File (`storage.file_buckets.upload`): the single-request upload this
-  reports on
+- [Upload File](./upload.md): the single-request upload this reports on
 - Automatic Retry (`storage.configuration.auto_retry`): a retried upload
   restarts its count
