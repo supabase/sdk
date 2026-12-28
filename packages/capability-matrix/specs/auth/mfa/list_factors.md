@@ -9,8 +9,7 @@ Spec:
 
 - `GET /user`
 
-The factors come from the `factors` array of the user resource. The server
-returns factors of type `recovery_code`, although the API spec omits that type.
+The factors come from the `factors` array of the user resource.
 
 ## Behavior
 
@@ -20,9 +19,9 @@ stale after enroll, verify, and unenroll. The call does not update the stored
 session.
 
 The SDK returns the factors in two groups, `verified` and `unverified`, by each
-factor's `status`. It may also group verified factors by type. Order within a
-group is the server's order. An empty `factors` array or a missing one yields
-two empty groups.
+factor's `status`, a closed set of those two values. It may also group verified
+factors by type. Order within a group is the server's order. An empty `factors`
+array or a missing one yields two empty groups.
 
 The server creates the `recovery_code` factor already `verified`, so it lands in
 the verified group. The type is the only field that tells it apart. It cannot be

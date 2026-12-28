@@ -45,10 +45,10 @@ An active session and a challenge that has not expired.
 
 ## Errors
 
-- `mfa_challenge_expired`: the challenge is past `expires_at`. The application
-  creates a new challenge.
-- `mfa_verification_failed`: the code was wrong. The challenge may be answered
-  again until it expires.
+- 422 `mfa_challenge_expired`: the challenge is past `expires_at`. The
+  application creates a new challenge.
+- 422 `mfa_verification_failed`: the code was wrong. The challenge may be
+  answered again until it expires.
 
 ## Related
 

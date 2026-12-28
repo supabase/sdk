@@ -3,13 +3,20 @@
 Report the session's current and next authenticator assurance level (AAL), and
 the methods used to sign in.
 
+## API
+
+Spec:
+[https://github.com/supabase/auth/blob/master/openapi.yaml](https://github.com/supabase/auth/blob/master/openapi.yaml)
+
+- `GET /user`
+
 ## Behavior
 
 The SDK decodes the current access token locally, without verifying its
 signature, and reads two claims:
 
-- `aal` gives `currentLevel`, `aal1` or `aal2`. A token without `aal` yields no
-  current level.
+- `aal` gives `currentLevel`, `aal1` or `aal2`. An unknown value is returned as
+  sent. A token without `aal` yields no current level.
 - `amr` gives `currentAuthenticationMethods`, a list of `{method, timestamp}`
   entries. An entry may also be a bare string, as a custom access token hook can
   emit; the SDK turns it into `{method: <string>, timestamp: <token's iat>}`. A
@@ -33,8 +40,9 @@ either as a session-missing error or as absent levels (no `currentLevel`, no
 
 ## Errors
 
-- A token that cannot be decoded as a JWT is an error; the SDK does not guess a
-  level and sends no request.
+- A token that is not three base64url segments carrying a JSON header and a JSON
+  payload is a malformed-token error: the SDK reports no level and sends no
+  request. The server would answer it with 403 `bad_jwt`.
 - A non-2xx answer from `GET /user` (for example `bad_jwt` or
   `session_not_found`) is returned as the server error.
 

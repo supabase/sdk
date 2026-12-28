@@ -16,8 +16,7 @@ expire.
 This capability applies to `totp` factors. `phone` and WebAuthn factors use
 [challenge](challenge.md) and [verify](verify.md) separately: the challenge step
 sends a phone factor its code, so the caller does not have it when this call
-starts, and this call cannot pass relying-party options or a credential
-response.
+starts, and this call cannot pass a credential response.
 
 ## Related
 

@@ -41,8 +41,8 @@ An active session. For a verified factor, an AAL2 session.
 
 ## Errors
 
-- `insufficient_aal`: a verified factor was removed from an AAL1 session. Not
-  retried.
+- `insufficient_aal`: removal of a verified factor was attempted from an AAL1
+  session. Not retried.
 - `mfa_factor_not_found`: the id does not exist or belongs to another user.
 - `validation_failed`: the id is the recovery-codes factor.
 
