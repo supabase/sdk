@@ -16,7 +16,7 @@ Removing an unverified factor needs only a session. Removing a verified factor n
 
 The recovery-codes factor cannot be removed through this endpoint. The server answers 422 `validation_failed`; the application calls Recovery Codes Unenroll (`auth.mfa_recovery_codes.unenroll`) instead.
 
-The SDK does not change the stored session.
+The SDK does not change the stored session, although the server downgrades to AAL1 the sessions that reached AAL2 with the removed factor and, when it was the last verified second factor, removes the recovery codes too and downgrades the sessions that reached AAL2 with one; the application calls Refresh Session (`auth.session.refresh_session`) to get a token with the new level.
 
 A 2xx body that cannot be decoded is a decoding error, never reported as a server error.
 
@@ -29,7 +29,6 @@ An active session. For a verified factor, an AAL2 session.
 - `insufficient_aal`: a verified factor was removed from an AAL1 session. Not retried.
 - `mfa_factor_not_found`: the id does not exist or belongs to another user.
 - `validation_failed`: the id is the recovery-codes factor.
-- `mfa_recovery_codes_sole_factor`: removing this factor would leave recovery codes as the only verified factor.
 
 ## Related
 

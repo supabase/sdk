@@ -31,4 +31,4 @@ An active session. The factor must belong to the session's user and may be verif
 
 - [MFA Enroll](enroll.md): creates the factor this call challenges
 - [MFA Verify](verify.md): answers the challenge
-- [MFA Challenge and Verify](challenge_and_verify.md): combines both calls for code-based factors
+- [MFA Challenge and Verify](challenge_and_verify.md): combines both calls for TOTP factors
