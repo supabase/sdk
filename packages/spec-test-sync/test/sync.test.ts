@@ -411,7 +411,7 @@ test auth.session.sign_out.default_scope
     expect(file?.content).toBe(
       withOld.replace(
         `${OLD_URL}/auth/session/sign_out.md?plain=1#L30`,
-        "spec-test-retired: auth.session.sign_out.default_scope was retired on\n  # 2026-12-08. Delete this test.",
+        "spec-test-retired: auth.session.sign_out.default_scope was retired on\n  # 2026-12-08.\n  # Delete this test.",
       ),
     );
   });
@@ -426,8 +426,8 @@ test auth.session.sign_out.default_scope
     expect(file?.content).toContain(
       [
         "  # spec-test-retired: auth.session.sign_out.default_scope was retired on",
-        "  # 2026-12-08 and replaced by auth.session.sign_out.local_404. Delete this",
-        "  # test.",
+        "  # 2026-12-08 and replaced by auth.session.sign_out.local_404.",
+        "  # Delete this test.",
         "",
       ].join("\n"),
     );

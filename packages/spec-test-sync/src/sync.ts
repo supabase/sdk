@@ -169,20 +169,23 @@ function create(
 
 const MAX_COLUMNS = 80;
 
-/** What the line above a retired test says, in place of its link. */
+const DELETE_NOTE = "Delete this test.";
+
+/** What the lines above a retired test say, in place of its link. */
 function retiredNote(retired: RetiredTest): string {
   const replaced =
     retired.replacedBy === undefined
       ? ""
       : ` and replaced by ${retired.replacedBy}`;
-  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}. Delete this test.`;
+  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}.`;
 }
 
 /**
- * Replaces the link on a line with the note of a retired test, wrapped to
- * `MAX_COLUMNS`. Each line of the note starts with what the link line starts
- * with, so the comment stays as the language wants it, and the first line
- * holds `RETIRED_MARKER_KEY`. An id that is longer than a line stays whole.
+ * Replaces the link on a line with the note of a retired test. The facts are
+ * wrapped to `MAX_COLUMNS` and `DELETE_NOTE` is a line of its own. Each line
+ * starts with what the link line starts with, so the comment stays as the
+ * language wants it, and the first line holds `RETIRED_MARKER_KEY`. An id that
+ * is longer than a line stays whole.
  */
 function retiredLines(line: string, url: string, retired: RetiredTest): string {
   const start = line.indexOf(url);
@@ -200,7 +203,7 @@ function retiredLines(line: string, url: string, retired: RetiredTest): string {
       current += ` ${word}`;
     }
   }
-  wrapped.push(current + suffix);
+  wrapped.push(current, prefix + DELETE_NOTE + suffix);
   return wrapped.join("\n");
 }
 
