@@ -14,10 +14,11 @@ The SDK sends `not.` followed by the filter it negates, under that filter's
 column key. When the negated filter is one the SDK builds, such as `in` or
 `contains`, its operand is encoded exactly as that filter encodes it, so a
 negated `in` list is `not.in.(...)` with the [Filter In](in.md) quoting. When
-the caller gives the operator and the value as strings, the SDK sends both
-unchanged, with no quoting or escaping, as [Filter Raw](raw.md) does. A negated
-group is a key, not a value: `not.or` and `not.and`, as [Filter Or](or.md)
-defines.
+the caller gives the operator as a string, the SDK sends the operator and the
+value unchanged, with no quoting, escaping, or null check, as
+[Filter Raw](raw.md) does: a null value is the text `null`, so the operator `is`
+with a null value sends `not.is.null`. A negated group is a key, not a value:
+`not.or` and `not.and`, as [Filter Or](or.md) defines.
 
 ## Related
 
@@ -37,11 +38,17 @@ Feature: database.using_filters.not
       | id | name |
       | 1  | a,b  |
       | 2  | c    |
+    And a row with "id" 3 and "name" NULL
 
   @id:negated_in_is_quoted
   Scenario: A negated in list is quoted like an in list
     When the app selects from "items" where "name" is not in the list of the string "a,b"
     Then the result is exactly the row with "id" 2
+
+  @id:string_operator_null_is_text
+  Scenario: A null value with an operator given as a string is the text null
+    When the app selects from "items" where "name" is negated with the operator "is" and a null value
+    Then the result is exactly the rows with "id" 1 and 2
 
   @id:raw_operand_sent_unchanged
   Scenario: An operator and value given as strings are sent unchanged

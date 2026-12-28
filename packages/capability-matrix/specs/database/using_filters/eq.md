@@ -56,7 +56,9 @@ space
 ([handler](https://github.com/PostgREST/postgrest/blob/d6945b9a662768ec3ad1057fed3654218592945a/src/library/PostgREST/ApiRequest/QueryParams.hs#L177)).
 This rule covers the operand of every filter that takes one value: the
 comparison, pattern, regex, `is_distinct`, full-text search, containment, and
-range filters, each also when negated with `not`.
+range filters, each also when negated with `not`. An operator and a value the
+caller gives as strings are the exception: [Filter Raw](raw.md) sends them
+unchanged.
 
 The SDK turns the caller's value into the operand text as follows:
 
@@ -72,10 +74,11 @@ The SDK turns the caller's value into the operand text as follows:
 `NULL`
 ([handler](https://github.com/PostgREST/postgrest/blob/d6945b9a662768ec3ad1057fed3654218592945a/src/library/PostgREST/Query/SqlFragment.hs#L426-L431)),
 so the string `"null"` and a null value would send the same request. The string
-is sent as `null` and matches the text `null`. A null value is rejected before
-the wire (Errors), and the caller filters on `NULL` with `is`. `is_distinct`
-with a null value is the one exception: the SDK sends it as `not.is.null`, its
-exact equivalent.
+is sent as `null` and matches the text `null`. A null value as the operand of
+any filter this section covers, or as an element of an `in` or `not_in` list, is
+rejected before the wire (Errors), and the caller filters on `NULL` with `is`.
+`is_distinct` with a null value is the one exception: the SDK sends it as
+`not.is.null`, its exact equivalent.
 
 **Array literals.** A list operand is sent as a Postgres array literal: `{`, the
 elements separated by `,`, then `}`. A null element is the bare text `NULL`, and
@@ -89,13 +92,14 @@ containment filters and of the `like_all`, `like_any`, `ilike_all`, and
 
 ## Errors
 
-- A null value as the operand of a comparison, pattern, or regex filter, or as
-  an element of an `in` or `not_in` list: the SDK raises its argument error,
-  which names `is` as the filter for `NULL`, and sends no request. The server
-  would read the value as the text `null`: on a text column it answers 200 with
-  the rows that hold the string `null`, which the caller did not ask for, and on
-  any other column it answers 400 with code `22P02`, which does not say that the
-  null was the cause.
+- A null value as the operand of a filter that **The operand** covers, other
+  than `is_distinct`, or as an element of an `in` or `not_in` list: the SDK
+  raises its argument error, which names `is` as the filter for `NULL`, and
+  sends no request. The server would read the value as the text `null`. On a
+  column whose type reads that text, such as `text` or `jsonb`, it answers 200
+  with the rows that hold the string or the JSON `null`, which the caller did
+  not ask for. On a type that does not, such as `int` or `uuid`, it answers 400
+  with code `22P02`, which does not say that the null was the cause.
 
 ## Related
 

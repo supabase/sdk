@@ -9,14 +9,11 @@ Spec:
 
 ## Behavior
 
-**The operand.** The operand is one value, sent unquoted as
-[Filter Equal](eq.md#behavior) defines, in the form the column type reads:
-
-| Value the caller gives                    | Operand                                             |
-| ----------------------------------------- | --------------------------------------------------- |
-| A list                                    | The [array literal](eq.md#behavior): `cs.{a,"b c"}` |
-| A map                                     | Its JSON text: `cs.{"a":1}`                         |
-| A string, such as a range literal `[1,5)` | The string unchanged                                |
+**The operand.** The operand is one value, sent unquoted and turned into text by
+the table in [Filter Equal](eq.md#behavior): a list is an array literal, such as
+`cs.{a,"b c"}`, except on a `->` JSON path, where any value is JSON text, and a
+string is sent unchanged, such as the range literal `cs.[1,5)`. A map is sent as
+its JSON text, such as `cs.{"a":1}`.
 
 `contained_by` (`cd`) and `overlaps` (`ov`) send their operand the same way.
 
