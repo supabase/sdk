@@ -169,7 +169,7 @@ function create(
 
 /**
  * What the line above a retired test says, in place of its link. It is short
- * so that it fits in 80 columns with the comment marker of any language.
+ * so that it fits in 80 columns for a usual id.
  */
 function retiredNote(retired: RetiredTest): string {
   return `${RETIRED_MARKER_KEY} ${retired.id}. Delete this test.`;

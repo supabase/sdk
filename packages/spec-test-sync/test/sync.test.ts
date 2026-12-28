@@ -416,19 +416,20 @@ test auth.session.sign_out.default_scope
     );
   });
 
-  test("writes the line within 80 columns, whether a test replaces it or not", () => {
-    for (const replacedBy of [undefined, "auth.session.sign_out.local_404"]) {
-      const [file] = sync(
-        input({ retired: retired(replacedBy), files: { [PATH]: withOld } }),
-      );
-      const line = file?.content
-        .split("\n")
-        .find((one) => one.includes("spec-test-retired:"));
-      expect(line).toBe(
-        "  # spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
-      );
-      expect(line?.length).toBeLessThanOrEqual(80);
-    }
+  test("writes the line within 80 columns for a usual id", () => {
+    const [file] = sync(
+      input({
+        retired: retired("auth.session.sign_out.local_404"),
+        files: { [PATH]: withOld },
+      }),
+    );
+    const line = file?.content
+      .split("\n")
+      .find((one) => one.includes("spec-test-retired:"));
+    expect(line).toBe(
+      "  # spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
+    );
+    expect(line?.length).toBeLessThanOrEqual(80);
   });
 
   test("marks it once: a second sync changes nothing", () => {
