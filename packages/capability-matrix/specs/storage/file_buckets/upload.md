@@ -83,8 +83,7 @@ responses. It does not retry the call and does not fall back to
   in the path
 - [Update File](./update_file.md): the same request, sent to replace an object
 - [Resumable Upload](./resumable_upload.md): the chunked upload the caller
-  chooses for large files, with the same content type rule and the same error
-  for an existing key
+  chooses for large files, with the same error for an existing key
 - [Transfer Progress](./transfer_progress.md): progress reporting for this
   upload
 - Upload with Custom Metadata (`storage.file_buckets.upload_with_metadata`): the
