@@ -16,7 +16,7 @@ const WRITTEN = `# Spec tests for ${ID}
 test ${ID}.local_no_session todo
   fail
 
-# spec-test-retired: ${ID}.default_scope was retired on 2026-12-08 and replaced by ${ID}.local_404. Delete this test.
+# spec-test-retired: ${ID}.default_scope. Delete this test.
 test ${ID}.default_scope
   sign_out()
 
@@ -35,7 +35,7 @@ describe("formattingProblems", () => {
     const formatted = WRITTEN.replace(
       `# Spec tests for ${ID}\n`,
       `# Spec tests for\n# ${ID}\n\n`,
-    ).replace(" and replaced by ", "\n# and replaced by\n# ");
+    ).replace(". Delete this test.", ".\n# Delete this test.");
 
     expect(problemsOf(formatted)).toEqual([]);
   });

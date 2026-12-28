@@ -411,21 +411,24 @@ test auth.session.sign_out.default_scope
     expect(file?.content).toBe(
       withOld.replace(
         `${OLD_URL}/auth/session/sign_out.md?plain=1#L30`,
-        "spec-test-retired: auth.session.sign_out.default_scope was retired on 2026-12-08. Delete this test.",
+        "spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
       ),
     );
   });
 
-  test("names the test that replaces it", () => {
-    const [file] = sync(
-      input({
-        retired: retired("auth.session.sign_out.local_404"),
-        files: { [PATH]: withOld },
-      }),
-    );
-    expect(file?.content).toContain(
-      "  # spec-test-retired: auth.session.sign_out.default_scope was retired on 2026-12-08 and replaced by auth.session.sign_out.local_404. Delete this test.\n",
-    );
+  test("writes the line within 80 columns, whether a test replaces it or not", () => {
+    for (const replacedBy of [undefined, "auth.session.sign_out.local_404"]) {
+      const [file] = sync(
+        input({ retired: retired(replacedBy), files: { [PATH]: withOld } }),
+      );
+      const line = file?.content
+        .split("\n")
+        .find((one) => one.includes("spec-test-retired:"));
+      expect(line).toBe(
+        "  # spec-test-retired: auth.session.sign_out.default_scope. Delete this test.",
+      );
+      expect(line?.length).toBeLessThanOrEqual(80);
+    }
   });
 
   test("marks it once: a second sync changes nothing", () => {

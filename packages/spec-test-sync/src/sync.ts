@@ -167,13 +167,12 @@ function create(
   };
 }
 
-/** What the line above a retired test says, in place of its link. */
+/**
+ * What the line above a retired test says, in place of its link. It is short
+ * so that it fits in 80 columns with the comment marker of any language.
+ */
 function retiredNote(retired: RetiredTest): string {
-  const replaced =
-    retired.replacedBy === undefined
-      ? ""
-      : ` and replaced by ${retired.replacedBy}`;
-  return `${RETIRED_MARKER_KEY} ${retired.id} was retired on ${retired.date}${replaced}. Delete this test.`;
+  return `${RETIRED_MARKER_KEY} ${retired.id}. Delete this test.`;
 }
 
 /**
