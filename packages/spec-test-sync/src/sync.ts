@@ -183,9 +183,10 @@ function retiredNote(retired: RetiredTest): string {
 /**
  * Replaces the link on a line with the note of a retired test. The facts are
  * wrapped to `MAX_COLUMNS` and `DELETE_NOTE` is a line of its own. Each line
- * starts with what the link line starts with, so the comment stays as the
- * language wants it, and the first line holds `RETIRED_MARKER_KEY`. An id that
- * is longer than a line stays whole.
+ * starts and ends with what the link line starts and ends with, so the comment
+ * stays as the language wants it, also when it is a block comment, and the
+ * first line holds `RETIRED_MARKER_KEY`. An id that is longer than a line stays
+ * whole.
  */
 function retiredLines(line: string, url: string, retired: RetiredTest): string {
   const start = line.indexOf(url);
@@ -196,14 +197,14 @@ function retiredLines(line: string, url: string, retired: RetiredTest): string {
   for (const word of retiredNote(retired).split(" ")) {
     if (current === "") {
       current = prefix + word;
-    } else if (current.length + 1 + word.length > MAX_COLUMNS) {
-      wrapped.push(current);
+    } else if (current.length + 1 + word.length + suffix.length > MAX_COLUMNS) {
+      wrapped.push(current + suffix);
       current = prefix + word;
     } else {
       current += ` ${word}`;
     }
   }
-  wrapped.push(current, prefix + DELETE_NOTE + suffix);
+  wrapped.push(current + suffix, prefix + DELETE_NOTE + suffix);
   return wrapped.join("\n");
 }
 

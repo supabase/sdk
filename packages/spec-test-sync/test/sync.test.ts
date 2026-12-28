@@ -447,6 +447,22 @@ test auth.session.sign_out.default_scope
     expect(note.every((line) => line.length <= 80)).toBe(true);
   });
 
+  test("closes every line of the note when the link is in a block comment", () => {
+    const url = `${OLD_URL}/auth/session/sign_out.md?plain=1#L30`;
+    const [file] = sync(
+      input({
+        retired: retired("auth.session.sign_out.local_404"),
+        files: { [PATH]: withOld.replace(`# ${url}`, `/* ${url} */`) },
+      }),
+    );
+    const note = (file?.content ?? "")
+      .split("\n")
+      .filter((line) => line.startsWith("  /* "));
+    expect(note.length).toBeGreaterThan(1);
+    expect(note.every((line) => line.endsWith(" */"))).toBe(true);
+    expect(note.every((line) => line.length <= 80)).toBe(true);
+  });
+
   test("marks it once: a second sync changes nothing", () => {
     const [first] = sync(
       input({ retired: retired(), files: { [PATH]: withOld } }),
