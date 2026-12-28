@@ -10,10 +10,10 @@ Spec:
 ## Behavior
 
 **The operand.** The operand is one value, sent unquoted and turned into text by
-the table in [Filter Equal](eq.md#behavior): a list is an array literal, such as
-`cs.{a,"b c"}`, except on a `->` JSON path, where any value is JSON text, and a
-string is sent unchanged, such as the range literal `cs.[1,5)`. A map is sent as
-its JSON text, such as `cs.{"a":1}`.
+the table in [Filter Equal](eq.md#behavior), whose first matching row applies:
+on a `->` JSON path any value is JSON text, and elsewhere a string is sent
+unchanged, such as the range literal `cs.[1,5)`, and a list is an array literal,
+such as `cs.{a,"b c"}`. A map is sent as its JSON text, such as `cs.{"a":1}`.
 
 `contained_by` (`cd`) and `overlaps` (`ov`) send their operand the same way.
 

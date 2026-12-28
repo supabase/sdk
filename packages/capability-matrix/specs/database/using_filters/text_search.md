@@ -41,23 +41,25 @@ Feature: database.using_filters.text_search
   Background:
     Given a table "items" with an int column "id" and a text column "body"
     And the rows:
-      | id | body                |
-      | 1  | the fat cat, sat    |
-      | 2  | a dog               |
+      | id | body           |
+      | 1  | the fat cat    |
+      | 2  | a fat rat      |
+      | 3  | the cat is fat |
+      | 4  | one cat fat    |
 
-  Scenario Template: Each search type sends its operator and config
+  Scenario Template: Each search type sends its own operator and the config
     When the app searches "body" in "items" for <query> with type <type> and config "english"
-    Then the result is exactly the row with "id" 1
+    Then the result is exactly the rows with "id" <rows>
 
     Examples:
-      | id              | type       | query        |
-      | default_type    | none       | fat & cat    |
-      | plain_type      | plain      | fat cat      |
-      | phrase_type     | phrase     | fat cat      |
-      | websearch_type  | web search | "fat cat"    |
+      | id             | type       | query           | rows    |
+      | default_type   | none       | fat & !rat      | 1, 3, 4 |
+      | plain_type     | plain      | fat rat         | 2       |
+      | phrase_type    | phrase     | cat fat         | 4       |
+      | websearch_type | web search | "fat cat" -rat  | 1       |
 
-  @id:query_with_comma_unquoted
-  Scenario: A query with a comma and parentheses is sent unchanged
-    When the app searches "body" in "items" for "(cat, sat)" with type plain and no config
-    Then the result is exactly the row with "id" 1
+  @id:query_sent_unquoted
+  Scenario: A query with a comma is sent without added quotes
+    When the app searches "body" in "items" for "fat, -rat" with type web search and config "english"
+    Then the result is exactly the rows with "id" 1, 3 and 4
 ```

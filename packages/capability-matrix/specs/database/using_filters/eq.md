@@ -60,25 +60,28 @@ range filters, each also when negated with `not`. An operator and a value the
 caller gives as strings are the exception: [Filter Raw](raw.md) sends them
 unchanged.
 
-The SDK turns the caller's value into the operand text as follows:
+The SDK turns the caller's value into the operand text by the first row of this
+table that matches:
 
-| Value the caller gives                          | Operand text                                       |
-| ----------------------------------------------- | -------------------------------------------------- |
-| A string, including `"null"`, `"true"` and `""` | The string unchanged                               |
-| A boolean                                       | `true` or `false`                                  |
-| A list, on a key that is not a `->` JSON path   | The array literal defined below                    |
-| Any value on a key whose last JSON step is `->` | The value as JSON text, so the string `a` is `"a"` |
-| Null                                            | None: the SDK raises its argument error (Errors)   |
+| Value the caller gives                                | Operand text                                       |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| Null                                                  | None: the SDK raises its argument error (Errors)   |
+| A full-text search query                              | The string unchanged                               |
+| Any other value on a key whose last JSON step is `->` | The value as JSON text, so the string `a` is `"a"` |
+| A string, including `"null"`, `"true"` and `""`       | The string unchanged                               |
+| A boolean                                             | `true` or `false`                                  |
+| A list                                                | The array literal defined below                    |
 
 **Null.** The server reads the operand `null` as the text `null`, never as SQL
 `NULL`
 ([handler](https://github.com/PostgREST/postgrest/blob/d6945b9a662768ec3ad1057fed3654218592945a/src/library/PostgREST/Query/SqlFragment.hs#L426-L431)),
 so the string `"null"` and a null value would send the same request. The string
-is sent as `null` and matches the text `null`. A null value as the operand of
-any filter this section covers, or as an element of an `in` or `not_in` list, is
-rejected before the wire (Errors), and the caller filters on `NULL` with `is`.
-`is_distinct` with a null value is the one exception: the SDK sends it as
-`not.is.null`, its exact equivalent.
+is sent as `null` and matches the text `null`, or as `"null"` on a `->` JSON
+path, where it matches the JSON string `"null"` and not the JSON `null`. A null
+value as the operand of any filter this section covers, or as an element of an
+`in` or `not_in` list, is rejected before the wire (Errors), and the caller
+filters on `NULL` with `is`. `is_distinct` with a null value is the one
+exception: the SDK sends it as `not.is.null`, its exact equivalent.
 
 **Array literals.** A list operand is sent as a Postgres array literal: `{`, the
 elements separated by `,`, then `}`. A null element is the bare text `NULL`, and
@@ -117,15 +120,15 @@ containment filters and of the `like_all`, `like_any`, `ilike_all`, and
 Feature: database.using_filters.eq
 
   Background:
-    Given a table "items" with an int column "id", a text column "name" and a text[] column "tags"
+    Given a table "items" with an int column "id", a text column "name", a text[] column "tags" and a jsonb column "data"
     And the rows:
-      | id | name    | tags          |
-      | 1  | a,b (c) | {x}           |
-      | 2  | a+b     | {y}           |
-      | 3  | a b     | {z}           |
-      | 4  | null    | {"a,b",NULL}  |
-      | 5  | "q"     | {"NULL"}      |
-    And a row with "id" 6, "name" NULL and "tags" {w}
+      | id | name    | tags          | data          |
+      | 1  | a,b (c) | {x}           | {"k": "null"} |
+      | 2  | a+b     | {y}           | {"k": null}   |
+      | 3  | a b     | {z}           | {}            |
+      | 4  | null    | {"a,b",NULL}  | {}            |
+      | 5  | "q"     | {"NULL"}      | {}            |
+    And a row with "id" 6, "name" NULL, "tags" {w} and "data" {}
 
   Scenario Template: A string operand matches only the row that holds it
     When the app selects from "items" where "name" equals the string <value>
@@ -153,4 +156,9 @@ Feature: database.using_filters.eq
   Scenario: The string NULL in a list operand is text, not SQL NULL
     When the app selects from "items" where "tags" equals the list of the string "NULL"
     Then the result is exactly the row with "id" 5
+
+  @id:json_path_null_string_is_json_string
+  Scenario: The string null on a -> JSON path is the JSON string, not JSON null
+    When the app selects from "items" where "data->k" equals the string "null"
+    Then the result is exactly the row with "id" 1
 ```

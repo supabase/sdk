@@ -38,5 +38,6 @@ Feature: database.using_filters.raw
   @id:value_sent_unchanged
   Scenario: The value is sent as the caller wrote it
     When the app selects from "items" with the raw filter on "name" with operator "in" and value '("a,b",c)'
-    Then the result is exactly the rows with "id" 1 and 2
+    Then the request carries the filter value 'in.("a,b",c)' unchanged
+    And the result is exactly the rows with "id" 1 and 2
 ```
