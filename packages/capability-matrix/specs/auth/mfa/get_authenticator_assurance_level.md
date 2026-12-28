@@ -42,7 +42,8 @@ either as a session-missing error or as absent levels (no `currentLevel`, no
 
 - A token that is not three base64url segments carrying a JSON header and a JSON
   payload is a malformed-token error: the SDK reports no level and sends no
-  request. The server would answer it with 403 `bad_jwt`.
+  request. The SDK reads the claims before it can report a level, so it fails
+  here instead of waiting for the server's 403 `bad_jwt`.
 - A non-2xx answer from `GET /user` (for example `bad_jwt` or
   `session_not_found`) is returned as the server error.
 

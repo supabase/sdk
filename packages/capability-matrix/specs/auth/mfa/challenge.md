@@ -18,12 +18,14 @@ returns the response body unchanged in meaning: the challenge `id`, the factor
 `expires_at` into a duration and does not start a timer; the challenge expires
 on the server.
 
-The request body depends on the factor type:
+The SDK always sends a JSON object as the request body, `{}` when it has no
+field to set, because the server rejects a phone or WebAuthn challenge with no
+body (400 `bad_json`). The content depends on the factor type:
 
-- **TOTP:** empty.
+- **TOTP:** `{}`.
 - **Phone:** accepts an optional `channel`, `sms` or `whatsapp`. When absent,
   the SDK omits the field so the server applies its default.
-- **WebAuthn:** empty. The response carries `webauthn` with the ceremony `type`
+- **WebAuthn:** `{}`. The response carries `webauthn` with the ceremony `type`
   (`create` or `request`) and `credential_options`, which the application passes
   to the platform's WebAuthn API. The server base64url-encodes their binary
   fields; an SDK that drives the platform ceremony itself decodes them before it

@@ -4,7 +4,7 @@ Create a challenge and answer it with a code in one call.
 
 ## Behavior
 
-The SDK runs [challenge](challenge.md) for the factor with no body, then
+The SDK runs [challenge](challenge.md) for the factor with no options, then
 [verify](verify.md) with the returned challenge `id` and the caller's `code`.
 Everything verify specifies applies: the whole stored session is replaced, the
 MFA-challenge-verified event is emitted, and the new session is returned.
