@@ -1,6 +1,6 @@
 {
   "name": "@supabase/postgrest-typegen",
-  "version": "0.6.0",
+  "version": "0.11.0",
   "description": "Type generation for PostgREST from PostgreSQL schemas",
   "keywords": [
     "codegen",
@@ -44,6 +44,13 @@
       "require": "./dist/introspection/index.js",
       "default": "./dist/introspection/index.js"
     },
+    "./types": {
+      "bun": "./src/types.ts",
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "require": "./dist/types.js",
+      "default": "./dist/types.js"
+    },
     "./generation": {
       "bun": "./src/generation/index.ts",
       "types": "./dist/generation/index.d.ts",
@@ -63,7 +70,7 @@
     "test": "bun scripts/run-tests.ts test/"
   },
   "dependencies": {
-    "arktype": "2.2.9"
+    "arktype": "3.0.11"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.1.0",
@@ -75,14 +82,14 @@
     "@types/pg": "^8.23.1",
     "knip": "^6.32.3",
     "oxfmt": "0.66.0",
-    "oxlint": "1.89.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "pg": "^8.23.0",
     "testcontainers": "^12.1.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "peerDependencies": {
-    "oxfmt": "0.66.0"
+    "oxfmt": ">=0.66.0 <0.82.0"
   },
   "peerDependenciesMeta": {
     "oxfmt": {

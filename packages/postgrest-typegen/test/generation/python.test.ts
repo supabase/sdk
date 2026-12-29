@@ -367,3 +367,20 @@ describe("python typegen", () => {
     `);
   });
 });
+
+describe("python typegen: has_default", () => {
+  test("a column marked has_default is NotRequired in Insert only", () => {
+    const result = generatePython(
+      buildMetadata({
+        tables: [baseTable()],
+        columns: [
+          baseColumn({ name: "filled", format: "int4", has_default: true }),
+        ],
+      }),
+    );
+    expect(result).toContain('filled: int = Field(alias="filled")');
+    expect(result).toMatch(
+      /class PublicTicketsInsert\(TypedDict\):\n\s+filled: NotRequired\[Annotated\[int, Field\(alias="filled"\)\]\]/,
+    );
+  });
+});

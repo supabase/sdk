@@ -36,7 +36,7 @@ jobs:
             echo "Allowed types: feat, fix, docs, chore, refactor, test, ci"
             echo "Examples:"
             echo "  feat(storage): add file_buckets.list_file_buckets with spec"
-            echo "  docs(auth): clarify the session.get_claims spec"
+            echo "  fix(auth): clarify the session.get_claims spec"
             echo "  fix(capability-matrix): correct the status enum in the schema"
             echo "  feat(auth)!: rename auth.sign_in.signup to auth.sign_in.sign_up"
             exit 1

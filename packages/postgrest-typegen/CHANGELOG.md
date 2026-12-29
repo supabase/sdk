@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.11.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.10.0...postgrest-typegen/v0.11.0) (2026-12-16)
+
+
+### Features
+
+* **postgrest-typegen:** make columns marked [@has](https://github.com/has)Default optional in insert types ([#435](https://github.com/supabase/sdk/issues/435)) ([c61e8f9](https://github.com/supabase/sdk/commit/c61e8f9a70f4fe616e194e83c1cf9f2f472fafdd))
+* **postgrest-typegen:** name the domain of columns typed as a domain or an array of one ([#458](https://github.com/supabase/sdk/issues/458)) ([c2c4624](https://github.com/supabase/sdk/commit/c2c46247a2b65ff13fdd8f61d64a755b77c977d0))
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** resolve columns typed as an array of a domain to the base type ([#456](https://github.com/supabase/sdk/issues/456)) ([f85141f](https://github.com/supabase/sdk/commit/f85141f7887a47f315870718d51abd221301fe48))
+* **postgrest-typegen:** resolve function and composite types typed as a domain to the base type ([#457](https://github.com/supabase/sdk/issues/457)) ([7907f25](https://github.com/supabase/sdk/commit/7907f2576033d1c74944dc9800dad3080b98c53c))
+
+## [0.10.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.9.0...postgrest-typegen/v0.10.0) (2026-12-10)
+
+
+### Features
+
+* **postgrest-typegen:** infer non-null count, coalesce, constants and casts ([#417](https://github.com/supabase/sdk/issues/417)) ([cbef0e3](https://github.com/supabase/sdk/commit/cbef0e3ec3bf0228d5514154d9dbac8f93f49130))
+
+## [0.9.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.8.1...postgrest-typegen/v0.9.0) (2026-12-02)
+
+
+### Features
+
+* **postgrest-typegen:** derive stable ids from object identity with stabilizeGeneratorMetadata ([#400](https://github.com/supabase/sdk/issues/400)) ([db98be4](https://github.com/supabase/sdk/commit/db98be444422291fdc21bd5950aeb7b7c01acb43))
+* **postgrest-typegen:** serve the contract from an ArkType-free /types entry ([#396](https://github.com/supabase/sdk/issues/396)) ([9ec8281](https://github.com/supabase/sdk/commit/9ec8281003cefd39bb281b5742beb87ac1009749))
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** accept a tested range of oxfmt versions as the optional peer ([#394](https://github.com/supabase/sdk/issues/394)) ([936a638](https://github.com/supabase/sdk/commit/936a63876d9d61c8cbe328e565aa118ac08337f8))
+* **postgrest-typegen:** keep function args in declaration order ([#393](https://github.com/supabase/sdk/issues/393)) ([f21ecee](https://github.com/supabase/sdk/commit/f21eceeaeeca07cc9ab4d148a93372da0be55acb))
+
+## [0.8.1](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.8.0...postgrest-typegen/v0.8.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** infer nullability on PostgreSQL 14 ([#355](https://github.com/supabase/sdk/issues/355)) ([35647c3](https://github.com/supabase/sdk/commit/35647c301dc80adcbc909913d214a8fed3a8405b))
+
+## [0.8.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.7.0...postgrest-typegen/v0.8.0) (2026-11-11)
+
+
+### Features
+
+* **postgrest-typegen:** infer RETURNS TABLE column nullability ([#338](https://github.com/supabase/sdk/issues/338)) ([5f418f6](https://github.com/supabase/sdk/commit/5f418f6c3a4ffde065df7514f78be542b4ae42b8))
+
+## [0.7.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.6.0...postgrest-typegen/v0.7.0) (2026-11-05)
+
+
+### Features
+
+* **postgrest-typegen:** follow views in extra search path schemas ([#329](https://github.com/supabase/sdk/issues/329)) ([4bda137](https://github.com/supabase/sdk/commit/4bda137533f883e18180ef759ec37c4848e7a567))
+
+
+### Bug Fixes
+
+* **postgrest-typegen:** keep view relationships backed by foreign keys in other schemas ([#327](https://github.com/supabase/sdk/issues/327)) ([e723a30](https://github.com/supabase/sdk/commit/e723a305150f91868e61ec7b51fcc41561eb5b6e))
+
 ## [0.6.0](https://github.com/supabase/sdk/compare/postgrest-typegen/v0.5.0...postgrest-typegen/v0.6.0) (2026-10-16)
 
 

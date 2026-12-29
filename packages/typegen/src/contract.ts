@@ -8,7 +8,10 @@ export interface SpawnRequest {
   /** Executable name, resolved against `PATH` by the host (for example `dart`). */
   readonly command: string;
   readonly args: readonly string[];
-  /** Directory to run in; always the host's `cwd`, the user's project. */
+  /**
+   * Directory to run in: the host's `cwd`, the user's project, for a
+   * generator, or a directory the language entry chose for a setup step.
+   */
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Complete document to write to the child's stdin before closing it. */
@@ -127,11 +130,19 @@ export interface TypegenLanguage {
   /** What `--lang` accepts, for example `dart`. */
   readonly name: string;
   /**
-   * `true` when the generator is a function called in this process. `false`
-   * when a toolchain outside the consumer runs it, which hosted consumers such
+   * `true` when the entry generates on a host without `spawn`, through a
+   * function called in this process. Such an entry may still run a project's
+   * own tool when the host offers `spawn`, as Python does. `false` when a
+   * toolchain outside the consumer always runs it, which hosted consumers such
    * as postgres-meta's `/generators/*` routes cannot offer.
    */
   readonly inProcess: boolean;
+  /**
+   * `true` when the output may change in any release, without a major
+   * version. A consumer tells its users so, for example with a warning on
+   * stderr that keeps stdout clean for piping. Absent means stable.
+   */
+  readonly experimental?: boolean;
   /** Language-specific flags; empty when the language has none. */
   readonly options: readonly OptionSpec[];
   /**

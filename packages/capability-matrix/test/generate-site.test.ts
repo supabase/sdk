@@ -1,5 +1,9 @@
 import { describe, it, expect } from "bun:test";
-import { renderHtml } from "../src/generate-site";
+import {
+  renderHistoryHtml,
+  renderHtml,
+  renderPullsHtml,
+} from "../src/generate-site";
 import type { LoadedArea, ParityReport } from "../src/types";
 
 const areas: LoadedArea[] = [
@@ -49,5 +53,28 @@ describe("renderHtml search", () => {
 
   it("renders a hidden no-results message", () => {
     expect(html).toContain('id="search-empty"');
+  });
+});
+
+describe("site menu", () => {
+  const menuOf = (page: string) =>
+    page.match(/<nav class="site-menu"[^]*?<\/nav>/)?.[0] ?? "";
+
+  it("links the matrix first and the pull requests second", () => {
+    const menu = menuOf(html);
+    expect(menu.indexOf('href="index.html"')).toBeGreaterThan(-1);
+    expect(menu.indexOf('href="index.html"')).toBeLessThan(
+      menu.indexOf('href="pulls.html"'),
+    );
+  });
+
+  it("marks the current page", () => {
+    expect(menuOf(html)).toContain(
+      '<a href="index.html" aria-current="page">Capability matrix</a>',
+    );
+    expect(menuOf(renderPullsHtml())).toContain(
+      '<a href="pulls.html" aria-current="page">Pull requests</a>',
+    );
+    expect(menuOf(renderHistoryHtml(""))).not.toContain("aria-current");
   });
 });

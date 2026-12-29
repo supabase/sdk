@@ -1,11 +1,10 @@
-import {
-  generateGo,
-  generatePython,
-  generateTypescript,
-} from "@supabase/postgrest-typegen";
+import { generateGo, generateTypescript } from "@supabase/postgrest-typegen";
 import type { OptionSpec, TypegenLanguage } from "../contract.ts";
+import { csharp } from "./csharp.ts";
 import { dart } from "./dart.ts";
 import { inProcessLanguage } from "./in-process.ts";
+import { json } from "./json.ts";
+import { python } from "./python.ts";
 import { swift } from "./swift.ts";
 
 /** File name handed to `Host.format` for TypeScript output. */
@@ -70,10 +69,6 @@ export const go = inProcessLanguage("go", [], (metadata) =>
   generateGo(metadata),
 );
 
-export const python = inProcessLanguage("python", [], (metadata) =>
-  generatePython(metadata),
-);
-
 /**
  * Every language `supabase gen types --lang` accepts, in the order a consumer
  * should list them. In-process entries call the generators bundled in
@@ -86,6 +81,8 @@ export const languages: readonly TypegenLanguage[] = [
   python,
   swift,
   dart,
+  csharp,
+  json,
 ];
 
 /** Looks a language up by its `--lang` name. */

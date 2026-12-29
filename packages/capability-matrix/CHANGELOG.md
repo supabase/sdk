@@ -1,5 +1,122 @@
 # Changelog
 
+## [4.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.1.0...capability-matrix/v4.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** keep the session when the refresh before sign-out answers 429 ([#481](https://github.com/supabase/sdk/issues/481))
+
+### Features
+
+* **auth:** discard a refresh answer when the held session changed while it ran ([#478](https://github.com/supabase/sdk/issues/478)) ([ce2e64d](https://github.com/supabase/sdk/commit/ce2e64d45af9e83c1fab861b9fc8dea30d324cd6))
+* **database:** quote filter columns that PostgREST reads as request options ([#475](https://github.com/supabase/sdk/issues/475)) ([c82bf2b](https://github.com/supabase/sdk/commit/c82bf2bbc6451d86b99ce15490cc3724bb6c5ca3))
+
+
+### Bug Fixes
+
+* **auth:** keep the session when the refresh before sign-out answers 429 ([#481](https://github.com/supabase/sdk/issues/481)) ([b2e533a](https://github.com/supabase/sdk/commit/b2e533a08bd272964e76e616d8366500119205c1))
+* **realtime:** reset the reconnect attempt count on the first heartbeat reply, not on open ([#486](https://github.com/supabase/sdk/issues/486)) ([b9086bb](https://github.com/supabase/sdk/commit/b9086bb967e3b4dd35695edd49c1eb996065975d))
+
+## [3.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.0.0...capability-matrix/v3.1.0) (2026-12-21)
+
+
+### Features
+
+* **capability-matrix:** add support for Gherkin tests to spec files ([#422](https://github.com/supabase/sdk/issues/422)) ([56cea98](https://github.com/supabase/sdk/commit/56cea98fdf84676a32204e20ae7547c645bb0c29))
+* **storage:** add multipart upload abort action to bucket lifecycle ([#471](https://github.com/supabase/sdk/issues/471)) ([90750f7](https://github.com/supabase/sdk/commit/90750f70f266b3d02ae2cafbb119cf04e3abad82))
+
+## [3.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.6.0...capability-matrix/v3.0.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **storage:** remove iceberg capabilities storage does not serve ([#388](https://github.com/supabase/sdk/issues/388))
+
+### Features
+
+* **capability-matrix:** add database.observability.client_spans ([#380](https://github.com/supabase/sdk/issues/380)) ([3b6d838](https://github.com/supabase/sdk/commit/3b6d838dd64a00559895b33e8b01c764dc2830e1))
+* **storage:** remove iceberg capabilities storage does not serve ([#388](https://github.com/supabase/sdk/issues/388)) ([5cb1342](https://github.com/supabase/sdk/commit/5cb13425969303265564e77933f306665f634921))
+
+
+### Bug Fixes
+
+* **capability-matrix:** drop unknown feature ids instead of the whole SDK ([#448](https://github.com/supabase/sdk/issues/448)) ([d17a723](https://github.com/supabase/sdk/commit/d17a7230bcd50628c8e9e2db26a155c412e6c2b9))
+
+## [2.6.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.5.0...capability-matrix/v2.6.0) (2026-12-02)
+
+
+### Features
+
+* **capability-matrix:** add trace origination and the trace propagation specs ([#408](https://github.com/supabase/sdk/issues/408)) ([505d4cc](https://github.com/supabase/sdk/commit/505d4cc46333d3b95ebe4aa1bab6b723ff77ea62))
+* **database:** let generated write types set a column to the server's current time ([#411](https://github.com/supabase/sdk/issues/411)) ([d146d37](https://github.com/supabase/sdk/commit/d146d37bfd40bce1786f084f8c59c23587663bd1))
+
+## [2.5.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.4.0...capability-matrix/v2.5.0) (2026-12-01)
+
+
+### Features
+
+* **capability-matrix:** add a History page and Supabase project ([#399](https://github.com/supabase/sdk/issues/399)) ([6071e8e](https://github.com/supabase/sdk/commit/6071e8ec99667b52c8ad1311fbb7697cd5d7bcf1))
+* **capability-matrix:** count Go as a core SDK ([#407](https://github.com/supabase/sdk/issues/407)) ([56630a3](https://github.com/supabase/sdk/commit/56630a328c7b85d7175175e9b9fad70ccfc62f8a))
+* **client:** let libraries append via and middleware to X-Client-Info ([#376](https://github.com/supabase/sdk/issues/376)) ([ecb8f31](https://github.com/supabase/sdk/commit/ecb8f3199f5654fac7fa0698d3cb7e4a00e9ca06))
+* **realtime:** add postgres_changes_wait capability ([#106](https://github.com/supabase/sdk/issues/106)) ([cac8325](https://github.com/supabase/sdk/commit/cac832552ba0a457443c125c9cee42cee61dccbb))
+
+
+### Bug Fixes
+
+* **capability-matrix:** use supabase org for csharp/kotlin and include them in parity ([#372](https://github.com/supabase/sdk/issues/372)) ([0b0c5e6](https://github.com/supabase/sdk/commit/0b0c5e6188dbafdfbdf1011a6c031f6a5e893656))
+* **realtime:** pause the heartbeat schedule while a pending heartbeat serves as the probe ([#336](https://github.com/supabase/sdk/issues/336)) ([7012fd8](https://github.com/supabase/sdk/commit/7012fd855d45b57b1c3a941e1925b1b02914cbe5))
+
+## [2.4.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.3.0...capability-matrix/v2.4.0) (2026-11-12)
+
+
+### Features
+
+* **auth:** Update get_claims to be specific about error handling ([#323](https://github.com/supabase/sdk/issues/323)) ([3cfec20](https://github.com/supabase/sdk/commit/3cfec2022d5bd6a5abc8c23bdce869a934fde184))
+* **capability-matrix:** verify Swift @_spi symbols ([#356](https://github.com/supabase/sdk/issues/356)) ([4f67282](https://github.com/supabase/sdk/commit/4f6728274476337c298ab7b00f98c85fe50507e3))
+* **client:** add client_info capability with the X-Client-Info header spec ([#340](https://github.com/supabase/sdk/issues/340)) ([2d2e0ed](https://github.com/supabase/sdk/commit/2d2e0ed57ff5a4846af84cd3400fd6f7b8109ba1))
+
+## [2.3.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.2.0...capability-matrix/v2.3.0) (2026-11-09)
+
+
+### Features
+
+* **capability-matrix:** rewrite the Python symbol extractor in Python ([33d9f4f](https://github.com/supabase/sdk/commit/33d9f4fa8af2c0f04e5da1723d4da6dabd381b79))
+* **storage:** add storage.vector_buckets.get_vector_bucket ([#320](https://github.com/supabase/sdk/issues/320)) ([091b0e5](https://github.com/supabase/sdk/commit/091b0e58db8b075090fe5ddf65cef77ea2710a6a))
+
+## [2.2.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.1.0...capability-matrix/v2.2.0) (2026-11-05)
+
+
+### Features
+
+* **realtime:** add foreground liveness probe and network path wake capabilities ([#325](https://github.com/supabase/sdk/issues/325)) ([6a3d779](https://github.com/supabase/sdk/commit/6a3d7790611395c3d763d5caec2aca0c61f1c3dc))
+
+## [2.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v2.0.0...capability-matrix/v2.1.0) (2026-11-04)
+
+
+### Features
+
+* **capability-matrix:** speed up the Swift public API check ([#322](https://github.com/supabase/sdk/issues/322)) ([897f366](https://github.com/supabase/sdk/commit/897f36616f80973c3e139af4fc0670f52722f73a))
+
+## [2.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v1.20.0...capability-matrix/v2.0.0) (2026-11-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **functions:** rename set_auth_token to auth_token ([#90](https://github.com/supabase/sdk/issues/90))
+
+### Features
+
+* **functions:** rename set_auth_token to auth_token ([#90](https://github.com/supabase/sdk/issues/90)) ([b73f439](https://github.com/supabase/sdk/commit/b73f43995161e83bd2d1043d268f9fdfb992e5a7))
+
+## [1.20.0](https://github.com/supabase/sdk/compare/capability-matrix/v1.19.0...capability-matrix/v1.20.0) (2026-11-03)
+
+
+### Features
+
+* **auth:** Add spec for `AuthClient.signOut()` ([#302](https://github.com/supabase/sdk/issues/302)) ([cb01912](https://github.com/supabase/sdk/commit/cb01912a86d3aeb365830d20fcde3fe94b301c81))
+* **realtime:** add broadcast_persist capability and spec ([#310](https://github.com/supabase/sdk/issues/310)) ([9a4432e](https://github.com/supabase/sdk/commit/9a4432e699ed209135fb3ff0181e1fc07f56b0a9))
+
 ## [1.19.0](https://github.com/supabase/sdk/compare/capability-matrix/v1.18.0...capability-matrix/v1.19.0) (2026-10-21)
 
 

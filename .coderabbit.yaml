@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  commit_status: true
+  fail_commit_status: false
+  high_level_summary: false
+  path_filters:
+    - "!**/CHANGELOG.md"
+  path_instructions:
+    - path: "**/*.{ts,dart,go,py}"
+      instructions: >-
+        Follow CLAUDE.md and CONTRIBUTING.md. Flag code that is not idiomatic
+        for its language and standard library. Do not comment on formatting,
+        lints, types or unused code, since CI covers them.
+    - path: "packages/capability-matrix/specs/**/*.md"
+      instructions: >-
+        Follow docs/principles.md and the "Adding a spec file" and "Adding
+        tests to a spec file" sections of CONTRIBUTING.md. Flag sentences that
+        restate the service's API, name a specific SDK, or are too vague for
+        two implementers to build the same thing.

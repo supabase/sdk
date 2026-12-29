@@ -27,6 +27,7 @@ const INT8_FIELDS = [
   "id",
   "table_id",
   "type_relation_id",
+  "base_type_id",
   "return_type_id",
   "return_type_relation_id",
   "bytes",
