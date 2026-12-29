@@ -26,17 +26,17 @@ SDKs take the access token as an explicit input.
 
 The SDK sends only the fields the caller set. It never sends `null`, an empty
 string, or a copy of the server's default for a field the caller left out
-([the service owns its defaults](../../../../../docs/principles.md#the-service-owns-its-defaults)).
-The server reads an empty `email` or `phone` as "no change", but it reads an
-empty `password` as a new password, and it answers 422 `weak_password`.
+([the service owns its defaults](../../../../../docs/principles.md#the-service-owns-its-defaults)),
+because the server reads an empty `password` as a new password and answers 422
+`weak_password`.
 
 The SDK sends `data` as the caller gave it, and it keeps explicit `null` values
 inside it. The server merges `data` into the user metadata key by key, and a key
 whose value is `null` is removed. So an encoder that drops `null` values turns
 "remove this key" into "leave this key".
 
-The request type does not expose `app_metadata`. The server answers a user token
-that sets it with 403 `not_admin`.
+The request type does not expose `app_metadata`, because the server answers a
+user token that sets it with 403 `not_admin`.
 
 The caller's email redirect URL goes in the `redirect_to` query parameter, not
 in the body.
@@ -79,8 +79,12 @@ SDKs that hold a session then do these steps, in this order:
    Persist it, and wait for the write to complete.
 4. Emit `USER_UPDATED` with the merged session.
 
-A non-2xx response changes no stored state and emits no event, except as
-[Subscribe to Auth Events](subscribe_auth_events.md#errors) says of
+Steps 1 to 3 are one step: no other change of the held session, as
+[Subscribe to Auth Events](subscribe_auth_events.md#a-refresh-that-overlaps-another-change)
+defines one, applies between them.
+
+A non-2xx response does not change the stored session and emits no event, except
+as [Subscribe to Auth Events](subscribe_auth_events.md#errors) says of
 `403 session_not_found` and `403 user_not_found`.
 
 ## Errors
@@ -94,14 +98,9 @@ A non-2xx response changes no stored state and emits no event, except as
 - `reauthentication_needed` (400) and `reauthentication_not_valid` (422): the
   password change needs a valid `nonce`. The caller calls Reauthenticate and
   retries with the code the user received.
-- `current_password_required` (400) and `current_password_invalid` (400): the
-  project needs the current password for a password change. The server skips
-  this check in a recovery session.
-- `same_password`, `email_exists`, `phone_exists`, `user_sso_managed`,
-  `weak_password` (all 422): passed through.
 
-The SDK surfaces each of these as the server error type with its `error_code`.
-It does not retry any of them.
+The SDK surfaces every error from this call as the server error type with its
+`error_code`. It does not retry any of them.
 
 ## Notes
 

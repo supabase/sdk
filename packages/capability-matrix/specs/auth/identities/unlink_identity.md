@@ -66,9 +66,9 @@ answers 404 `manual_linking_disabled`. See
 
 ## Notes
 
-- The access token keeps the claims it had at issue, including
-  `app_metadata.providers`, which still names the removed provider until the
-  next refresh.
+- The SDK does not refresh the session after an unlink, so the access token
+  keeps the claims it had at issue, including `app_metadata.providers`, which
+  still names the removed provider until the next refresh.
 
 ## Related
 

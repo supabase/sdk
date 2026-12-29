@@ -9,9 +9,6 @@ Spec:
 
 - `GET /user`
 
-There is no identities endpoint. The list is the `identities` field of the user
-resource.
-
 The OpenAPI `IdentitySchema` types `id` as a UUID. The
 [`Identity`](https://github.com/supabase/auth/blob/master/internal/models/identity.go)
 model sends `id` as the provider's subject, a free-form string such as a numeric
@@ -23,9 +20,9 @@ GitHub user id.
 ## Behavior
 
 The SDK calls [Get User](../session/get_user.md) and returns its `identities`.
-It does not read the user stored in the session. That copy is stale after a link
-or unlink, because [Unlink Identity](unlink_identity.md) returns no user and an
-OAuth link finishes in a later callback.
+It does not read the user stored in the session. That copy can be stale, because
+[Unlink Identity](unlink_identity.md) returns no user and an OAuth link finishes
+in a later callback.
 
 The server sends `identities` as an array, which can be `[]`, or as `null`. The
 SDK returns an empty list for `[]` and `null`, and also when the field is

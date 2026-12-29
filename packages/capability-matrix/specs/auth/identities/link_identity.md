@@ -28,20 +28,21 @@ reads.
 ## Behavior
 
 Both paths send the current session's access token as the `Authorization` bearer
-credential, in place of the API key that requests without a user carry there.
-The server links the identity to the user that token names. SDKs that hold a
-session use the stored session's token. Stateless server-side SDKs take the
-access token as an explicit input.
+credential, in place of the API key that requests without a user carry there,
+because the server links the identity to the user that token names. SDKs that
+hold a session use the stored session's token. Stateless server-side SDKs take
+the access token as an explicit input.
 
 ### OAuth path
 
 The SDK sends the request with these query parameters: `provider`, `scopes`
 (space-separated) when the caller gives scopes, `redirect_to` when the caller
 gives a redirect URL, the caller's extra query parameters, and
-`skip_http_redirect=true`. The SDK always sends `skip_http_redirect=true` and
-reads `url` from the 200 body. Without it the server answers 302, and an HTTP
-client that follows redirects fetches the provider's page instead of giving the
-SDK the URL.
+`skip_http_redirect=true`. A parameter that the SDK sets replaces a caller's
+extra query parameter of the same name. The SDK always sends
+`skip_http_redirect=true` and reads `url` from the 200 body, because without it
+the server answers 302, and an HTTP client that follows redirects fetches the
+provider's page instead of giving the SDK the URL.
 
 When the client uses the PKCE flow, the SDK makes a code verifier. It sends the
 S256 challenge as the `code_challenge` query parameter and `s256` as
@@ -53,16 +54,17 @@ The call returns the provider name, the URL, and the flow id when there is one.
 It does not change the stored session and emits no event. The app opens the URL.
 An SDK that runs in a browser may navigate to it unless the caller opts out.
 
-The provider then redirects to `redirect_to` with an authorization code.
-Exchange Code for Session (`auth.sign_in.exchange_code_for_session`) turns the
-code into a new session for the same user, now with the new identity. The SDK
-stores the new session and emits the event that
+With the PKCE flow, the provider then redirects to `redirect_to` with an
+authorization code. Exchange Code for Session
+(`auth.sign_in.exchange_code_for_session`) turns the code into a new session for
+the same user, now with the new identity. The SDK stores the new session and
+emits the event that
 [Subscribe to Auth Events](../session/subscribe_auth_events.md#event-per-operation)
 gives for a flow with the purpose `link_identity`: `USER_UPDATED` when the
 client holds the same user, because a `SIGNED_IN` event would tell listeners
-that someone new signed in. In the implicit flow there is no stored flow and so
-no purpose, and the callback follows the normal rules for a session read from
-the URL.
+that someone new signed in. With the implicit flow, the redirect carries tokens
+and no code. There is no stored flow and so no purpose, and the callback follows
+the normal rules for a session read from the URL.
 
 ### ID-token path
 
@@ -71,9 +73,13 @@ gives them, captcha data when the caller gives it, and `link_identity: true`.
 
 A 200 response carries a new session for the same user, now with the new
 identity. SDKs that hold a session replace the stored session with it, persist
-it, and emit `USER_UPDATED`, not `SIGNED_IN`. A 200 response without both a
-session and a user is an invalid-response error, and the SDK does not change the
-stored session.
+it, and emit `USER_UPDATED`, not `SIGNED_IN`. They first read the stored
+session. If no session is stored, or the stored session's user id is not the new
+session's user id, they store nothing and emit no event, and the call still
+returns the response. The read and the write are one step: no other change of
+the held session applies between them. A 200 response without both a session and
+a user is an invalid-response error, and the SDK does not change the stored
+session.
 
 ## Prerequisites
 
