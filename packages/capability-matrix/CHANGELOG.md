@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.0.0...capability-matrix/v4.1.0) (2026-12-29)
+
+
+### Features
+
+* **auth:** add MFA challenge, verify, unenroll, list-factors, and AAL specs ([#313](https://github.com/supabase/sdk/issues/313)) ([eb88bf6](https://github.com/supabase/sdk/commit/eb88bf6ec5a377434ada4285ed9c9783251564f2))
+* **capability-matrix:** add a Pull requests page that shows the PRs needing attention ([#491](https://github.com/supabase/sdk/issues/491)) ([fd01ee3](https://github.com/supabase/sdk/commit/fd01ee3d5f859eb02b20d8d6511e2180e52752cc))
+* **capability-matrix:** add Quint models of auth and realtime specs ([#477](https://github.com/supabase/sdk/issues/477)) ([d3fa02c](https://github.com/supabase/sdk/commit/d3fa02c5a9cfcaf99287d95bfd86c2a99ee3271e))
+* **client:** add date_time_encoding with the date and time encoding spec ([#452](https://github.com/supabase/sdk/issues/452)) ([5daa642](https://github.com/supabase/sdk/commit/5daa6420ede54274a76130a9521c57658f18dc8d))
+* **database:** add the request_timeout spec ([#191](https://github.com/supabase/sdk/issues/191)) ([c1eed56](https://github.com/supabase/sdk/commit/c1eed56b7a180105b03681f0697560909f304931))
+* **storage:** spec the analytics Iceberg catalog capabilities ([#387](https://github.com/supabase/sdk/issues/387)) ([9a5a523](https://github.com/supabase/sdk/commit/9a5a523b47397ff33dcff377f9a597c7f10d0891))
+
+
+### Bug Fixes
+
+* **client:** send untyped date and time values with their own offset ([#504](https://github.com/supabase/sdk/issues/504)) ([981d9dc](https://github.com/supabase/sdk/commit/981d9dc0ee077d7a0210b0499805892668a1cc7a))
+
 ## [4.0.0](https://github.com/supabase/sdk/compare/capability-matrix/v3.1.0...capability-matrix/v4.0.0) (2026-12-23)
 
 
