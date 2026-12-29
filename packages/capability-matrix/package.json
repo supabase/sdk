@@ -1,6 +1,6 @@
 {
   "name": "@supabase/capability-matrix-validator",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "description": "Validator for the Supabase SDK capability matrix.",
   "type": "module",
