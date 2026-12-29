@@ -99,8 +99,8 @@ as [Subscribe to Auth Events](subscribe_auth_events.md#errors) says of
   password change needs a valid `nonce`. The caller calls Reauthenticate and
   retries with the code the user received.
 
-The SDK surfaces every error from this call as the server error type with its
-`error_code`. It does not retry any of them.
+The SDK surfaces every error response from the server as the server error type
+with its `error_code`. It does not retry any of them.
 
 ## Notes
 

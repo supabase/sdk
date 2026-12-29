@@ -73,10 +73,13 @@ gives them, captcha data when the caller gives it, and `link_identity: true`.
 
 A 200 response carries a new session for the same user, now with the new
 identity. SDKs that hold a session replace the stored session with it, persist
-it, and emit `USER_UPDATED`, not `SIGNED_IN`. They first read the stored
-session. If no session is stored, or the stored session's user id is not the new
-session's user id, they store nothing and emit no event, and the call still
-returns the response. The read and the write are one step: no other change of
+it, and emit `USER_UPDATED`, not `SIGNED_IN`. When the response arrives, they
+first read the stored session. They store nothing and emit no event when another
+change of the held session, as
+[Subscribe to Auth Events](../session/subscribe_auth_events.md#a-refresh-that-overlaps-another-change)
+defines one, applied while the request ran, when no session is stored, or when
+the stored session's user id is not the new session's user id. The call still
+returns the response. The check and the write are one step: no other change of
 the held session applies between them. A 200 response without both a session and
 a user is an invalid-response error, and the SDK does not change the stored
 session.
