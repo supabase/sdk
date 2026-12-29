@@ -31,16 +31,23 @@ result, whether it is a string, `null`, or a failure. The SDK does not make a
 later call wait for an earlier one. So an earlier string never replaces the
 effect of a later `null`.
 
+<!-- BEGIN quint-diagram models/realtime/configuration/access_token_callback.qnt rt_unthrottled -->
+<!-- Generated from the model by `bun run check-models --write`. Edit the model, not this diagram. -->
+
 ```mermaid
 stateDiagram-v2
     [*] --> NoToken
-    NoToken --> Token: string result
-    Token --> Token: string result
-    Token --> NoToken: null result
-    NoToken --> NoToken: null result
-    Token --> Token: failure, token kept
     NoToken --> NoToken: failure
+    NoToken --> NoToken: null result
+    NoToken --> NoToken: result of an earlier call, discarded
+    NoToken --> Token: string result
+    Token --> NoToken: null result
+    Token --> Token: failure, token kept
+    Token --> Token: result of an earlier call, discarded
+    Token --> Token: string result
 ```
+
+<!-- END quint-diagram -->
 
 ### Join without a token
 

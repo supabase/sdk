@@ -20,6 +20,7 @@ updates:
   - package-ecosystem: bun
     directories:
       - /packages/*
+      - /packages/capability-matrix/models
     schedule:
       interval: weekly
       day: monday

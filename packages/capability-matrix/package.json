@@ -15,6 +15,7 @@
     "check-api-symbols": "bun src/check-api-symbols.ts",
     "coverage-mode": "bun src/coverage-mode-cli.ts",
     "check-drift": "bun src/check-drift.ts",
+    "check-models": "bun src/check-models-cli.ts",
     "aggregate": "bun src/aggregate.ts",
     "report": "bun src/cli.ts report",
     "test": "bun test",

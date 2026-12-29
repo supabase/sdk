@@ -1,0 +1,45 @@
+name: Capability Models
+
+# Runs the Quint model checks under packages/capability-matrix/models.
+# A workflow of its own, not a job in Validate Capabilities: release.yml
+# releases only after that workflow succeeds, and these checks download
+# the Quint Rust evaluator, so a failed download must not skip a release.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "packages/capability-matrix/**"
+      - ".github/workflows/capability-matrix-models.yml"
+
+defaults:
+  run:
+    working-directory: packages/capability-matrix
+
+jobs:
+  models:
+    name: Quint model checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      # The Quint CLI has an install of its own in models/, so the shared
+      # capability-matrix install, which SDK compliance workflows run, does
+      # not pull it in.
+      - run: bun install --frozen-lockfile
+        working-directory: packages/capability-matrix/models
+      # Quint downloads its Rust evaluator to ~/.quint on first use. The
+      # models lockfile pins the Quint version, so it keys the cache.
+      - name: Cache the Quint evaluator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.quint
+          key: quint-${{ runner.os }}-${{ hashFiles('packages/capability-matrix/models/bun.lock') }}
+      - run: bun run check-models

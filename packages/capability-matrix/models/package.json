@@ -1,0 +1,8 @@
+{
+  "name": "@supabase/capability-matrix-models",
+  "private": true,
+  "description": "The Quint CLI for the capability-matrix model checks. Kept apart from the capability-matrix install, which SDK compliance workflows also run.",
+  "devDependencies": {
+    "@informalsystems/quint": "0.35.0"
+  }
+}
