@@ -131,7 +131,11 @@ caller passes is sent unchanged. The special values `now`, `infinity` and
 `-infinity`, whether the caller passes them as strings or through a typed form
 the SDK offers, are sent to PostgREST and Realtime as those exact strings and
 are never converted. An Edge Function has no PostgreSQL type to read them, so
-there a typed form is encoded like any other value of its language type.
+there a typed `infinity` or `-infinity` that the language holds as its latest or
+earliest instant is encoded as that instant, like any other point in time. A
+typed `now`, and a typed `infinity` or `-infinity` the language holds as no
+instant, are sent as those exact strings, since they name no instant the SDK
+knows.
 
 ### Query strings
 
