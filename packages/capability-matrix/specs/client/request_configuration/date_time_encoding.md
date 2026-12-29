@@ -90,11 +90,12 @@ and the offset from the value:
 To get the instant of a date and time without a zone, for every rule that sends
 a UTC instant, the SDK reads it as wall-clock time in the device's local time
 zone. When a daylight saving change repeats that wall-clock time, the SDK takes
-the earlier of the two offsets. When the change skips it, the SDK moves the time
-forward by the length of the gap and uses the offset after the change, so
-`02:30` in a skipped hour becomes `03:30`. The `timetz` and unknown-type rules
-send the wall-clock time and the offset of that instant, so they send `03:30`
-with the offset after the change too.
+the earlier of the two offsets. When the change skips it, the SDK uses the
+offset before the change, which names the same instant as moving the time
+forward by the length of the gap, so `02:30` in a skipped hour is the instant of
+`03:30` after the change. The `timetz` and unknown-type rules keep the value's
+own fields with that offset, as in `02:30:00+01:00`, so a `time` or `timetz`
+column stores the same time of day whether the type is known or not.
 
 ### Format
 
@@ -221,12 +222,16 @@ Feature: client.request_configuration.date_time_encoding
       | zoneless_repeated    | 2026-10-25 02:30:00 | 2026-10-25T00:30:00Z |
       | zoneless_skipped     | 2026-03-29 02:30:00 | 2026-03-29T01:30:00Z |
 
-  @id:zoneless_skipped_untyped
-  Scenario: A date and time without a zone in a skipped hour whose type the SDK does not know
+  Scenario Template: A date and time without a zone in a skipped hour written to a <type> column whose type the SDK does not know
     Given the SDK does not know the PostgreSQL type of any column
-    When the app inserts a row with "ts" set to the date and time without a zone 2026-03-29 02:30:00
-    Then the request body's "ts" is the string "2026-03-29 03:30:00+02:00"
-    And the row's "ts" cast to text in SQL is "2026-03-29 01:30:00+00"
+    When the app inserts a row with "<column>" set to the date and time without a zone 2026-03-29 02:30:00
+    Then the request body's "<column>" is the string "2026-03-29 02:30:00+01:00"
+    And the row's "<column>" cast to text in SQL is "<stored>"
+
+    Examples: A skipped hour in Europe/Berlin
+      | id                            | type        | column | stored                 |
+      | zoneless_skipped_untyped      | timestamptz | ts     | 2026-03-29 01:30:00+00 |
+      | zoneless_skipped_untyped_time | time        | t      | 02:30:00               |
 
   Scenario Template: Fractional seconds are sent
     Given the SDK knows the PostgreSQL type of each column of "public.events"
