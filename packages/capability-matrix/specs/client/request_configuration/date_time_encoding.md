@@ -34,36 +34,37 @@ The encoding depends on what the value holds:
 The SDK picks the encoding by the type of the column or function argument the
 value is compared with or written to:
 
-- **`timestamptz`, `timestamp`, an Edge Function query parameter or body, or
-  type unknown:** the instant in UTC, ending in `Z`, as in
-  `2026-10-22T08:30:00Z`. Two exceptions apply:
-  - When the type is unknown, the date and time are joined by a space instead of
-    `T`, as in `2026-10-22 08:30:00Z`.
-  - A date and time without a zone sent to a `timestamp` column keeps its
-    wall-clock fields, without an offset and without converting to UTC, as in
-    `2026-10-22T10:30:00`.
+- **`timestamptz`, `timestamp`, or an Edge Function query parameter or body:**
+  the instant in UTC, ending in `Z`, as in `2026-10-22T08:30:00Z`. A date and
+  time without a zone sent to a `timestamp` column keeps its wall-clock fields
+  instead, without an offset and without converting to UTC, as in
+  `2026-10-22T10:30:00`.
+- **Type unknown:** the wall-clock date and time with its UTC offset, joined by
+  a space, as in `2026-10-22 10:30:00+02:00`.
 - **`date`:** the wall-clock date, as in `2026-10-22`. A value created for
   midnight on 22 October stays 22 October.
 - **`time`:** the wall-clock time of day, without an offset, as in `10:30:00`.
 - **`timetz`:** the wall-clock time of day with its UTC offset, as in
   `10:30:00+02:00`.
 
-PostgreSQL ignores the `Z` when it reads a value for a `timestamp` column, so a
-point in time is stored as its UTC date and time. That is the value a `now()`
-default stores in a database whose time zone is UTC, the default on Supabase, so
-rows written by the SDK and rows filled in by the database agree, whatever the
-device's time zone. An Edge Function has no column type to go by, so it receives
-one format whatever the device's time zone.
+When the type is known, PostgreSQL ignores the `Z` when it reads a value for a
+`timestamp` column, so a point in time is stored as its UTC date and time. That
+is the value a `now()` default stores in a database whose time zone is UTC, the
+default on Supabase, so rows written by the SDK and rows filled in by the
+database agree, whatever the device's time zone. The unknown-type rule below
+stores the wall-clock date and time instead. An Edge Function has no column type
+to go by, so it receives one format whatever the device's time zone.
 
 The type is unknown for every filter, row and function argument whose PostgreSQL
-type the SDK does not have at run time. PostgreSQL reads the UTC instant for
-`timestamptz`, the UTC date and time for `timestamp`, the UTC date for `date`,
-and the UTC time of day for `time` and `timetz`, so one string is accepted by
-every type. The space is what makes it so: `time` and `timetz` reject a date and
-time joined by `T`. A point in time sent to a `date` column without generated
-types is therefore stored as its UTC date, which differs from the local date for
-part of every day outside UTC. A caller who means a calendar date passes a
-date-only value or uses an API that gives the SDK the column's type.
+type the SDK does not have at run time. PostgreSQL reads the instant for
+`timestamptz`, the wall-clock date for `date`, the wall-clock time of day for
+`time`, and the wall-clock time of day with its offset for `timetz`, so one
+string stores what the known-type rule stores for each of those types. The space
+is what makes it so: `time` and `timetz` reject a date and time joined by `T`. A
+`timestamp` column ignores the offset and stores the wall-clock date and time,
+where the known-type rule stores the UTC date and time. A caller who wants the
+UTC date and time there passes a point in time in UTC or uses an API that gives
+the SDK the column's type.
 
 The type is known only when the SDK has the PostgreSQL type of the column or
 argument at run time, from generated code that carries it or from a typed query
@@ -75,23 +76,26 @@ so a `tstzrange` bound follows the `timestamptz` rule.
 
 ### Wall clock and offset
 
-The `date`, `time` and `timetz` rules take the wall-clock fields and the offset
-from the value:
+The `date`, `time`, `timetz` and unknown-type rules take the wall-clock fields
+and the offset from the value:
 
 - A point in time that carries a time zone or an offset, including UTC, uses
   that zone.
 - A point in time that is only an instant uses the device's local time zone at
   that instant.
 - A date and time without a zone uses its own fields, with the offset of the
-  device's local time zone at that date and time for `timetz`.
+  device's local time zone at that date and time for `timetz` and the unknown
+  type.
 
 To get the instant of a date and time without a zone, for every rule that sends
 a UTC instant, the SDK reads it as wall-clock time in the device's local time
 zone. When a daylight saving change repeats that wall-clock time, the SDK takes
-the earlier of the two offsets. When the change skips it, the SDK moves the time
-forward by the length of the gap and uses the offset after the change, so
-`02:30` in a skipped hour becomes `03:30`. The same applies to the `timetz`
-offset of such a value.
+the earlier of the two offsets. When the change skips it, the SDK uses the
+offset before the change, which names the same instant as moving the time
+forward by the length of the gap, so `02:30` in a skipped hour is the instant of
+`03:30` after the change. The `timetz` and unknown-type rules keep the value's
+own fields with that offset, as in `02:30:00+01:00`, so a `time` or `timetz`
+column stores the same time of day whether the type is known or not.
 
 ### Format
 
@@ -99,8 +103,13 @@ offset of such a value.
   space when the type is unknown.
 - Fractional seconds follow the seconds after a `.`, with at most six digits.
   Precision finer than a microsecond is truncated, never rounded, so a value
-  never moves into the next second, day or year. Trailing zeros are removed, so
-  half a second is `.5`, and a zero fraction is left out with its `.`.
+  never moves into the next second, day or year. The SDK may write trailing
+  zeros and may leave a zero fraction out with its `.`, so half a second is `.5`
+  or `.500`, since the services read both as the same value and the language's
+  own formatter can then write it. A test that compares a date or time value the
+  SDK encoded with a string ignores trailing zeros and a zero fraction, but
+  still fails a fraction of more than six digits. A string the caller passed is
+  compared exactly.
 - An offset is `+HH:MM` or `-HH:MM`, and `+HH:MM:SS` or `-HH:MM:SS` when it has
   a seconds part, as historical local mean time offsets do. An offset of zero is
   written `Z`.
@@ -176,17 +185,24 @@ Feature: client.request_configuration.date_time_encoding
 
   Scenario Template: A point in time written to a <type> column whose type the SDK does not know
     Given the SDK does not know the PostgreSQL type of any column
-    When the app inserts a row with "<column>" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
-    Then the request body's "<column>" is the string "2026-10-22 08:30:00Z"
+    When the app inserts a row with "<column>" set to the point in time <value> in "Europe/Berlin"
+    Then the request body's "<column>" is the string "<sent>"
     And the row's "<column>" cast to text in SQL is "<stored>"
 
     Examples: Unknown types
-      | id                   | type        | column | stored                 |
-      | untyped_timestamptz  | timestamptz | ts     | 2026-10-22 08:30:00+00 |
-      | untyped_timestamp    | timestamp   | tsn    | 2026-10-22 08:30:00    |
-      | untyped_date         | date        | d      | 2026-10-22             |
-      | untyped_time         | time        | t      | 08:30:00               |
-      | untyped_timetz       | timetz      | ttz    | 08:30:00+00            |
+      | id                  | type        | column | value               | sent                      | stored                 |
+      | untyped_timestamptz | timestamptz | ts     | 2026-10-22 10:30:00 | 2026-10-22 10:30:00+02:00 | 2026-10-22 08:30:00+00 |
+      | untyped_timestamp   | timestamp   | tsn    | 2026-10-22 10:30:00 | 2026-10-22 10:30:00+02:00 | 2026-10-22 10:30:00    |
+      | untyped_date        | date        | d      | 2026-10-22 00:30:00 | 2026-10-22 00:30:00+02:00 | 2026-10-22             |
+      | untyped_time        | time        | t      | 2026-10-22 10:30:00 | 2026-10-22 10:30:00+02:00 | 10:30:00               |
+      | untyped_timetz      | timetz      | ttz    | 2026-10-22 10:30:00 | 2026-10-22 10:30:00+02:00 | 10:30:00+02            |
+
+  @id:untyped_timestamp_utc
+  Scenario: A point in time in UTC written to a timestamp column whose type the SDK does not know
+    Given the SDK does not know the PostgreSQL type of any column
+    When the app inserts a row with "tsn" set to the point in time 2026-10-22 08:30:00 in "UTC"
+    Then the request body's "tsn" is the string "2026-10-22 08:30:00Z"
+    And the row's "tsn" cast to text in SQL is "2026-10-22 08:30:00"
 
   @id:zoneless_to_timestamp
   Scenario: A date and time without a zone keeps its fields in a timestamp column
@@ -206,7 +222,18 @@ Feature: client.request_configuration.date_time_encoding
       | zoneless_repeated    | 2026-10-25 02:30:00 | 2026-10-25T00:30:00Z |
       | zoneless_skipped     | 2026-03-29 02:30:00 | 2026-03-29T01:30:00Z |
 
-  Scenario Template: Fractional seconds drop trailing zeros
+  Scenario Template: A date and time without a zone in a skipped hour written to a <type> column whose type the SDK does not know
+    Given the SDK does not know the PostgreSQL type of any column
+    When the app inserts a row with "<column>" set to the date and time without a zone 2026-03-29 02:30:00
+    Then the request body's "<column>" is the string "2026-03-29 02:30:00+01:00"
+    And the row's "<column>" cast to text in SQL is "<stored>"
+
+    Examples: A skipped hour in Europe/Berlin
+      | id                            | type        | column | stored                 |
+      | zoneless_skipped_untyped      | timestamptz | ts     | 2026-03-29 01:30:00+00 |
+      | zoneless_skipped_untyped_time | time        | t      | 02:30:00               |
+
+  Scenario Template: Fractional seconds are sent
     Given the SDK knows the PostgreSQL type of each column of "public.events"
     When the app inserts a row with "ts" set to the point in time 2026-10-22 10:30:00 in "Europe/Berlin" plus <fraction> seconds
     Then the request body's "ts" is the string "<sent>"
@@ -257,8 +284,9 @@ Feature: client.request_configuration.date_time_encoding
     Given the SDK does not know the PostgreSQL type of any column
     And a row in "public.events" with "ts" set by SQL to '2026-10-22 08:30:00+00'
     When the app selects from "public.events" with a "gte" filter on "ts" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
-    Then the query string's "ts" value decodes to "gte.2026-10-22 08:30:00Z"
+    Then the query string's "ts" value decodes to "gte.2026-10-22 10:30:00+02:00"
     And the space in that value is percent-encoded as %20
+    And the plus sign in that value is percent-encoded as %2B
     And the row is returned
 
   @id:filter_timetz_offset
@@ -283,7 +311,7 @@ Feature: client.request_configuration.date_time_encoding
     Given the table "public.events" is in the publication "supabase_realtime"
     And a channel with a binding for event "INSERT" on schema "public" and table "events" with a "gte" filter on "ts" with the point in time 2026-10-22 10:30:00 in "Europe/Berlin"
     When the app subscribes to the channel
-    Then the join's binding has the filter "ts=gte.2026-10-22 08:30:00Z"
+    Then the join's binding has the filter "ts=gte.2026-10-22 10:30:00+02:00"
 
   @id:function_query_parameter
   Scenario: A point in time in an Edge Function query parameter
