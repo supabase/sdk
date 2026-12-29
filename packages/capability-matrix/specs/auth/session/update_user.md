@@ -15,8 +15,8 @@ it documents only the 400 and 429 responses. The handler,
 [`UserUpdate`](https://github.com/supabase/auth/blob/master/internal/api/user.go),
 reads all four and also answers 401, 403, and 422.
 
-<!-- Delete the paragraph above once supabase/auth#<issue> corrects the entry:
-     <issue URL> -->
+<!-- Delete the paragraph above once AUTH-2322 corrects the entry:
+     https://linear.app/supabase/issue/AUTH-2322 -->
 
 ## Behavior
 

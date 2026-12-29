@@ -17,8 +17,8 @@ The OpenAPI `IdentitySchema` types `id` as a UUID. The
 model sends `id` as the provider's subject, a free-form string such as a numeric
 GitHub user id.
 
-<!-- Delete the paragraph above once supabase/auth#<issue> corrects the entry:
-     <issue URL> -->
+<!-- Delete the paragraph above once AUTH-2322 corrects the entry:
+     https://linear.app/supabase/issue/AUTH-2322 -->
 
 ## Behavior
 

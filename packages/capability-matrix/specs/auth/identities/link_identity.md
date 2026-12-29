@@ -22,8 +22,8 @@ answers 200 with a JSON body `{"url": ...}` when `skip_http_redirect=true`. The
 [`IdTokenGrant`](https://github.com/supabase/auth/blob/master/internal/api/token_oidc.go)
 reads.
 
-<!-- Delete the paragraph above once supabase/auth#<issue> corrects the entry:
-     <issue URL> -->
+<!-- Delete the paragraph above once AUTH-2322 corrects the entry:
+     https://linear.app/supabase/issue/AUTH-2322 -->
 
 ## Behavior
 

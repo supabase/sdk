@@ -14,8 +14,8 @@ handler,
 [`DeleteIdentity`](https://github.com/supabase/auth/blob/master/internal/api/identity.go),
 answers with an empty JSON object.
 
-<!-- Delete the paragraph above once supabase/auth#<issue> corrects the entry:
-     <issue URL> -->
+<!-- Delete the paragraph above once AUTH-2322 corrects the entry:
+     https://linear.app/supabase/issue/AUTH-2322 -->
 
 ## Behavior
 
