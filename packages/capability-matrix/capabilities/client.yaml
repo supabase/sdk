@@ -44,6 +44,10 @@ features:
     name: Global Request Headers
     description: Attach extra HTTP headers to every request made by all sub-clients at construction time.
     group: request_configuration
+  - id: client.request_configuration.date_time_encoding
+    name: Date and Time Encoding
+    description: Encode a date or time value the caller passes in, in a filter, a request body or an Edge Function query parameter, as an ISO 8601 string chosen by the type of the column it is compared with or written to, so the service receives the same value whatever the device's time zone.
+    group: request_configuration
   - id: client.observability.trace_propagation
     name: Distributed Trace Context Propagation
     description: Inject standard trace context headers into outgoing requests so server-side spans can be correlated with client-side traces in a distributed tracing system.

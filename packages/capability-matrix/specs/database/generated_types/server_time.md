@@ -31,8 +31,9 @@ that would let any string through to the service unchecked. Generated types that
 already type these columns as strings accept `"now"` without change.
 
 The SDK sends `"now"` exactly as written. It does not replace it with the
-client's clock, and it does not convert it to UTC or apply any other encoding it
-applies to a client-supplied date or time value.
+client's clock, and it does not apply the
+[date and time encoding](../../client/request_configuration/date_time_encoding.md)
+it applies to a client-supplied date or time value.
 
 The generated row type, the type a read returns, is unchanged.
 
