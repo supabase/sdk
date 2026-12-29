@@ -15,10 +15,10 @@ A model mirrors its spec: `specs/{area}/{group}/{method}.md` has its model at
 `models/{area}/{group}/{method}.qnt`. A model can cover related specs too. Its
 header comment names every spec it models.
 
-| Model                                              | Specs                                                |
-| -------------------------------------------------- | ---------------------------------------------------- |
-| `auth/session/subscribe_auth_events.qnt`           | `subscribe_auth_events.md`, `sign_out.md`            |
-| `realtime/configuration/access_token_callback.qnt` | `access_token_callback.md`, with the server throttle |
+| Model                                              | Specs                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------- |
+| `auth/session/subscribe_auth_events.qnt`           | `subscribe_auth_events.md`, `sign_out.md`, `mfa/verify.md` |
+| `realtime/configuration/access_token_callback.qnt` | `access_token_callback.md`, with the server throttle       |
 
 ## Checks
 

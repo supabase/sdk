@@ -75,6 +75,11 @@ the signed-out state can rely on the event. The SDK emits the event once per
 sign-out, never twice. The access token the SDK held stays valid until its `exp`
 claim; the SDK can only stop holding it.
 
+When storage fails to remove the session, the sign-out does not apply, as
+[A storage failure](subscribe_auth_events.md#a-storage-failure) defines: the
+client keeps the session, the SDK sends no request and emits no event, and the
+call fails with an error that carries the storage error.
+
 A refresh in flight when sign-out removes the session must not write a session
 back afterwards. SDKs that serialize session operations behind a lock meet this
 by running sign-out under it.
@@ -168,6 +173,18 @@ A refresh in flight when sign-out removes the session must not write a session
 back afterwards. SDKs that serialize session operations behind a lock meet this
 by running sign-out under it.
 
+After a successful logout answer, the SDK removes the local session only while
+the client holds a session from the same sign-in as the one the request used, as
+[Another answer that overlaps a change](subscribe_auth_events.md#another-answer-that-overlaps-a-change)
+defines. A refresh or an MFA verification while the request ran keeps the
+sign-in, so the SDK still removes the session. When the app signed in again, or
+the session was already removed, the SDK removes nothing and emits no event, and
+sign-out succeeds. The comparison and the removal are one step.
+
+When storage fails to remove the session after a successful logout answer, the
+client keeps it, the SDK emits no event, and the call fails with an error that
+carries the storage error.
+
 On failure the SDK keeps the local session, so the user can retry or fall back
 to `local`. Removing it would leave the client with no credentials with which to
 end the other sessions.
@@ -194,8 +211,11 @@ flowchart TB
     RX --> ER(["Return refresh error"])
     RF -- network failure, 429, 5xx --> K1["Keep local session"]
     K1 --> ER
-    L -- 204, 403 user_not_found --> RM["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
+    L -- 204, 403 user_not_found --> H{"Held session from the same sign-in as the request?"}
+    H -- yes --> RM["1. Remove local session. 2. Emit (SIGNED_OUT, user-initiated)"]
+    H -- no --> K4["Keep what the client holds. No events emitted."]
     RM --> OK
+    K4 --> OK
     L -- 403 session_not_found, network failure, 5xx, anything else --> K2["Keep local session. No events emitted."]
     K2 --> E(["Return error"])
 ```
@@ -879,6 +899,36 @@ Feature: auth.session.sign_out
     Then the sign-out call succeeds
     And no session is stored
     And the sign-out event is emitted once
+
+  # A sign-in that overlaps the sign-out
+
+  Scenario Template: A sign-in during a global sign-out as <user> stays
+    Given a signed-in user
+    And the logout request is held
+    When the app starts to sign out with scope "global"
+    And the app starts to sign in with a password as <user> while the logout request is held
+    And the logout request is released
+    And every call the app started has finished
+    Then the sign-out call succeeds
+    And the stored session is the one the sign-in returned
+    And the last event is SIGNED_IN with that session
+
+    Examples:
+      | id                                  | user          |
+      | global_sign_in_other_user_in_flight | another user  |
+      | global_sign_in_same_user_in_flight  | the same user |
+
+  # A storage failure
+
+  @id:local_storage_remove_fails
+  Scenario: Local sign-out does not apply when the session cannot be removed
+    Given a signed-in user
+    And storage fails every removal of a session
+    When the app signs out with scope "local"
+    Then the call fails with an error that carries the storage error
+    And no request is sent
+    And the client still holds the session
+    And no sign-out event is emitted
 
   # What the server ends
 
