@@ -204,6 +204,17 @@ describe("classifyPulls", () => {
     expect(member([approved], "bob").toReview).toEqual([]);
   });
 
+  it("keeps a pull request for a reviewer the author answered when someone else approves", () => {
+    const answered = pull({
+      reviews: [
+        review("bob", "COMMENTED"),
+        review("carol", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+    });
+    expect(member([answered], "bob").toReview).toEqual([answered.number]);
+  });
+
   it("leaves out approved pull requests", () => {
     const approved = pull({
       reviews: [review("bob", "APPROVED")],

@@ -133,7 +133,9 @@ function needsAuthor(pull: PullRequest, team: Team): boolean {
 
 /**
  * A person is asked by a review request or by the author's answer in a thread
- * they are in. An approval given after the last ask settles it.
+ * they are in. An approval given after the last request settles it, from anyone
+ * once the pull request is approved. Only the person's own approval settles an
+ * answer.
  */
 function waitsOnReviewFrom(
   pull: PullRequest,
@@ -149,15 +151,23 @@ function waitsOnReviewFrom(
   ) {
     return false;
   }
-  const askedAt = [latestRequest(requests), latestReply(replies)]
-    .sort()
-    .at(-1)!;
   const approvals = [...verdicts(pull).values()].filter(
+    (review) => review.state === "APPROVED",
+  );
+  const requestSettled = approvals.some(
     (review) =>
-      review.state === "APPROVED" &&
+      review.submittedAt > latestRequest(requests) &&
       (isApproved(pull) || sameLogin(review.author, login)),
   );
-  return !approvals.some((review) => review.submittedAt > askedAt);
+  const replySettled = approvals.some(
+    (review) =>
+      review.submittedAt > latestReply(replies) &&
+      sameLogin(review.author, login),
+  );
+  return (
+    (requests.length > 0 && !requestSettled) ||
+    (replies.length > 0 && !replySettled)
+  );
 }
 
 const asksPerson = (pull: PullRequest, login: string) =>

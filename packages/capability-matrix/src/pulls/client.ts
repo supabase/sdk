@@ -24,7 +24,9 @@ function age(createdAt: string, now: number): string {
 }
 
 function threads(count: number): string {
-  return count === 1 ? "1 unresolved thread" : `${count} unresolved threads`;
+  return count === 1
+    ? "1 thread waiting for the author"
+    : `${count} threads waiting for the author`;
 }
 
 function pullList(
@@ -101,7 +103,7 @@ function memberDetails(
       pulls,
       member.toAddress,
       now,
-      "No unresolved comments on their pull requests.",
+      "No threads waiting for them on their pull requests.",
     ),
     el("h3", {}, "To review"),
     pullList(
