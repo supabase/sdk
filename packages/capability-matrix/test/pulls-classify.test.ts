@@ -215,6 +215,20 @@ describe("classifyPulls", () => {
     expect(member([answered], "bob").toReview).toEqual([answered.number]);
   });
 
+  it("sends an answered reviewer's pull request to the team queue once they approved and the team is asked again", () => {
+    const askedAgain = pull({
+      reviews: [
+        review("bob", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+      requests: [teamRequest("sdk", "2026-12-08T00:00:00Z")],
+    });
+    expect(member([askedAgain], "bob").toReview).toEqual([]);
+    expect(member([askedAgain], "bob").toReviewAsTeam).toEqual([
+      askedAgain.number,
+    ]);
+  });
+
   it("leaves out approved pull requests", () => {
     const approved = pull({
       reviews: [review("bob", "APPROVED")],

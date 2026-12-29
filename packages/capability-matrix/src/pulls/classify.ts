@@ -151,27 +151,29 @@ function waitsOnReviewFrom(
   ) {
     return false;
   }
-  const approvals = [...verdicts(pull).values()].filter(
-    (review) => review.state === "APPROVED",
-  );
-  const requestSettled = approvals.some(
+  const requestSettled = [...verdicts(pull).values()].some(
     (review) =>
+      review.state === "APPROVED" &&
       review.submittedAt > latestRequest(requests) &&
       (isApproved(pull) || sameLogin(review.author, login)),
   );
-  const replySettled = approvals.some(
-    (review) =>
-      review.submittedAt > latestReply(replies) &&
-      sameLogin(review.author, login),
-  );
   return (
-    (requests.length > 0 && !requestSettled) ||
-    (replies.length > 0 && !replySettled)
+    (requests.length > 0 && !requestSettled) || awaitsAnswerReview(pull, login)
+  );
+}
+
+/** An answer to this person that they have not approved the pull request since. */
+function awaitsAnswerReview(pull: PullRequest, login: string): boolean {
+  const replies = repliesTo(pull, login);
+  if (replies.length === 0) return false;
+  const verdict = verdicts(pull).get(login.toLowerCase());
+  return !(
+    verdict?.state === "APPROVED" && verdict.submittedAt > latestReply(replies)
   );
 }
 
 const asksPerson = (pull: PullRequest, login: string) =>
-  repliesTo(pull, login).length > 0 ||
+  awaitsAnswerReview(pull, login) ||
   pull.requests.some(
     (request) => !request.isTeam && sameLogin(request.reviewer, login),
   );
