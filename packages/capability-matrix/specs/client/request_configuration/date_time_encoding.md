@@ -47,12 +47,13 @@ value is compared with or written to:
 - **`timetz`:** the wall-clock time of day with its UTC offset, as in
   `10:30:00+02:00`.
 
-PostgreSQL ignores the `Z` when it reads a value for a `timestamp` column, so a
-point in time is stored as its UTC date and time. That is the value a `now()`
-default stores in a database whose time zone is UTC, the default on Supabase, so
-rows written by the SDK and rows filled in by the database agree, whatever the
-device's time zone. An Edge Function has no column type to go by, so it receives
-one format whatever the device's time zone.
+When the type is known, PostgreSQL ignores the `Z` when it reads a value for a
+`timestamp` column, so a point in time is stored as its UTC date and time. That
+is the value a `now()` default stores in a database whose time zone is UTC, the
+default on Supabase, so rows written by the SDK and rows filled in by the
+database agree, whatever the device's time zone. The unknown-type rule below
+stores the wall-clock date and time instead. An Edge Function has no column type
+to go by, so it receives one format whatever the device's time zone.
 
 The type is unknown for every filter, row and function argument whose PostgreSQL
 type the SDK does not have at run time. PostgreSQL reads the instant for
@@ -91,8 +92,9 @@ a UTC instant, the SDK reads it as wall-clock time in the device's local time
 zone. When a daylight saving change repeats that wall-clock time, the SDK takes
 the earlier of the two offsets. When the change skips it, the SDK moves the time
 forward by the length of the gap and uses the offset after the change, so
-`02:30` in a skipped hour becomes `03:30`. The same applies to the `timetz` and
-unknown-type offset of such a value.
+`02:30` in a skipped hour becomes `03:30`. The `timetz` and unknown-type rules
+send the wall-clock time and the offset of that instant, so they send `03:30`
+with the offset after the change too.
 
 ### Format
 
@@ -103,8 +105,10 @@ unknown-type offset of such a value.
   never moves into the next second, day or year. The SDK may write trailing
   zeros and may leave a zero fraction out with its `.`, so half a second is `.5`
   or `.500`, since the services read both as the same value and the language's
-  own formatter can then write it. A test that compares a sent value with a
-  string ignores trailing zeros and a zero fraction.
+  own formatter can then write it. A test that compares a date or time value the
+  SDK encoded with a string ignores trailing zeros and a zero fraction, but
+  still fails a fraction of more than six digits. A string the caller passed is
+  compared exactly.
 - An offset is `+HH:MM` or `-HH:MM`, and `+HH:MM:SS` or `-HH:MM:SS` when it has
   a seconds part, as historical local mean time offsets do. An offset of zero is
   written `Z`.
@@ -216,6 +220,13 @@ Feature: client.request_configuration.date_time_encoding
       | zoneless_instant     | 2026-10-22 10:30:00 | 2026-10-22T08:30:00Z |
       | zoneless_repeated    | 2026-10-25 02:30:00 | 2026-10-25T00:30:00Z |
       | zoneless_skipped     | 2026-03-29 02:30:00 | 2026-03-29T01:30:00Z |
+
+  @id:zoneless_skipped_untyped
+  Scenario: A date and time without a zone in a skipped hour whose type the SDK does not know
+    Given the SDK does not know the PostgreSQL type of any column
+    When the app inserts a row with "ts" set to the date and time without a zone 2026-03-29 02:30:00
+    Then the request body's "ts" is the string "2026-03-29 03:30:00+02:00"
+    And the row's "ts" cast to text in SQL is "2026-03-29 01:30:00+00"
 
   Scenario Template: Fractional seconds are sent
     Given the SDK knows the PostgreSQL type of each column of "public.events"
