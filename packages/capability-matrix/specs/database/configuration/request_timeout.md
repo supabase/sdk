@@ -9,19 +9,15 @@ timeout error instead of hanging.
 ### Setting the timeout
 
 The caller sets a timeout when the client is constructed. It applies to every
-request that client sends. Where the SDK offers a per-request override, the
-per-request value wins for that one request, and it changes no other request and
-no other client.
+request that client sends. The SDK offers no per-request override. A caller who
+needs a shorter bound for one request uses caller-initiated cancellation
+(`database.using_modifiers.request_cancellation`) on a timer of their own.
 
 ```mermaid
 flowchart TD
-    A[Request is about to be sent] --> B{Per-request value set?}
-    B -- yes --> V[Use per-request value]
-    B -- no --> C{Client value set?}
-    C -- yes --> W[Use client value]
+    A[Request is about to be sent] --> C{Client value set?}
+    C -- yes --> P{Value > 0?}
     C -- no --> N[No SDK timeout]
-    V --> P{Value > 0?}
-    W --> P
     P -- yes --> T[Arm the timer for this attempt]
     P -- no --> N
 ```
