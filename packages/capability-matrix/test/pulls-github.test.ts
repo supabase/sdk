@@ -23,19 +23,56 @@ function node(overrides: Partial<PullRequestNode> = {}): PullRequestNode {
 }
 
 describe("toPullRequest", () => {
-  it("counts unresolved threads", () => {
+  it("counts unresolved threads whose last comment is not by the author", () => {
+    const thread = (isResolved: boolean, ...logins: string[]) => ({
+      isResolved,
+      comments: {
+        nodes: logins.map((login, index) => ({
+          createdAt: `2026-12-02T00:00:0${index}Z`,
+          author: { login },
+        })),
+      },
+    });
     const pull = toPullRequest(
       node({
         reviewThreads: {
           nodes: [
-            { isResolved: true },
-            { isResolved: false },
-            { isResolved: false },
+            thread(true, "bob"),
+            thread(false, "bob"),
+            thread(false, "bob", "Alice"),
+            thread(false, "bob", "alice", "coderabbitai"),
           ],
         },
       }),
     );
     expect(pull.unresolvedThreads).toBe(2);
+  });
+
+  it("lists the people the author answered last in an unresolved thread", () => {
+    const thread = (isResolved: boolean, ...logins: string[]) => ({
+      isResolved,
+      comments: {
+        nodes: logins.map((login, index) => ({
+          createdAt: `2026-12-0${index + 2}T00:00:00Z`,
+          author: { login },
+        })),
+      },
+    });
+    const pull = toPullRequest(
+      node({
+        reviewThreads: {
+          nodes: [
+            thread(false, "bob", "alice"),
+            thread(false, "Carol", "alice", "bob", "alice"),
+            thread(true, "dave", "alice"),
+          ],
+        },
+      }),
+    );
+    expect(pull.replies).toEqual([
+      { reviewer: "bob", repliedAt: "2026-12-05T00:00:00Z" },
+      { reviewer: "Carol", repliedAt: "2026-12-05T00:00:00Z" },
+    ]);
   });
 
   it("marks reviews by bots", () => {

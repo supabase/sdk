@@ -28,6 +28,7 @@ function pull(overrides: Partial<PullRequest> = {}): PullRequest {
     createdAt: "2026-12-01T00:00:00Z",
     reviews: [],
     unresolvedThreads: 0,
+    replies: [],
     requests: [],
     lastActivityAt: "2026-12-01T00:00:00Z",
     ...overrides,
@@ -180,6 +181,27 @@ describe("classifyPulls", () => {
       requests: [request("bob")],
     });
     expect(member([waitingOnAuthor], "bob").toReview).toEqual([]);
+  });
+
+  it("lists a pull request directly for a reviewer the author answered", () => {
+    const answered = pull({
+      reviews: [review("bob", "COMMENTED")],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+      requests: [teamRequest("sdk", "2026-12-01T00:00:00Z")],
+    });
+    expect(classify([answered]).needsAuthor).toEqual([]);
+    expect(member([answered], "bob").toReview).toEqual([answered.number]);
+    expect(member([answered], "bob").toReviewAsTeam).toEqual([]);
+  });
+
+  it("leaves out a pull request the reviewer approved after the answer", () => {
+    const approved = pull({
+      reviews: [
+        review("bob", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+    });
+    expect(member([approved], "bob").toReview).toEqual([]);
   });
 
   it("leaves out approved pull requests", () => {

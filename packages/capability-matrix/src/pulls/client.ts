@@ -173,7 +173,7 @@ function render(root: HTMLElement, file: PullsFile): void {
     ),
     section(
       "Needs the author's attention",
-      "Reviewed pull requests with unresolved review threads, or with changes requested by a reviewer who has not been asked to review again.",
+      "Reviewed pull requests with review threads that wait for the author, or with changes requested by a reviewer who has not been asked to review again.",
       pullList(pulls, file.needsAuthor, now, "None."),
     ),
     section(

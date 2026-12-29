@@ -22,6 +22,12 @@ export interface ReviewRequest {
   requestedAt: string;
 }
 
+export interface ThreadReply {
+  reviewer: string;
+  /** When the author last answered in an unresolved thread the reviewer is in. */
+  repliedAt: string;
+}
+
 export interface PullRequest {
   number: number;
   title: string;
@@ -31,7 +37,9 @@ export interface PullRequest {
   createdAt: string;
   /** In the order they were submitted. */
   reviews: Review[];
+  /** The unresolved threads whose last comment is not by the author. */
   unresolvedThreads: number;
+  replies: ThreadReply[];
   /** Every request ever made and not removed since. */
   requests: ReviewRequest[];
   lastActivityAt: string;
@@ -97,6 +105,15 @@ const latestRequest = (requests: ReviewRequest[]) =>
     "",
   );
 
+const repliesTo = (pull: PullRequest, login: string) =>
+  pull.replies.filter((reply) => sameLogin(reply.reviewer, login));
+
+const latestReply = (replies: ThreadReply[]) =>
+  replies.reduce(
+    (latest, reply) => (reply.repliedAt > latest ? reply.repliedAt : latest),
+    "",
+  );
+
 /** A change request whose reviewer has not been asked to review again since. */
 function hasOpenChangeRequest(pull: PullRequest, team: Team): boolean {
   return [...verdicts(pull).values()].some(
@@ -114,30 +131,37 @@ function needsAuthor(pull: PullRequest, team: Team): boolean {
   );
 }
 
-/** An approval given after the person was last asked to review settles it. */
+/**
+ * A person is asked by a review request or by the author's answer in a thread
+ * they are in. An approval given after the last ask settles it.
+ */
 function waitsOnReviewFrom(
   pull: PullRequest,
   login: string,
   team: Team,
 ): boolean {
   const requests = requestsFor(pull, login, team);
+  const replies = repliesTo(pull, login);
   if (
-    requests.length === 0 ||
+    (requests.length === 0 && replies.length === 0) ||
     sameLogin(pull.author, login) ||
     needsAuthor(pull, team)
   ) {
     return false;
   }
-  const requestedAt = latestRequest(requests);
+  const askedAt = [latestRequest(requests), latestReply(replies)]
+    .sort()
+    .at(-1)!;
   const approvals = [...verdicts(pull).values()].filter(
     (review) =>
       review.state === "APPROVED" &&
       (isApproved(pull) || sameLogin(review.author, login)),
   );
-  return !approvals.some((review) => review.submittedAt > requestedAt);
+  return !approvals.some((review) => review.submittedAt > askedAt);
 }
 
-const requestsPerson = (pull: PullRequest, login: string) =>
+const asksPerson = (pull: PullRequest, login: string) =>
+  repliesTo(pull, login).length > 0 ||
   pull.requests.some(
     (request) => !request.isTeam && sameLogin(request.reviewer, login),
   );
@@ -156,8 +180,8 @@ export function classifyPulls(
     const waiting = open.filter((pull) =>
       waitsOnReviewFrom(pull, github, team),
     );
-    const direct = waiting.filter((pull) => requestsPerson(pull, github));
-    const viaTeam = waiting.filter((pull) => !requestsPerson(pull, github));
+    const direct = waiting.filter((pull) => asksPerson(pull, github));
+    const viaTeam = waiting.filter((pull) => !asksPerson(pull, github));
     return {
       login: github,
       name,
