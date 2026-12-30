@@ -10,8 +10,8 @@ The API spec does not list the request headers the route reads. They come from
 the handler:
 [https://github.com/supabase/storage/blob/master/src/storage/uploader.ts](https://github.com/supabase/storage/blob/master/src/storage/uploader.ts).
 
-<!-- Delete the paragraph above once storage#1930 documents the headers:
-     https://github.com/supabase/storage/issues/1930 -->
+<!-- Delete the paragraph above once STORAGE-1151 documents the headers:
+     https://linear.app/supabase/issue/STORAGE-1151 -->
 
 ## Behavior
 
