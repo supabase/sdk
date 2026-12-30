@@ -308,10 +308,7 @@ export function declaredRequirement(
   return undefined;
 }
 
-const declaredTarget = ({
-  path,
-  requirement,
-}: Pyproject): Target | undefined =>
+const declaredTarget = ({ path, requirement }: Pyproject): Target | undefined =>
   requirement.major === undefined
     ? undefined
     : {

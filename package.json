@@ -7,6 +7,6 @@
     "format:check": "oxfmt --check ."
   },
   "devDependencies": {
-    "oxfmt": "0.66.0"
+    "oxfmt": "0.84.0"
   }
 }

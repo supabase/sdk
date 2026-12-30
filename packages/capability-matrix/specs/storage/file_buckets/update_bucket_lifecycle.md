@@ -21,10 +21,10 @@ Each rule:
 - `filter` must be the empty object. Prefix, tag, and object-size filters are
   rejected
 - at least one action is required; both may be present in the same rule:
-  - `noncurrentVersionExpiration` with `noncurrentDays` (integer 1
-    to 2147483647) and optional `newerNoncurrentVersions` (integer 1 to 100)
-  - `abortIncompleteMultipartUpload` with `daysAfterInitiation` (integer 1
-    to 2147483647)
+  - `noncurrentVersionExpiration` with `noncurrentDays` (integer 1 to
+    2147483647) and optional `newerNoncurrentVersions` (integer 1 to 100)
+  - `abortIncompleteMultipartUpload` with `daysAfterInitiation` (integer 1 to
+    2147483647)
 - `id` is optional, unique when set, max 255 characters. The server generates an
   id when it is omitted
 - current-object expiration and transitions are rejected

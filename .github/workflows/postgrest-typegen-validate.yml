@@ -77,10 +77,14 @@ jobs:
           package-dir: packages/postgrest-typegen
 
   oxfmt-peer-range:
-    name: Newest oxfmt in the peer range
+    name: ${{ matrix.bound }} oxfmt in the peer range
     needs: changes
     if: needs.changes.outputs.postgrest-typegen == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bound: [Lowest, Newest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,11 +94,13 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Install the newest oxfmt the peer range allows
+      - name: Install oxfmt at the ${{ matrix.bound }} end of the peer range
         shell: bash
+        env:
+          BOUND: ${{ matrix.bound }}
         run: |
           range=$(jq -r '.peerDependencies.oxfmt' package.json)
-          version=$(npm view "oxfmt@$range" version --json | jq -r 'if type == "array" then last else . end')
+          version=$(npm view "oxfmt@$range" version --json | jq -r --arg bound "$BOUND" 'if type != "array" then . elif $bound == "Lowest" then first else last end')
           if [ -z "$version" ] || [ "$version" = "null" ]; then
             echo "No oxfmt release matches the peer range $range" >&2
             exit 1
