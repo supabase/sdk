@@ -127,9 +127,17 @@ returns the server's error, since
 ### Strings and special values
 
 The encoding applies to the language's date and time types only. A string the
-caller passes is sent unchanged. The special values `now`, `infinity` and
-`-infinity`, whether the caller passes them as strings or through a typed form
-the SDK offers, are sent as those exact strings and are never converted.
+caller passes is sent unchanged.
+
+The special values are `now`, `infinity` and `-infinity`. The caller can pass
+them as strings or through a typed form the SDK offers. PostgREST and Realtime
+always get them as those exact strings.
+
+An Edge Function has no PostgreSQL type to read them. So for Edge Functions:
+
+- A typed `infinity` or `-infinity` that the language stores as its latest or
+  earliest instant is encoded as that instant.
+- Any other typed special value, such as `now`, is sent as its exact string.
 
 ### Query strings
 
