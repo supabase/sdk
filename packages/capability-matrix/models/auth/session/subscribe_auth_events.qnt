@@ -1,11 +1,14 @@
 // Auth session and auth events, from
-// specs/auth/session/subscribe_auth_events.md and sign_out.md.
+// specs/auth/session/subscribe_auth_events.md and sign_out.md, and
+// specs/auth/mfa/verify.md.
 // Scope: one client, one subscription, sign in, scheduled refresh, a
 // refresh of a refresh token the app supplies to a client with no stored
-// session, authorized calls that can get 403 session_not_found, and local
-// sign-out.
+// session, authorized calls that can get 403 session_not_found, MFA
+// verification, and local and global sign-out. Out of scope: a user update,
+// which keeps the session, and a storage failure, which changes nothing.
 module auth_session {
   type Event = INITIAL_SESSION | SIGNED_IN | SIGNED_OUT | TOKEN_REFRESHED
+    | MFA_CHALLENGE_VERIFIED
 
   // A session is a generation number. 0 means no session.
   var session: int
@@ -29,6 +32,10 @@ module auth_session {
   var refreshes: Set[{ gen: int, lineage: int, changesAtStart: int, appSupplied: bool }]
   // Authorized calls in flight: the session each one used.
   var calls: Set[int]
+  // Global logout requests and MFA verifications in flight: the sign-in of
+  // the session each one used.
+  var logouts: Set[int]
+  var mfas: Set[int]
   // When a refresh that succeeds discards its result:
   //   "full": when any other change of the session happened while it ran,
   //     even one that a later change undid (the spec's rule).
@@ -38,6 +45,9 @@ module auth_session {
   //     from, the case sign_out.md names.
   //   "none": never.
   const GUARD: str
+  // Whether a logout or MFA answer applies only while the held session
+  // comes from the sign-in the request used (the spec's rule).
+  const CHECK_SIGN_IN: bool
 
   action init = {
     nondet stored = Set(0, 1).oneOf()
@@ -52,6 +62,8 @@ module auth_session {
       events' = [],
       refreshes' = Set(),
       calls' = Set(),
+      logouts' = Set(),
+      mfas' = Set(),
     }
   }
 
@@ -62,7 +74,7 @@ module auth_session {
     events' = events.append(INITIAL_SESSION),
     session' = session, nextGen' = nextGen, lineage' = lineage,
     latestSignIn' = latestSignIn, changes' = changes,
-    refreshes' = refreshes, calls' = calls,
+    refreshes' = refreshes, calls' = calls, logouts' = logouts, mfas' = mfas,
   }
 
   action signIn = all {
@@ -74,7 +86,7 @@ module auth_session {
     changes' = changes + 1,
     events' = events.append(SIGNED_IN),
     initialized' = initialized, initialSigned' = initialSigned,
-    refreshes' = refreshes, calls' = calls,
+    refreshes' = refreshes, calls' = calls, logouts' = logouts, mfas' = mfas,
   }
 
   // The scheduled refresh of the stored session.
@@ -86,7 +98,7 @@ module auth_session {
     session' = session, nextGen' = nextGen, lineage' = lineage,
     latestSignIn' = latestSignIn, changes' = changes,
     initialized' = initialized, initialSigned' = initialSigned,
-    events' = events, calls' = calls,
+    events' = events, calls' = calls, logouts' = logouts, mfas' = mfas,
   }
 
   // The app refreshes a refresh token it supplies to hydrate a client with
@@ -107,7 +119,7 @@ module auth_session {
     latestSignIn' = nextGen,
     session' = session, lineage' = lineage, changes' = changes,
     initialized' = initialized, initialSigned' = initialSigned,
-    events' = events, calls' = calls,
+    events' = events, calls' = calls, logouts' = logouts, mfas' = mfas,
   }
 
   // A refresh that succeeds stores the new session, unless the guard
@@ -131,13 +143,13 @@ module auth_session {
       },
       refreshes' = refreshes.exclude(Set(r)),
       latestSignIn' = latestSignIn, initialized' = initialized,
-      initialSigned' = initialSigned, calls' = calls,
+      initialSigned' = initialSigned, calls' = calls, logouts' = logouts, mfas' = mfas,
     }
   }
 
   action startCall = all {
     initialized, session != 0,
-    calls' = calls.union(Set(session)),
+    calls' = calls.union(Set(session)), logouts' = logouts, mfas' = mfas,
     session' = session, nextGen' = nextGen, lineage' = lineage,
     latestSignIn' = latestSignIn, changes' = changes,
     initialized' = initialized, initialSigned' = initialSigned,
@@ -156,7 +168,7 @@ module auth_session {
         session' = session, lineage' = lineage, latestSignIn' = latestSignIn,
         changes' = changes, events' = events,
       },
-      calls' = calls.exclude(Set(c)),
+      calls' = calls.exclude(Set(c)), logouts' = logouts, mfas' = mfas,
       nextGen' = nextGen, initialized' = initialized,
       initialSigned' = initialSigned, refreshes' = refreshes,
     }
@@ -170,12 +182,71 @@ module auth_session {
     changes' = changes + 1,
     events' = events.append(SIGNED_OUT),
     nextGen' = nextGen, initialized' = initialized,
-    initialSigned' = initialSigned, refreshes' = refreshes, calls' = calls,
+    initialSigned' = initialSigned, refreshes' = refreshes, calls' = calls, logouts' = logouts, mfas' = mfas,
+  }
+
+  action startGlobalSignOut = all {
+    initialized, session != 0,
+    logouts' = logouts.union(Set(lineage)),
+    session' = session, nextGen' = nextGen, lineage' = lineage,
+    latestSignIn' = latestSignIn, changes' = changes,
+    initialized' = initialized, initialSigned' = initialSigned,
+    events' = events, refreshes' = refreshes, calls' = calls, mfas' = mfas,
+  }
+
+  // The logout answer is 204. It signs out the sign-in the request used, so
+  // the app's latest request stays when it is another one.
+  action globalSignOutSucceeds = {
+    nondet l = logouts.oneOf()
+    all {
+      if (session != 0 and (not(CHECK_SIGN_IN) or l == lineage)) all {
+        session' = 0, lineage' = 0, changes' = changes + 1,
+        latestSignIn' = if (l == latestSignIn) 0 else latestSignIn,
+        events' = events.append(SIGNED_OUT),
+      } else all {
+        session' = session, lineage' = lineage, changes' = changes,
+        latestSignIn' = latestSignIn, events' = events,
+      },
+      logouts' = logouts.exclude(Set(l)),
+      nextGen' = nextGen, initialized' = initialized,
+      initialSigned' = initialSigned, refreshes' = refreshes, calls' = calls,
+      mfas' = mfas,
+    }
+  }
+
+  action startMfaVerify = all {
+    initialized, session != 0,
+    mfas' = mfas.union(Set(lineage)),
+    session' = session, nextGen' = nextGen, lineage' = lineage,
+    latestSignIn' = latestSignIn, changes' = changes,
+    initialized' = initialized, initialSigned' = initialSigned,
+    events' = events, refreshes' = refreshes, calls' = calls,
+    logouts' = logouts,
+  }
+
+  // The answer is a new session that keeps the sign-in.
+  action mfaVerifySucceeds = {
+    nondet m = mfas.oneOf()
+    all {
+      if (not(CHECK_SIGN_IN) or m == lineage) all {
+        session' = nextGen, nextGen' = nextGen + 1, lineage' = m,
+        changes' = changes + 1,
+        events' = events.append(MFA_CHALLENGE_VERIFIED),
+      } else all {
+        session' = session, nextGen' = nextGen, lineage' = lineage,
+        changes' = changes, events' = events,
+      },
+      mfas' = mfas.exclude(Set(m)),
+      latestSignIn' = latestSignIn, initialized' = initialized,
+      initialSigned' = initialSigned, refreshes' = refreshes, calls' = calls,
+      logouts' = logouts,
+    }
   }
 
   action step = any {
     finishInit, signIn, startRefresh, startAppRefresh, refreshSucceeds,
-    startCall, callGets403, signOutLocal,
+    startCall, callGets403, signOutLocal, startGlobalSignOut,
+    globalSignOutSucceeds, startMfaVerify, mfaVerifySucceeds,
   }
 
   // --- Properties ---
@@ -184,14 +255,15 @@ module auth_session {
   val initialFirst =
     events.indices().forall(i => (events[i] == INITIAL_SESSION) iff (i == 0))
 
-  // Replaying the events gives a signed-in flag. TOKEN_REFRESHED and
-  // SIGNED_OUT happen only while signed in, and the final flag matches the
+  // Replaying the events gives a signed-in flag. TOKEN_REFRESHED,
+  // MFA_CHALLENGE_VERIFIED and SIGNED_OUT happen only while signed in, and the final flag matches the
   // client. (INITIAL_SESSION carries the session, so it sets the flag.)
   pure def replay(evs: List[Event], start: bool): { ok: bool, signedIn: bool } =
     evs.foldl({ ok: true, signedIn: start }, (acc, e) => match e {
       | INITIAL_SESSION => acc
       | SIGNED_IN => { ok: acc.ok, signedIn: true }
       | TOKEN_REFRESHED => { ok: acc.ok and acc.signedIn, signedIn: true }
+      | MFA_CHALLENGE_VERIFIED => { ok: acc.ok and acc.signedIn, signedIn: true }
       | SIGNED_OUT => { ok: acc.ok and acc.signedIn, signedIn: false }
     })
 
@@ -208,25 +280,38 @@ module auth_session {
   // that started before a sign-out or a sign-in never replaces what
   // followed.
   val sessionFromLatestSignIn = session == 0 or lineage == latestSignIn
+
+  // A sign-in is never lost: with no session held, the app's latest request
+  // was a sign-out, or an app-supplied refresh that is still in flight.
+  val signInNotLost =
+    session != 0 or latestSignIn == 0
+      or refreshes.exists(r => r.appSupplied and r.lineage == latestSignIn)
 }
 
 module auth_guarded {
-  import auth_session(GUARD = "full").*
+  import auth_session(GUARD = "full", CHECK_SIGN_IN = true).*
 }
 
 // Compares the held session with the one held at the start. A refresh that
 // starts with no session stores its result after a sign-in and a sign-out
 // returned the client to no session.
 module auth_state_compare_guard {
-  import auth_session(GUARD = "stateCompare").*
+  import auth_session(GUARD = "stateCompare", CHECK_SIGN_IN = true).*
 }
 
 // Discards a stale refresh only after a sign-out. A sign-in during the
 // refresh is still overwritten, which eventsMatchState does not see.
 module auth_signout_guard_only {
-  import auth_session(GUARD = "signOutOnly").*
+  import auth_session(GUARD = "signOutOnly", CHECK_SIGN_IN = true).*
 }
 
 module auth_unguarded {
-  import auth_session(GUARD = "none").*
+  import auth_session(GUARD = "none", CHECK_SIGN_IN = true).*
+}
+
+// Applies a logout or MFA answer whatever sign-in the client holds now. A
+// global sign-out removes a session signed in while it ran, and an MFA
+// verification replaces it.
+module auth_late_answers_unguarded {
+  import auth_session(GUARD = "full", CHECK_SIGN_IN = false).*
 }

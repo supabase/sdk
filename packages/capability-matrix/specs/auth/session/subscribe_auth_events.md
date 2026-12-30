@@ -36,11 +36,13 @@ SDK does not define an event that no row of
 - The first event of every subscription is `INITIAL_SESSION`, carrying the
   session the client holds, or no session. When initialization removed a stored
   session, it also carries a sign-out reason, as
-  [Sign-Out Reason](sign_out_reason.md) defines. The SDK delivers it once client
-  initialization has finished: the stored session has been read, and when it was
-  expired, one refresh attempt has finished. A subscription created before
-  initialization finishes receives `INITIAL_SESSION` when it finishes, before
-  any other event.
+  [Sign-Out Reason](sign_out_reason.md) defines, for every subscription created
+  before the first change of the held session or the first sign-out with scope
+  `global` or `local`, whichever comes first. The `INITIAL_SESSION` of a later
+  subscription carries no reason. The SDK delivers it once client initialization
+  has finished: the stored session has been read, and when it was expired, one
+  refresh attempt has finished. A subscription created before initialization
+  finishes receives `INITIAL_SESSION` when it finishes, before any other event.
 - When that refresh attempt fails without a rejection of the refresh token (for
   example no network, or a 5xx answer), `INITIAL_SESSION` carries the expired
   stored session. When the server rejects the refresh token with one of the
@@ -59,7 +61,8 @@ SDK does not define an event that no row of
   until storage is read.
 - After `INITIAL_SESSION`, each change the client applies produces exactly one
   event, in the order the client applied the changes. The SDK persists the new
-  state before it delivers the event.
+  state before it delivers the event. When storage fails to persist it, the
+  change does not apply, as [A storage failure](#a-storage-failure) defines.
 - An event's session is fixed when its change applies. A change that applies
   later does not alter an event the SDK has produced, whether or not it has been
   delivered.
@@ -105,40 +108,44 @@ sequenceDiagram
 
 ### Event per operation
 
-| Operation                                                                                                                                         | Event                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Subscribe                                                                                                                                         | `INITIAL_SESSION`, to the new subscription only, once initialization finishes |
-| Sign up that returns a session                                                                                                                    | `SIGNED_IN`                                                                   |
-| Sign up that returns no session (confirmation required)                                                                                           | none                                                                          |
-| Sign in with password, ID token, Web3, passkey, or anonymously                                                                                    | `SIGNED_IN`                                                                   |
-| Exchange a PKCE code for a flow the SDK started with a password reset request                                                                     | `PASSWORD_RECOVERY`                                                           |
-| Exchange a PKCE code for a flow the SDK started with an email change or link-identity request, for the user the client holds                      | `USER_UPDATED`                                                                |
-| Exchange a PKCE code for a flow the SDK started with an email change or link-identity request, while the client holds another user or none        | `SIGNED_IN`                                                                   |
-| Detect a session in a redirect URL whose `type` is `recovery`                                                                                     | `PASSWORD_RECOVERY`                                                           |
-| Detect a session in a redirect URL whose `type` is `email_change`, for the user the client holds                                                  | `USER_UPDATED`                                                                |
-| Detect a session in a redirect URL whose `type` is `email_change`, while the client holds another user or none                                    | `SIGNED_IN`                                                                   |
-| Exchange a PKCE code for any other flow, or detect a session in any other redirect URL                                                            | `SIGNED_IN`                                                                   |
-| Verify an OTP of type `recovery`                                                                                                                  | `PASSWORD_RECOVERY`                                                           |
-| Verify an OTP of type `email_change` or `phone_change` that returns a session for the user the client holds                                       | `USER_UPDATED`                                                                |
-| Verify an OTP of type `email_change` or `phone_change` that returns a session while the client holds another user or none                         | `SIGNED_IN`                                                                   |
-| Verify an OTP of any other type that returns a session                                                                                            | `SIGNED_IN`                                                                   |
-| Verify an OTP that returns no session                                                                                                             | none                                                                          |
-| Set a session from an access token and a refresh token                                                                                            | `SIGNED_IN`, once, even when setting it refreshed the session                 |
-| A refresh of the stored session's refresh token, scheduled or on demand, that succeeds                                                            | `TOKEN_REFRESHED`                                                             |
-| A refresh of the stored session's refresh token that fails without a rejection of the refresh token                                               | none                                                                          |
-| A refresh of the stored session's refresh token rejected with a code under [Errors](#errors), while the held access token has more than 30 s left | none                                                                          |
-| A refresh of the stored session's refresh token rejected with a code under [Errors](#errors), while the held access token has 30 s or less left   | `SIGNED_OUT`                                                                  |
-| A refresh of a refresh token the app supplies, other than the stored session's, that succeeds for the stored session's user                       | `TOKEN_REFRESHED`                                                             |
-| A refresh of a refresh token the app supplies, other than the stored session's, that succeeds for another user or with no stored session          | `SIGNED_IN`                                                                   |
-| A refresh of a refresh token the app supplies, other than the stored session's, that fails                                                        | none                                                                          |
-| A refresh another capability runs without reading or writing the stored session                                                                   | none                                                                          |
-| A refresh whose answer the SDK discards, under [A refresh that overlaps another change](#a-refresh-that-overlaps-another-change)                  | none                                                                          |
-| Update the user                                                                                                                                   | `USER_UPDATED`                                                                |
-| Link an identity with an ID token                                                                                                                 | `USER_UPDATED`                                                                |
-| Unlink an identity                                                                                                                                | none                                                                          |
-| Verify an MFA challenge or an MFA recovery code                                                                                                   | `MFA_CHALLENGE_VERIFIED`                                                      |
-| Sign out with scope `global` or `local`                                                                                                           | `SIGNED_OUT`                                                                  |
-| Sign out with scope `others`                                                                                                                      | none                                                                          |
+| Operation                                                                                                                                                    | Event                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Subscribe                                                                                                                                                    | `INITIAL_SESSION`, to the new subscription only, once initialization finishes |
+| Sign up that returns a session                                                                                                                               | `SIGNED_IN`                                                                   |
+| Sign up that returns no session (confirmation required)                                                                                                      | none                                                                          |
+| Sign in with password, ID token, Web3, passkey, or anonymously                                                                                               | `SIGNED_IN`                                                                   |
+| Exchange a PKCE code for a flow the SDK started with a password reset request                                                                                | `PASSWORD_RECOVERY`                                                           |
+| Exchange a PKCE code for a flow the SDK started with an email change or link-identity request, for the user the client holds                                 | `USER_UPDATED`                                                                |
+| Exchange a PKCE code for a flow the SDK started with an email change or link-identity request, while the client holds another user or none                   | `SIGNED_IN`                                                                   |
+| Detect a session in a redirect URL whose `type` is `recovery`                                                                                                | `PASSWORD_RECOVERY`                                                           |
+| Detect a session in a redirect URL whose `type` is `email_change`, for the user the client holds                                                             | `USER_UPDATED`                                                                |
+| Detect a session in a redirect URL whose `type` is `email_change`, while the client holds another user or none                                               | `SIGNED_IN`                                                                   |
+| Exchange a PKCE code for any other flow, or detect a session in any other redirect URL                                                                       | `SIGNED_IN`                                                                   |
+| Verify an OTP of type `recovery`                                                                                                                             | `PASSWORD_RECOVERY`                                                           |
+| Verify an OTP of type `email_change` or `phone_change` that returns a session for the user the client holds                                                  | `USER_UPDATED`                                                                |
+| Verify an OTP of type `email_change` or `phone_change` that returns a session while the client holds another user or none                                    | `SIGNED_IN`                                                                   |
+| Verify an OTP of any other type that returns a session                                                                                                       | `SIGNED_IN`                                                                   |
+| Verify an OTP that returns no session                                                                                                                        | none                                                                          |
+| Set a session from an access token and a refresh token                                                                                                       | `SIGNED_IN`, once, even when setting it refreshed the session                 |
+| A refresh of the stored session's refresh token, scheduled or on demand, that succeeds                                                                       | `TOKEN_REFRESHED`                                                             |
+| A refresh of the stored session's refresh token that fails without a rejection of the refresh token                                                          | none                                                                          |
+| A refresh of the stored session's refresh token rejected with a code under [Errors](#errors), while the held access token has more than 30 s left            | none                                                                          |
+| A refresh of the stored session's refresh token rejected with a code under [Errors](#errors), while the held access token has 30 s or less left              | `SIGNED_OUT`                                                                  |
+| A refresh of a refresh token the app supplies, other than the stored session's, that succeeds for the stored session's user                                  | `TOKEN_REFRESHED`                                                             |
+| A refresh of a refresh token the app supplies, other than the stored session's, that succeeds for another user or with no stored session                     | `SIGNED_IN`                                                                   |
+| A refresh of a refresh token the app supplies, other than the stored session's, that fails                                                                   | none                                                                          |
+| A refresh another capability runs without reading or writing the stored session                                                                              | none                                                                          |
+| A refresh whose answer the SDK discards, under [A refresh that overlaps another change](#a-refresh-that-overlaps-another-change)                             | none                                                                          |
+| Update the user, while the client holds a session of that user when the answer arrives                                                                       | `USER_UPDATED`                                                                |
+| Update the user, while the client holds another user or none when the answer arrives                                                                         | none                                                                          |
+| Link an identity with an ID token                                                                                                                            | `USER_UPDATED`                                                                |
+| Unlink an identity                                                                                                                                           | none                                                                          |
+| Verify an MFA challenge or an MFA recovery code                                                                                                              | `MFA_CHALLENGE_VERIFIED`                                                      |
+| An MFA verification or an identity link whose answer the SDK discards, under [Another answer that overlaps a change](#another-answer-that-overlaps-a-change) | none                                                                          |
+| Sign out with scope `global` or `local`                                                                                                                      | `SIGNED_OUT`                                                                  |
+| Sign out with scope `global`, when the session it used was replaced by another sign-in or removed before the logout answer arrived                           | none                                                                          |
+| Any operation whose change storage fails to persist, after initialization finishes                                                                           | none                                                                          |
+| Sign out with scope `others`                                                                                                                                 | none                                                                          |
 
 Detecting a session in a recovery redirect produces `PASSWORD_RECOVERY` alone,
 not `SIGNED_IN` followed by `PASSWORD_RECOVERY`.
@@ -182,7 +189,7 @@ discards the answer:
   that refreshes first, such as a sign-out with scope `global` or `others`.
   After a success it fails with the session-changed error: an error of the SDK's
   own, not the server's error type, that tells the app the session changed while
-  the refresh ran. After a rejection it fails with the server's error.
+  the request ran. After a rejection it fails with the server's error.
 
 The comparison and the write of the answer are one step: no other change of the
 held session applies between them. SDKs that serialize session operations behind
@@ -192,6 +199,47 @@ an overlap: the refresh applies its answer and emits its event, and the next
 change then replaces the session. The refreshes this rule does not cover are
 those that never write the stored session, such as the one
 [Sign Out](sign_out.md) runs under scope `local` to authenticate a revocation.
+
+### Another answer that overlaps a change
+
+Every session the client holds comes from one sign-in. A refresh of the held
+session, an MFA verification, and an identity link with an ID token keep the
+sign-in the held session comes from. Every other step that stores a session
+starts a new sign-in, also for the same user.
+
+An answer to a call that the SDK authorized with the held session's access token
+can arrive after that session was replaced or removed:
+
+- An MFA verification or an identity link with an ID token applies its answer
+  only while the client holds a session from the same sign-in as the one the
+  call used. A refresh that applied meanwhile does not stop it. Otherwise the
+  SDK stores nothing, emits no event, and the call fails with the
+  session-changed error.
+- An update of the user applies its answer only while the client holds a session
+  of the user in the answer. The SDK then stores that user in the session the
+  client holds when the answer arrives, and keeps that session's tokens.
+  Otherwise the SDK stores nothing and emits no event. The call returns the
+  updated user in both cases, because the server has applied the update.
+- [Sign Out](sign_out.md) defines the logout answer under scope `global`.
+
+As for a refresh, the comparison and the write are one step.
+
+### A storage failure
+
+When storage fails to write a session or to remove it, the change does not
+apply: the client holds the session it held before, the SDK emits no event, and
+the call that made the change fails with an error that carries the storage
+error. When a server error caused the removal, such as a rejected refresh, the
+call fails with the server's error instead. A scheduled refresh has no call to
+fail, so a later refresh tries again with the refresh token the client still
+holds.
+
+Initialization is the exception, because every subscription waits for it. When
+storage fails to remove a session that initialization rejects, initialization
+finishes all the same: the client holds no session, and `INITIAL_SESSION`
+carries no session and the reason of the removal. When storage fails to write
+the session that the refresh during initialization returned, `INITIAL_SESSION`
+carries the expired stored session.
 
 ## Errors
 
@@ -250,4 +298,100 @@ Feature: auth.session.subscribe_auth_events
       | refresh_after_sign_in_other_user   | starts to sign in with a password as another user                                       |
       | refresh_after_sign_in_same_user    | starts to sign in with a password again as the same user                                |
       | refresh_after_set_session          | starts to set a session from another user's access token and refresh token              |
+
+  # Another answer that overlaps a change of the held session.
+  # An answer that is "held" is paused by the test until a later step releases it.
+
+  @id:mfa_verify_after_sign_in
+  Scenario: An MFA verification that overlaps a sign-in never replaces the newer session
+    Given a user signed in with a password, with a verified TOTP factor and an open challenge for it
+    And the app starts to verify the challenge with a valid code and the answer is held
+    When the app starts to sign in with a password as another user
+    And the held answer is released
+    And every call the app started has finished
+    Then the stored session is the one the sign-in returned
+    And the last event is SIGNED_IN with that session
+    And the verify call either succeeded with its MFA_CHALLENGE_VERIFIED event before that SIGNED_IN, or failed with the session-changed error and emitted no MFA_CHALLENGE_VERIFIED event
+
+  @id:mfa_verify_after_sign_out
+  Scenario: An MFA verification that overlaps a sign-out does not sign the user back in
+    Given a user signed in with a password, with a verified TOTP factor and an open challenge for it
+    And the app starts to verify the challenge with a valid code and the answer is held
+    When the app starts to sign out with scope "local"
+    And the held answer is released
+    And every call the app started has finished
+    Then no session is stored
+    And the last event is SIGNED_OUT
+
+  @id:mfa_verify_during_refresh
+  Scenario: A token refresh does not discard an MFA verification
+    Given a user signed in with a password, with a verified TOTP factor and an open challenge for it
+    And the app starts to verify the challenge with a valid code and the answer is held
+    When the app starts a token refresh
+    And the held answer is released
+    And every call the app started has finished
+    Then the verify call succeeds
+    And MFA_CHALLENGE_VERIFIED is emitted once
+
+  @id:user_update_after_sign_in_other_user
+  Scenario: A user update that overlaps a sign-in as another user leaves the newer session alone
+    Given a user signed in with a password
+    And the app starts to update the user's metadata and the answer is held
+    When the app starts to sign in with a password as another user
+    And the held answer is released
+    And every call the app started has finished
+    Then the update call returns the first user with the new metadata
+    And the stored session is the one the sign-in returned, with the other user
+    And the last event is SIGNED_IN with that session
+
+  @id:user_update_after_sign_out
+  Scenario: A user update that overlaps a sign-out does not sign the user back in
+    Given a user signed in with a password
+    And the app starts to update the user's metadata and the answer is held
+    When the app starts to sign out with scope "local"
+    And the held answer is released
+    And every call the app started has finished
+    Then the update call returns the user with the new metadata
+    And no session is stored
+    And the last event is SIGNED_OUT
+
+  # A storage failure
+
+  @id:storage_write_fails_on_sign_in
+  Scenario: A sign-in whose session cannot be stored does not apply
+    Given no session is stored
+    And a subscription that has received INITIAL_SESSION
+    And storage fails every write of a session
+    When the app signs in with a password
+    Then the call fails with an error that carries the storage error
+    And the client holds no session
+    And no further event is emitted
+
+  @id:storage_remove_fails_on_initialization
+  Scenario: Initialization finishes when an unreadable session cannot be removed
+    Given storage holds a session that the SDK cannot read
+    And storage fails every removal of a session
+    When the app creates a client and subscribes
+    Then the first event is INITIAL_SESSION with no session and the session-missing reason
+    And the client holds no session
+
+  # How long INITIAL_SESSION carries a reason
+
+  @id:initial_reason_for_every_subscription
+  Scenario: Every subscription gets the reason until the session changes
+    Given storage holds a session that the SDK cannot read
+    When the app creates a client and subscribes twice, the second time after the first subscription received INITIAL_SESSION
+    Then both subscriptions receive INITIAL_SESSION with no session and the session-missing reason
+
+  Scenario Template: The reason ends when the app <action>
+    Given storage holds a session that the SDK cannot read
+    And the app has created a client and received INITIAL_SESSION with the session-missing reason
+    When the app <action>
+    And the app subscribes again
+    Then the new subscription receives INITIAL_SESSION with no session and no reason
+
+    Examples:
+      | id                                 | action                                                            |
+      | initial_reason_ends_after_sign_in  | signs in with a password and then signs out with scope "local"    |
+      | initial_reason_ends_after_sign_out | signs out with scope "local"                                      |
 ```

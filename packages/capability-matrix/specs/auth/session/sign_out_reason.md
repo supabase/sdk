@@ -31,7 +31,9 @@ Two events carry a reason:
 - `SIGNED_OUT`.
 - `INITIAL_SESSION`, when initialization removed a stored session:
   session-expired when the server rejected its refresh token, session-missing
-  when the SDK could not read it.
+  when the SDK could not read it. Every subscription created before the first
+  change of the held session or the first sign-out with scope `global` or
+  `local` gets the reason. A later one does not.
 
 An `INITIAL_SESSION` that carries a session carries no reason. Neither does one
 for which storage held no session, such as on a first launch, since nobody was

@@ -35,6 +35,11 @@ the SDK must:
    the session is stored.
 4. Return the new session to the caller.
 
+When the app signed in again or signed out while the request ran, the SDK stores
+nothing, emits no event, and fails with the session-changed error, as
+[Another answer that overlaps a change](../session/subscribe_auth_events.md#another-answer-that-overlaps-a-change)
+defines.
+
 A non-2xx response leaves the stored session unchanged and emits no event. A 2xx
 body that cannot be decoded as a session is a decoding error, never a server
 error, and also leaves the stored session unchanged.

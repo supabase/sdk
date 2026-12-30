@@ -33,6 +33,27 @@ export const MODEL_CHECKS: readonly ModelCheck[] = [
     expect: "holds",
   },
   {
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_guarded",
+    invariant: "signInNotLost",
+    expect: "holds",
+  },
+  {
+    // sign_out.md: a global sign-out must not remove a session signed in
+    // while its logout request ran.
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_late_answers_unguarded",
+    invariant: "signInNotLost",
+    expect: "violates",
+  },
+  {
+    // An MFA answer must not replace a session signed in while it ran.
+    file: "auth/session/subscribe_auth_events.qnt",
+    main: "auth_late_answers_unguarded",
+    invariant: "sessionFromLatestSignIn",
+    expect: "violates",
+  },
+  {
     // sign_out.md: a refresh in flight must not write a session back.
     file: "auth/session/subscribe_auth_events.qnt",
     main: "auth_unguarded",
