@@ -54,9 +54,12 @@ or Exchange Code for Session, which emits `SIGNED_IN`.
 An SDK on a platform that can open a browser may also offer a call that opens
 the URL and completes the flow when the browser returns to `redirect_to`, for
 example in a system authentication session on a mobile platform. That call still
-starts the flow as above, and completes it through the same exchange. The call
-that only returns the URL exists on every platform, so an app can open the URL
-itself.
+starts the flow as above. It completes the sign-in from the URL the browser
+returns with, in the same way as Session URL Detection: in the PKCE flow it
+exchanges the `code` with the stored verifier, and in the implicit flow it reads
+the tokens from the URL fragment. Either way it stores the session and emits
+`SIGNED_IN`. The call that only returns the URL exists on every platform, so an
+app can open the URL itself.
 
 ## Errors
 

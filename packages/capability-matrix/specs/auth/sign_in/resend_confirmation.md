@@ -23,19 +23,24 @@ the JSON body
 
 ## Behavior
 
-Each type takes one identifier:
+The request carries one identifier, an email address or a phone number. The type
+decides which one it can be:
 
-| Type           | Identifier | What it resends                            |
-| -------------- | ---------- | ------------------------------------------ |
-| `signup`       | `email`    | the sign-up confirmation                   |
-| `email_change` | `email`    | the confirmation of a pending email change |
-| `sms`          | `phone`    | the sign-up confirmation by SMS            |
-| `phone_change` | `phone`    | the confirmation of a pending phone change |
+| Type           | Identifier         | What it resends                            |
+| -------------- | ------------------ | ------------------------------------------ |
+| `signup`       | `email`            | the sign-up confirmation                   |
+| `email_change` | `email` or `phone` | the confirmation of a pending email change |
+| `sms`          | `phone`            | the sign-up confirmation by SMS            |
+| `phone_change` | `email` or `phone` | the confirmation of a pending phone change |
 
-For `email_change` and `phone_change`, the identifier is the user's current
-email address or phone number, which the server uses to find the user. The
-server sends the code to the pending new address or number, which the request
-does not carry.
+For `email_change` and `phone_change`, the identifier is either of the user's
+current email address and phone number. The server finds the user by whichever
+one the request carries
+([handler](https://github.com/supabase/auth/blob/a7e97d665b9ea03853edb66d014bcde323f7894b/internal/api/resend.go#L87-L91)),
+and sends the code to the pending new address or number, which the request does
+not carry. So a user with only an email address resends a pending phone change
+with that email address, and a user with only a phone number resends a pending
+email change with that phone number.
 
 The other fields:
 
@@ -79,10 +84,16 @@ value `test-otp`.
 
 ## Errors
 
-- A type with the other kind of identifier, such as `sms` with an email address:
-  the server answers the missing identifier with HTTP 400, error code
-  `validation_failed`, and the message `Type provided requires an email address`
-  or `Type provided requires a phone number`. The SDK surfaces it as is.
+- `signup` without an email address, or `sms` without a phone number: the server
+  answers HTTP 400 with error code `validation_failed` and the message
+  `Type provided requires an email address` or
+  `Type provided requires a phone number`
+  ([`Validate`](https://github.com/supabase/auth/blob/a7e97d665b9ea03853edb66d014bcde323f7894b/internal/api/resend.go#L37-L42)).
+  The SDK surfaces it as is.
+- An email address and a phone number together, or neither, for any type: the
+  server answers HTTP 400 with error code `validation_failed` and the message
+  `Only an email address or phone number should be provided.` or
+  `Missing email address or phone number`. The SDK surfaces it as is.
 - A type outside the four above, such as `recovery` or `magiclink`: the server
   answers HTTP 400 with error code `validation_failed` and the message
   `Missing one of these types: signup, email_change, sms, phone_change`. A magic
