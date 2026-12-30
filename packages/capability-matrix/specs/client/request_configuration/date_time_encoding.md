@@ -101,6 +101,9 @@ column stores the same time of day whether the type is known or not.
 
 - A date is `YYYY-MM-DD` and a time of day is `HH:MM:SS`, joined by `T`, or by a
   space when the type is unknown.
+- A year after `9999` is `+` and six digits, as in `+275760-09-13T00:00:00Z`.
+  A year before `0000` is `-` and four or six digits, as in `-0001` or
+  `-000001`.
 - Fractional seconds follow the seconds after a `.`, with at most six digits.
   Precision finer than a microsecond is truncated, never rounded, so a value
   never moves into the next second, day or year. The SDK may write trailing
