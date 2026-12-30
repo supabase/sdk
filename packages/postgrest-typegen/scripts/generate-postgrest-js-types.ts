@@ -1,6 +1,6 @@
 /**
  * Writes postgrest-js's `test/types.generated.ts` from this checkout's
- * generator, with the options `supabase gen types typescript --local` uses.
+ * generator, with the options `supabase gen types --lang typescript` uses.
  *
  * Usage: bun run generate:postgrest-js-types <database-url> <output-file>
  */
