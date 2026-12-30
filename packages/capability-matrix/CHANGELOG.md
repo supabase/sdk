@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.2.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.1.0...capability-matrix/v4.2.0) (2026-12-30)
+
+
+### Features
+
+* **auth:** add auth.oauth_server.get_user_info for the OAuth UserInfo endpoint ([#459](https://github.com/supabase/sdk/issues/459)) ([91f8824](https://github.com/supabase/sdk/commit/91f88240a5c3973ca4d354f3f5dc70aef019f483))
+* **auth:** add update_user and identities specs ([#312](https://github.com/supabase/sdk/issues/312)) ([648d494](https://github.com/supabase/sdk/commit/648d494a30c8ed95e6c50b4bd9df69a6b67dad5e))
+
+
+### Bug Fixes
+
+* bump oxfmt to 0.84.0 and widen its optional peer range to 0.85 ([#509](https://github.com/supabase/sdk/issues/509)) ([0bf5fc3](https://github.com/supabase/sdk/commit/0bf5fc334b1c29d6f0973c96d272083cf8ad958a))
+* **client:** encode typed special date values like any other value for Edge Functions ([#506](https://github.com/supabase/sdk/issues/506)) ([0498ae3](https://github.com/supabase/sdk/commit/0498ae3b7a9daf4b26746cdf5236e62d2f7a9cf2))
+
 ## [4.1.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.0.0...capability-matrix/v4.1.0) (2026-12-29)
 
 
