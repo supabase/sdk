@@ -105,10 +105,11 @@ it is, and the result exposes the object path, the object id, and the version
 id. A successful resync `HEAD` (see Errors) whose `Upload-Offset` equals
 `Upload-Length` also finishes the upload, since the final `PATCH` reached the
 server and its response was lost. The result then carries the ids from that
-`HEAD`, or no ids when it omits them, and the record is removed. Storage answers
-a `HEAD` on an upload whose object is not committed yet with HTTP 423, which the
-SDK retries (see Errors). An upload finished by its `POST` never writes a
-record, and one finished by a `PATCH` removes its record on that response.
+`HEAD`, or no ids when it omits them, and the record is removed. When Storage
+holds every byte but has not committed the object yet, it answers the `HEAD`
+with HTTP 423, which the SDK retries (see Errors). An upload finished by its
+`POST` never writes a record, and one finished by a `PATCH` removes its record
+on that response.
 
 **Progress.** The upload reports progress as `(bytesUploaded, totalBytes)`.
 `bytesUploaded` is the server-confirmed offset after each `PATCH`; SDKs that
