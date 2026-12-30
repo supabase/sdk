@@ -62,13 +62,13 @@
     "@types/bun": "^1.4.0",
     "@types/node": "^26.3.0",
     "knip": "^6.32.3",
-    "oxfmt": "0.66.0",
+    "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
     "typescript": "7.1.2"
   },
   "peerDependencies": {
-    "oxfmt": "0.66.0"
+    "oxfmt": ">=0.66.0 <0.82.0"
   },
   "peerDependenciesMeta": {
     "oxfmt": {

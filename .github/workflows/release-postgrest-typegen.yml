@@ -129,6 +129,9 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           bun add --exact "@supabase/postgrest-typegen@${VERSION}"
+          range=$(jq -r '.peerDependencies.oxfmt' node_modules/@supabase/postgrest-typegen/package.json)
+          jq --arg range "$range" '.peerDependencies.oxfmt = $range' package.json > package.json.tmp
+          mv package.json.tmp package.json
           if git diff --quiet -- package.json bun.lock; then
             echo "packages/typegen already pins @supabase/postgrest-typegen@${VERSION}; nothing to do."
             echo "changed=false" >> "$GITHUB_OUTPUT"
