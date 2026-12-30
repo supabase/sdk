@@ -303,28 +303,28 @@ capabilities/*.yaml  →  validate (AJV schema)  →  aggregate (GitHub API fetc
   token; the trusted publisher must be configured on npmjs.com), and the
   `release-typegen` job then waits for npm to serve the version (it can lag the
   publish by a few minutes) and opens the typegen release pull request with the
-  exact pin in `packages/typegen` bumped, so one pull request both bumps the pin
-  and releases typegen. release-please only builds a release pull request from
-  commits already on its target branch, so the job commits the `fix(typegen):`
-  pin bump to a staging branch, runs release-please against that branch,
-  retargets the resulting pull request to `main`, deletes the staging branch and
-  closes any other open typegen release pull request it supersedes.
-  release-please tags it on merge because it matches merged release pull
-  requests by label, title and the component in the head branch name, not by the
-  branch they were opened against. `packages/typegen` (`node`, tags
-  `typegen/vX.Y.Z`, config `release-please-config.typegen.json`, workflow
-  `release-typegen.yml`) follows the same on-demand pattern and publishes
-  `@supabase/typegen`. On-demand means both workflows run release-please only on
-  `workflow_dispatch` or on a push that changes their manifest file, which
-  happens only when a release PR merges; merging ordinary `fix:`/`feat:` commits
-  into the package opens no release PR until someone dispatches the workflow.
-  `packages/spec-test-sync` (`node`, tags `spec-test-sync/vX.Y.Z`, config
-  `release-please-config.spec-test-sync.json`, workflow
-  `release-spec-test-sync.yml`) is on demand in the same way and publishes
-  `@supabase/sdk-spec-test-sync`: the component and the files are named after
-  the folder, as for capability-matrix, and the npm name differs. Its publish
-  needs `release-spec-test-sync.yml` set as the trusted publisher of the package
-  on npmjs.com, with `npm publish` allowed
+  exact pin in `packages/typegen` bumped and its `oxfmt` peer range copied, so
+  one pull request both bumps the pin and releases typegen. release-please only
+  builds a release pull request from commits already on its target branch, so
+  the job commits the `fix(typegen):` pin bump to a staging branch, runs
+  release-please against that branch, retargets the resulting pull request to
+  `main`, deletes the staging branch and closes any other open typegen release
+  pull request it supersedes. release-please tags it on merge because it matches
+  merged release pull requests by label, title and the component in the head
+  branch name, not by the branch they were opened against. `packages/typegen`
+  (`node`, tags `typegen/vX.Y.Z`, config `release-please-config.typegen.json`,
+  workflow `release-typegen.yml`) follows the same on-demand pattern and
+  publishes `@supabase/typegen`. On-demand means both workflows run
+  release-please only on `workflow_dispatch` or on a push that changes their
+  manifest file, which happens only when a release PR merges; merging ordinary
+  `fix:`/`feat:` commits into the package opens no release PR until someone
+  dispatches the workflow. `packages/spec-test-sync` (`node`, tags
+  `spec-test-sync/vX.Y.Z`, config `release-please-config.spec-test-sync.json`,
+  workflow `release-spec-test-sync.yml`) is on demand in the same way and
+  publishes `@supabase/sdk-spec-test-sync`: the component and the files are
+  named after the folder, as for capability-matrix, and the npm name differs.
+  Its publish needs `release-spec-test-sync.yml` set as the trusted publisher of
+  the package on npmjs.com, with `npm publish` allowed
 - bun installs through `oven-sh/setup-bun` (SHA-pinned, `bun-version: latest`),
   the same convention supabase-js uses. The runtime version deliberately floats;
   only the action itself is pinned, and dependabot's `github-actions` group
