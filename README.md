@@ -88,7 +88,9 @@ The three symbol extractors,
 [`python-symbol-extractor`](./packages/python-symbol-extractor), are not
 published or tagged anywhere. The compliance workflows run them from a checkout
 of this repository at the commit an SDK pins the workflow at, so each pin
-carries the extractors as they were at that commit.
+carries the extractors as they were at that commit. A caller can set the
+workflow's `sdk-ref` input to run them from another commit, which is for testing
+a change before it merges.
 
 ## Supabase project
 
