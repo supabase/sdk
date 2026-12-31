@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.2.0...capability-matrix/v4.3.0) (2026-12-31)
+
+
+### Features
+
+* **storage:** retry HTTP 423 in resumable uploads ([#511](https://github.com/supabase/sdk/issues/511)) ([e493bc8](https://github.com/supabase/sdk/commit/e493bc8c798954efe41023a66d3a06db845755de))
+
+
+### Bug Fixes
+
+* **realtime:** stop reconnecting after an upgrade refused with 401, 403 or 404 ([#425](https://github.com/supabase/sdk/issues/425)) ([d07d7d1](https://github.com/supabase/sdk/commit/d07d7d14dac58cdbc8dc88de7d299f33db642eb9))
+
 ## [4.2.0](https://github.com/supabase/sdk/compare/capability-matrix/v4.1.0...capability-matrix/v4.2.0) (2026-12-30)
 
 
