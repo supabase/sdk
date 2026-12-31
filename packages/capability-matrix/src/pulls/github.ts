@@ -1,4 +1,9 @@
-import type { PullRequest, ReviewRequest, ReviewState } from "./classify.js";
+import type {
+  PullRequest,
+  ReviewRequest,
+  ReviewState,
+  ThreadReply,
+} from "./classify.js";
 
 const QUERY = `
 query ($owner: String!, $name: String!, $cursor: String) {
@@ -16,7 +21,7 @@ query ($owner: String!, $name: String!, $cursor: String) {
           nodes { state submittedAt author { __typename login } }
         }
         reviewThreads(last: 100) {
-          nodes { isResolved }
+          nodes { isResolved comments(last: 50) { nodes { createdAt author { login } } } }
         }
         commits(last: 1) {
           nodes { commit { committedDate } }
@@ -66,7 +71,14 @@ export interface PullRequestNode {
       author: Actor | null;
     }[];
   };
-  reviewThreads: { nodes: { isResolved: boolean }[] };
+  reviewThreads: {
+    nodes: {
+      isResolved: boolean;
+      comments: {
+        nodes: { createdAt: string; author: { login: string } | null }[];
+      };
+    }[];
+  };
   commits: { nodes: { commit: { committedDate: string } }[] };
   comments: {
     nodes: { createdAt: string; author: { __typename?: string } | null }[];
@@ -88,6 +100,8 @@ interface QueryResponse {
 
 const GHOST = "ghost";
 
+const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 function reviewRequests(events: ReviewRequestEvent[]): ReviewRequest[] {
   const requests = new Map<string, ReviewRequest>();
   for (const event of events) {
@@ -106,6 +120,29 @@ function reviewRequests(events: ReviewRequestEvent[]): ReviewRequest[] {
     }
   }
   return [...requests.values()];
+}
+
+function threadState(node: PullRequestNode, author: string) {
+  let awaitingAuthor = 0;
+  const replies = new Map<string, ThreadReply>();
+  for (const thread of node.reviewThreads.nodes) {
+    const comments = thread.comments.nodes;
+    const last = comments.at(-1);
+    if (thread.isResolved || !last) continue;
+    if (!sameLogin(last.author?.login ?? GHOST, author)) {
+      awaitingAuthor++;
+      continue;
+    }
+    for (const comment of comments) {
+      const reviewer = comment.author?.login ?? GHOST;
+      if (sameLogin(reviewer, author)) continue;
+      const key = reviewer.toLowerCase();
+      if ((replies.get(key)?.repliedAt ?? "") < last.createdAt) {
+        replies.set(key, { reviewer, repliedAt: last.createdAt });
+      }
+    }
+  }
+  return { awaitingAuthor, replies: [...replies.values()] };
 }
 
 const isBot = (actor: { __typename?: string } | null) =>
@@ -128,11 +165,13 @@ function lastActivity(node: PullRequestNode): string {
 }
 
 export function toPullRequest(node: PullRequestNode): PullRequest {
+  const author = node.author?.login ?? GHOST;
+  const threads = threadState(node, author);
   return {
     number: node.number,
     title: node.title,
     url: node.url,
-    author: node.author?.login ?? GHOST,
+    author,
     isDraft: node.isDraft,
     createdAt: node.createdAt,
     reviews: node.reviews.nodes.map((review) => ({
@@ -141,9 +180,8 @@ export function toPullRequest(node: PullRequestNode): PullRequest {
       state: review.state,
       submittedAt: review.submittedAt ?? "",
     })),
-    unresolvedThreads: node.reviewThreads.nodes.filter(
-      (thread) => !thread.isResolved,
-    ).length,
+    unresolvedThreads: threads.awaitingAuthor,
+    replies: threads.replies,
     requests: reviewRequests(node.timelineItems.nodes),
     lastActivityAt: lastActivity(node),
   };

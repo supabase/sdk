@@ -28,6 +28,7 @@ function pull(overrides: Partial<PullRequest> = {}): PullRequest {
     createdAt: "2026-12-01T00:00:00Z",
     reviews: [],
     unresolvedThreads: 0,
+    replies: [],
     requests: [],
     lastActivityAt: "2026-12-01T00:00:00Z",
     ...overrides,
@@ -180,6 +181,52 @@ describe("classifyPulls", () => {
       requests: [request("bob")],
     });
     expect(member([waitingOnAuthor], "bob").toReview).toEqual([]);
+  });
+
+  it("lists a pull request directly for a reviewer the author answered", () => {
+    const answered = pull({
+      reviews: [review("bob", "COMMENTED")],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+      requests: [teamRequest("sdk", "2026-12-01T00:00:00Z")],
+    });
+    expect(classify([answered]).needsAuthor).toEqual([]);
+    expect(member([answered], "bob").toReview).toEqual([answered.number]);
+    expect(member([answered], "bob").toReviewAsTeam).toEqual([]);
+  });
+
+  it("leaves out a pull request the reviewer approved after the answer", () => {
+    const approved = pull({
+      reviews: [
+        review("bob", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+    });
+    expect(member([approved], "bob").toReview).toEqual([]);
+  });
+
+  it("keeps a pull request for a reviewer the author answered when someone else approves", () => {
+    const answered = pull({
+      reviews: [
+        review("bob", "COMMENTED"),
+        review("carol", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+    });
+    expect(member([answered], "bob").toReview).toEqual([answered.number]);
+  });
+
+  it("sends an answered reviewer's pull request to the team queue once they approved and the team is asked again", () => {
+    const askedAgain = pull({
+      reviews: [
+        review("bob", "APPROVED", { submittedAt: "2026-12-07T00:00:00Z" }),
+      ],
+      replies: [{ reviewer: "bob", repliedAt: "2026-12-06T00:00:00Z" }],
+      requests: [teamRequest("sdk", "2026-12-08T00:00:00Z")],
+    });
+    expect(member([askedAgain], "bob").toReview).toEqual([]);
+    expect(member([askedAgain], "bob").toReviewAsTeam).toEqual([
+      askedAgain.number,
+    ]);
   });
 
   it("leaves out approved pull requests", () => {
