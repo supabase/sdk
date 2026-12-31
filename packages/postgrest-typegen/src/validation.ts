@@ -173,6 +173,7 @@ export const rpcFunctionOverloadSchema = type({
   setof_options: type({
     from: "string",
     to: "string",
+    "to_schema?": "string",
     is_one_to_one: "boolean",
     is_setof_return: "boolean",
   }).or("null"),
