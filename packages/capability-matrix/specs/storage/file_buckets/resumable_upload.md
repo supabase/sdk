@@ -98,17 +98,18 @@ the last `PATCH`, but it is the `POST` itself for a zero-byte file
 (`Upload-Length: 0`) and for a
 [creation-with-upload](https://tus.io/protocols/resumable-upload#creation-with-upload)
 `POST` that carries the whole file. A `HEAD` on a finished upload carries the
-same two `Supabase-*` headers but no `Tus-Complete`. The SDK treats the upload
-as finished when the response carrying `Tus-Complete` succeeds, whichever
-request it is, and the result exposes the object path, the object id, and the
-version id. A resync `HEAD` (see Errors) whose `Upload-Offset` equals
-`Upload-Length` also ends the upload, since the final `PATCH` reached the server
-and its response was lost: with `Supabase-Object-Id` present the upload finishes
-with the ids from that `HEAD`; without it the bytes were stored but the object
-was not committed, and the SDK fails the upload with its own error naming that
-state. In both cases the record is removed. An upload finished by its `POST`
-never writes a record, and one finished by a `PATCH` removes its record on that
-response.
+same two `Supabase-*` headers but no `Tus-Complete`, and omits both when the
+caller may insert the object but not read it. The SDK treats the upload as
+finished when the response carrying `Tus-Complete` succeeds, whichever request
+it is, and the result exposes the object path, the object id, and the version
+id. A successful resync `HEAD` (see Errors) whose `Upload-Offset` equals
+`Upload-Length` also finishes the upload, since the final `PATCH` reached the
+server and its response was lost. The result then carries the ids from that
+`HEAD`, or no ids when it omits them, and the record is removed. When Storage
+holds every byte but has not committed the object yet, it answers the `HEAD`
+with HTTP 423, which the SDK retries (see Errors). An upload finished by its
+`POST` never writes a record, and one finished by a `PATCH` removes its record
+on that response.
 
 **Progress.** The upload reports progress as `(bytesUploaded, totalBytes)`.
 `bytesUploaded` is the server-confirmed offset after each `PATCH`; SDKs that
@@ -171,13 +172,15 @@ makes.
   (HTTP 409) on a `PATCH`: the SDK sends `HEAD`, reads `Upload-Offset`,
   repositions the source at that offset, and sends the next chunk from there.
   This resync counts as one retry attempt.
-- Transport failure, HTTP 408, HTTP 429, or any HTTP 5xx on a `PATCH` or `HEAD`:
-  the SDK retries after a resync as above. Retries are bounded twice: by a list
-  of delays between consecutive attempts, default `0, 3, 5, 10, 20` seconds, and
-  by a total time budget counted from the first failure of the current chunk,
-  default 120 seconds. Whichever bound is reached first ends the upload with the
-  last error. Both bounds are configurable, and a successful `PATCH` resets
-  both.
+- Transport failure, HTTP 408, HTTP 423, HTTP 429, or any HTTP 5xx on a `PATCH`
+  or `HEAD`: the SDK retries after a resync as above. It retries HTTP 423
+  because Storage sends it on a `HEAD` when it holds every byte but has not
+  committed the object yet, and on a `PATCH` when it times out waiting for the
+  object lock. Retries are bounded twice: by a list of delays between
+  consecutive attempts, default `0, 3, 5, 10, 20` seconds, and by a total time
+  budget counted from the first failure of the current chunk, default 120
+  seconds. Whichever bound is reached first ends the upload with the last error.
+  Both bounds are configurable, and a successful `PATCH` resets both.
 - HTTP 413 on the `POST`: `Upload-Length` exceeds the bucket's `file_size_limit`
   or the project's global limit, whichever is lower. Not retried. The SDK
   surfaces it as the same error a single-request upload gets for an oversize
