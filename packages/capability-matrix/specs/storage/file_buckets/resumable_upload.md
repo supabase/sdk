@@ -61,8 +61,10 @@ the following keys:
 - `bucketName` and `objectName`: required; the server derives the object from
   them, so a `POST` without `Upload-Metadata` is answered with HTTP 400 and the
   message `Metadata header is required`
-- `contentType`: the MIME type the object is stored with; the SDK fills it in
-  the same way it does for a single-request upload
+- `contentType`: the MIME type the object is stored with: the caller's content
+  type option, else the media type of the platform file or blob object the
+  caller passed, when it holds a non-empty one. Otherwise the key is left out.
+  The SDK never derives it from the object key or a file name
 - `cacheControl`: a number of seconds; the server stores it as
   `max-age={seconds}`, and any other value, or no value, becomes `no-cache`
 - `metadata`: a JSON object serialised to a string; it becomes the object's
@@ -214,8 +216,8 @@ makes.
 
 ## Related
 
-- Upload File (`storage.file_buckets.upload`): the single-request upload; same
-  auth headers, same content type default, same error for an existing path
+- [Upload File](./upload.md): the single-request upload; same auth headers and
+  same error for an existing path
 - Upload with Signed URL (`storage.file_buckets.upload_with_signed_url`): the
   single-request form of the signed variant
 - Upload with Custom Metadata (`storage.file_buckets.upload_with_metadata`): the
