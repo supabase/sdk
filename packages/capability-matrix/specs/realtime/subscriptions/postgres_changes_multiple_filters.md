@@ -42,6 +42,6 @@ Requires a Realtime server version that parses comma-delimited filter strings
 
 ## Related
 
-- [Postgres Changes Row Filter](realtime.subscriptions.postgres_changes_filter)
-  — the single-filter form this extends
+- [Postgres Changes Row Filter](postgres_changes_filter.md): the single-filter
+  form this extends
 - [Private Channel (RLS)](realtime.subscriptions.private_channel)

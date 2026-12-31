@@ -33,7 +33,7 @@ the subscription-active confirmation message.
 
 ## Related
 
-- `realtime.subscriptions.postgres_changes` — the underlying subscription this
-  option confirms
+- [Subscribe to Postgres Changes](postgres_changes.md): the underlying
+  subscription this option confirms
 - `realtime.channel.subscribe` — the join call whose success is delayed by this
   option
