@@ -8,8 +8,12 @@ re-configuring each one after sign-in, sign-out, or token refresh.
 
 After sign-in, token refresh, or sign-out, the next request from every
 sub-client the top-level client manages carries the current user's JWT, or the
-project API key in its place after sign-out. The application never calls a
-sub-client-specific "set token" method itself under normal use.
+project API key in its place after sign-out. The functions client is the
+exception for a publishable or secret key, which is not a JWT: with no session
+it does not send the key in the JWT's place, as
+[Invocation Auth Token](../../functions/invocation/auth_token.md) describes. The
+application never calls a sub-client-specific "set token" method itself under
+normal use.
 
 The mechanism is open. The top-level client may push the token to each
 sub-client on auth state change events, or each sub-client may resolve it from
