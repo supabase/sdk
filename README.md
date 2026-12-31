@@ -43,6 +43,55 @@ If you are here to opt an SDK into compliance validation, or to update which
 features your SDK supports, see the
 [capability-matrix README](./packages/capability-matrix/README.md#sdk-compliance).
 
+## Releases
+
+Four packages are released from this repository,
+[`capability-matrix`](./packages/capability-matrix),
+[`postgrest-typegen`](./packages/postgrest-typegen),
+[`typegen`](./packages/typegen) and
+[`spec-test-sync`](./packages/spec-test-sync), each with its own version,
+changelog and `<package>/vX.Y.Z` tags.
+
+A release is a pull request that automation opens and a maintainer merges. A
+GitHub Actions workflow in [`.github/workflows/`](./.github/workflows) runs
+[release-please](https://github.com/googleapis/release-please), which reads the
+titles of the
+[conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) on `main`
+since the package's last git tag, takes the next version from their types (`fix`
+is a patch, `feat` a minor and `!` a major, or a minor while the package is
+below 1.0) and opens `chore(main): release <package> X.Y.Z`, which bumps the
+version and adds the changelog entry. Each later run rebuilds that pull request
+from the commits merged since, with a force push, so its version and title can
+change while it is open. The edit history of its description shows what each run
+added. A maintainer merges it when the release should exist, and that merge is
+what creates the tag and the GitHub release. Nobody edits a changelog or a
+version by hand, so the commit types in
+[CONTRIBUTING.md](./CONTRIBUTING.md#commit-types-we-use) are the only input a
+release has.
+
+When the release pull request opens, and what merging it does, differs by
+package:
+
+| Package                                             | The release pull request opens                                                                                                                   | Merging it                                                                                                                                                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`capability-matrix`](./packages/capability-matrix) | **Automatically**, by [`release.yml`](./.github/workflows/release.yml), on the first green push to `main` after a `feat` or `fix` in the package | Tags the commit and publishes nothing. The tag is what the SDK repositories pin the reusable compliance workflows at, and dependabot offers them the bump (see [Pinning](./packages/capability-matrix/README.md#pinning)) |
+| [`postgrest-typegen`](./packages/postgrest-typegen) | When a maintainer dispatches [`release-postgrest-typegen.yml`](./.github/workflows/release-postgrest-typegen.yml)                                | Tags the commit and publishes `@supabase/postgrest-typegen` to npm, then opens the `typegen` release pull request, since `typegen` pins it to an exact version                                                            |
+| [`typegen`](./packages/typegen)                     | When a maintainer dispatches [`release-typegen.yml`](./.github/workflows/release-typegen.yml), or when a `postgrest-typegen` release opens it    | Tags the commit and publishes `@supabase/typegen` to npm                                                                                                                                                                  |
+| [`spec-test-sync`](./packages/spec-test-sync)       | When a maintainer dispatches [`release-spec-test-sync.yml`](./.github/workflows/release-spec-test-sync.yml)                                      | Tags the commit and publishes `@supabase/sdk-spec-test-sync` to npm                                                                                                                                                       |
+
+A release pull request needs a review like any other with the maintainer who
+wants the release usually approving and merging it themselves.
+
+The three symbol extractors,
+[`dart-symbol-extractor`](./packages/dart-symbol-extractor),
+[`go-symbol-extractor`](./packages/go-symbol-extractor) and
+[`python-symbol-extractor`](./packages/python-symbol-extractor), are not
+published or tagged anywhere. The compliance workflows run them from a checkout
+of this repository at the commit an SDK pins the workflow at, so each pin
+carries the extractors as they were at that commit. A caller can set the
+workflow's `sdk-ref` input to run them from another commit, which is for testing
+a change before it merges.
+
 ## Supabase project
 
 Packages that store data share one Supabase project, `interfaces-metrics`

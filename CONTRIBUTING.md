@@ -411,7 +411,9 @@ upgraded in all of them together.
   [Spec changes](#spec-changes). Unrelated capabilities and tooling changes get
   their own PRs.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit
-  messages and PR titles.
+  messages and PR titles. The squash commit that merging a pull request into
+  `main` creates takes the PR's title, and its type is what release-please turns
+  into the next version, as [Releases](./README.md#releases) describes.
 - Describe the user-visible change in the PR body. For new features, link the
   relevant Supabase docs or upstream server endpoint when applicable.
 - CI must pass before merge. Reviews are routed via [CODEOWNERS](./CODEOWNERS).
